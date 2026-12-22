@@ -3,8 +3,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Appearance, ClockFormat, DEFAULT_ICON_TILE_SCALE, DOCK_EDGE_GAP_RANGE, DOCK_WINDOW_GAP_RANGE,
-    DockApps, DockAutoHideSpeed, DockDensity, DockGroup, DockPosition, DockWidget, ExplorerIcon,
+    Appearance, ClockFormat, ClockHours, DEFAULT_ICON_TILE_SCALE, DOCK_EDGE_GAP_RANGE,
+    DOCK_WINDOW_GAP_RANGE, DockApps, DockAutoHideSpeed, DockClockStyle, DockDensity, DockGroup, DockPosition, DockWidget, ExplorerIcon,
     GenieSpeed, ICON_SIZE_RANGE, ICON_TILE_SCALE_RANGE, IconPlate, IconTileStyle, IslandPosition,
     IslandStyle, MAX_ICON_TILE_COLORS, MAX_MAGNIFIED_SIZE, MascotCharacter, MenuBarIcon,
     PinnedFolder, PlayerStyle, SearchConfig, StartIcon, UsageGauge, UsageGrouping, WeatherCity,
@@ -251,6 +251,11 @@ pub struct Config {
     /// The time and date in the Dock, beside the weather (issue #159). Off
     /// by default: the menu bar already shows them.
     pub dock_clock: bool,
+    pub dock_clock_style: DockClockStyle,
+    pub dock_clock_hours: ClockHours,
+    pub dock_clock_date: bool,
+    /// Redraws the clock every second instead of every minute.
+    pub dock_clock_seconds: bool,
     /// The order of the cards at the Dock's end, as dragged there. See
     /// `Config::dock_widgets`.
     pub dock_widget_order: Vec<DockWidget>,
@@ -610,6 +615,10 @@ impl Default for Config {
             weather_compact: false,
             weather_style: WeatherStyle::Sky,
             dock_clock: false,
+            dock_clock_style: DockClockStyle::Glass,
+            dock_clock_hours: ClockHours::Auto,
+            dock_clock_date: true,
+            dock_clock_seconds: false,
             dock_widget_order: DockWidget::ALL.to_vec(),
             weather_temperature_unit: WeatherTemperatureUnit::Celsius,
             weather_location: None,

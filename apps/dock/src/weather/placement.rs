@@ -26,7 +26,8 @@ pub fn card_length(widget: DockWidget, icon: f32, edge: DockEdge, compact: bool)
         (DockWidget::Weather, false) if compact => 2.4,
         (DockWidget::Weather, false) => 4.0,
         (DockWidget::Clock, true) => 1.5,
-        (DockWidget::Clock, false) => 2.2,
+        // The time and the date side by side.
+        (DockWidget::Clock, false) => 3.2,
         (DockWidget::Unknown, _) => 0.0,
     }
 }

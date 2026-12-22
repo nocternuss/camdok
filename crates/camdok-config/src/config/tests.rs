@@ -622,6 +622,25 @@ fn dock_clock_is_off_and_cards_keep_their_dragged_order() {
 }
 
 #[test]
+fn dock_clock_choices_are_read_and_unknown_ones_fall_back() {
+    let read = |json: &str| serde_json::from_str::<Config>(json).unwrap_or_default();
+    let plain = read("{}");
+    assert_eq!(plain.dock_clock_style, DockClockStyle::Glass);
+    assert_eq!(plain.dock_clock_hours, ClockHours::Auto);
+    assert!(plain.dock_clock_date && !plain.dock_clock_seconds);
+    let chosen = read(
+        r#"{"dockClockStyle":"white","dockClockHours":"12","dockClockDate":false,"dockClockSeconds":true}"#,
+    );
+    assert_eq!(chosen.dock_clock_style, DockClockStyle::White);
+    assert_eq!(chosen.dock_clock_hours, ClockHours::Twelve);
+    assert!(!chosen.dock_clock_date && chosen.dock_clock_seconds);
+    let odd = read(r#"{"iconSize":52,"dockClockStyle":"purple","dockClockHours":"13"}"#);
+    assert_eq!(odd.icon_size, 52);
+    assert_eq!(odd.dock_clock_style, DockClockStyle::Glass);
+    assert_eq!(odd.dock_clock_hours, ClockHours::Auto);
+}
+
+#[test]
 fn window_previews_default_to_multiple_windows_and_keep_saved_choices() {
     let read = |json: &str| serde_json::from_str::<Config>(json).unwrap_or_default();
     assert_eq!(read("{}").window_previews, WindowPreviews::Multiple);

@@ -23,6 +23,31 @@ pub enum UsageGrouping {
     Together,
 }
 
+/// What the Dock's clock is drawn on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DockClockStyle {
+    Black,
+    White,
+    /// The Dock's own glass under a quiet, colourless tint.
+    #[default]
+    #[serde(other)]
+    Glass,
+}
+
+/// How the Dock's clock counts the hours.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ClockHours {
+    #[serde(rename = "12")]
+    Twelve,
+    #[serde(rename = "24")]
+    TwentyFour,
+    /// As Windows' regional format does.
+    #[default]
+    #[serde(rename = "auto", other)]
+    Auto,
+}
+
 /// What the menu bar clock shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

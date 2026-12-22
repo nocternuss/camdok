@@ -16,7 +16,7 @@ import {
   type GenieSpeed,
   type MascotCharacter,
   type IslandStyle, type IslandPosition, type PlayerStyle,
-  type UsageGrouping, type UsageGauge, type ClockFormat,
+  type UsageGrouping, type UsageGauge, type ClockFormat, type ClockHours, type DockClockStyle,
   type Language,
   type UpdateInfo,
   type WindowsPreferences,
@@ -915,6 +915,48 @@ export function App() {
                     onChange={(dockClock) => update({ dockClock })}
                   />
                 </Row>
+                {config.dockClock ? (
+                  <>
+                    <Row label={t.dockClockStyle}>
+                      <Segmented<DockClockStyle>
+                        label={t.dockClockStyle}
+                        value={config.dockClockStyle ?? "glass"}
+                        options={[
+                          { value: "glass", label: t.dockClockGlass },
+                          { value: "black", label: t.dockClockBlack },
+                          { value: "white", label: t.dockClockWhite },
+                        ]}
+                        onChange={(dockClockStyle) => update({ dockClockStyle })}
+                      />
+                    </Row>
+                    <Row label={t.dockClockHours}>
+                      <Segmented<ClockHours>
+                        label={t.dockClockHours}
+                        value={config.dockClockHours ?? "auto"}
+                        options={[
+                          { value: "auto", label: t.dockClockAuto },
+                          { value: "24", label: "24" },
+                          { value: "12", label: "12" },
+                        ]}
+                        onChange={(dockClockHours) => update({ dockClockHours })}
+                      />
+                    </Row>
+                    <Row label={t.dockClockDate}>
+                      <Toggle
+                        label={t.dockClockDate}
+                        checked={config.dockClockDate ?? true}
+                        onChange={(dockClockDate) => update({ dockClockDate })}
+                      />
+                    </Row>
+                    <Row label={t.dockClockSeconds}>
+                      <Toggle
+                        label={t.dockClockSeconds}
+                        checked={config.dockClockSeconds ?? false}
+                        onChange={(dockClockSeconds) => update({ dockClockSeconds })}
+                      />
+                    </Row>
+                  </>
+                ) : null}
               </Card>
               <Card>
                 <FeatureTiles

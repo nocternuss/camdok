@@ -1,6 +1,7 @@
 //! The cards at the Dock's end: the clock's lifecycle (issue #159), and
 //! dragging either card along the Dock to put it before or after the other.
-//! The clock wakes once a minute, on the minute, and only while it shows.
+//! The clock wakes once a minute, on the minute (once a second with seconds
+//! on), and only while it shows.
 use super::{
     App, CLOCK_TIMER, HIDE_DELAY_MS, HIDE_TIMER, MenuItem, MenuRequest, MenuTarget, Outside, Stage,
 };
@@ -24,9 +25,9 @@ const HIDE: u32 = 2;
 pub(super) struct State {
     card: Option<Card>,
     pub(super) hovering: bool,
-    /// The minute the timer is set to end.
+    /// The minute (or second) the timer is set to end.
     armed: Option<u64>,
-    /// The minute a card failed to draw: no retry until the next one.
+    /// The one a card failed to draw in: no retry until the next one.
     failed: Option<u64>,
     pub(super) drag: Option<CardDrag>,
 }
@@ -109,14 +110,19 @@ fn order_for(
         .unwrap_or_else(|| cards.to_vec())
 }
 
-/// The local time to the minute, as one number that changes every minute.
-fn minute_now() -> (u64, u32) {
+/// The local time to the minute, or to the second, as one number that changes
+/// with it, and the milliseconds until it does.
+fn time_stamp(seconds: bool) -> (u64, u32) {
     // SAFETY: Plain query.
     let now = unsafe { GetLocalTime() };
     let stamp = ((u64::from(now.wYear) * 13 + u64::from(now.wMonth)) * 32 + u64::from(now.wDay))
         * 1440
         + u64::from(now.wHour) * 60
         + u64::from(now.wMinute);
+    if seconds {
+        let left = 1000 - u32::from(now.wMilliseconds).min(990);
+        return (stamp * 60 + u64::from(now.wSecond), left + 10);
+    }
     let elapsed = u32::from(now.wSecond) * 1000 + u32::from(now.wMilliseconds);
     (stamp, 60_000 - elapsed.min(59_900) + 50)
 }
@@ -196,13 +202,14 @@ impl App {
             self.suspend_clock();
             return;
         };
-        let (minute, wait) = minute_now();
+        let options = crate::clock::Options::of(&self.config);
+        let (stamp, wait) = time_stamp(options.seconds);
         let key = Key {
             placement,
             screen: stage.key.screen,
             look: stage.key.look,
             scale: stage.scale,
-            revision: minute,
+            revision: options.revision(stamp),
             language: crate::strings::language(),
             temperature_unit: self.config.weather_temperature_unit,
             // The clock is always on the glass.
@@ -215,17 +222,22 @@ impl App {
         let result = match &mut self.clock.card {
             // Moving with the Dock: no text is formatted or drawn.
             Some(card) if card.key.same_surface(key) => card.reposition(key),
-            _ if self.clock.failed == Some(minute) => return,
-            Some(card) => card.update(&self.gfx, key, &crate::clock::Face::now(placement.compact)),
-            None => Card::new(&self.gfx, key, &crate::clock::Face::now(placement.compact))
-                .map(|card| self.clock.card = Some(card)),
+            _ if self.clock.failed == Some(stamp) => return,
+            card => {
+                let face = crate::clock::Face::now(placement.compact, options);
+                match card {
+                    Some(card) => card.update(&self.gfx, key, &face),
+                    None => Card::new(&self.gfx, key, &face)
+                        .map(|new| self.clock.card = Some(new)),
+                }
+            }
         };
         if let Err(error) = result {
             self.suspend_clock();
-            self.clock.failed = Some(minute);
-            // Keep the minute timer armed so a transient graphics failure
-            // recovers automatically on the next minute without polling.
-            self.clock.armed = Some(minute);
+            self.clock.failed = Some(stamp);
+            // Keep the timer armed so a transient graphics failure recovers
+            // automatically on the next tick without polling.
+            self.clock.armed = Some(stamp);
             // SAFETY: Our own window, on its thread; the same id replaces it.
             unsafe { SetTimer(Some(self.input), CLOCK_TIMER, wait, None) };
             crate::recovery::graphics_error(&error);
@@ -233,9 +245,12 @@ impl App {
             return;
         }
         self.clock.failed = None;
-        if self.clock.armed != Some(minute) {
-            self.clock.armed = Some(minute);
-            self.queue_weather_graphics_trim();
+        if self.clock.armed != Some(stamp) {
+            self.clock.armed = Some(stamp);
+            // Once a minute is enough to give the drawing memory back.
+            if !options.seconds || stamp % 60 == 0 {
+                self.queue_weather_graphics_trim();
+            }
             // SAFETY: Our own window, on its thread; the same id replaces it.
             unsafe { SetTimer(Some(self.input), CLOCK_TIMER, wait, None) };
         }

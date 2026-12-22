@@ -305,7 +305,7 @@ pub(crate) fn label(
 /// A quiet tile on the Dock's own glass, which shows through it blurred:
 /// darker on a dark Dock, lighter on a light one. Returns the ink for the
 /// text on it, the Dock's own.
-pub(crate) fn glass_tile(
+fn glass_tile(
     gfx: &Gfx,
     key: Key,
     root: &ContainerVisual,

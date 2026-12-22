@@ -21,6 +21,8 @@ export type IslandPosition = "left" | "center" | "right";
 /** One capsule for every AI, or one each. */
 export type UsageGrouping = "together" | "capsules";
 /** What the menu bar clock shows. */
+export type DockClockStyle = "glass" | "black" | "white";
+export type ClockHours = "auto" | "24" | "12";
 export type ClockFormat = "full" | "day" | "time";
 /** How a quota's percentage is drawn. */
 export type UsageGauge = "classic" | "ring" | "border";
@@ -210,6 +212,10 @@ export interface Config {
   weatherStyle?: WeatherStyle;
   /** The time and date in the Dock, beside the weather (issue #159). */
   dockClock?: boolean;
+  dockClockStyle?: DockClockStyle;
+  dockClockHours?: ClockHours;
+  dockClockDate?: boolean;
+  dockClockSeconds?: boolean;
   /** The cards' order, as dragged in the Dock. */
   dockWidgetOrder?: string[];
   weatherTemperatureUnit?: WeatherTemperatureUnit;

@@ -866,6 +866,54 @@ pub struct ClockLines {
     pub date: String,
 }
 
+/// The time in a fixed layout (see `GetTimeFormatEx`), e.g. `HH:mm`.
+fn time_as(picture: windows::core::PCWSTR) -> String {
+    use windows::Win32::Globalization::{GetTimeFormatEx, TIME_FORMAT_FLAGS};
+    let mut time = [0u16; 32];
+    // SAFETY: The buffer and the static picture live for the call, which
+    // returns the length written including the terminator (0 on failure).
+    let len =
+        unsafe { GetTimeFormatEx(None, TIME_FORMAT_FLAGS(0), None, picture, Some(&mut time)) };
+    String::from_utf16_lossy(&time[..(len - 1).max(0) as usize])
+        .trim()
+        .to_owned()
+}
+
+/// `clock_lines`, with the hours counted to 12 or 24 whatever Windows'
+/// regional format says (`None` follows it), and the seconds if asked.
+#[must_use]
+pub fn clock_lines_as(
+    picture: windows::core::PCWSTR,
+    twenty_four: Option<bool>,
+    seconds: bool,
+) -> ClockLines {
+    let lines = clock_lines(picture);
+    // Where the region writes a marker, it counts to 12.
+    let twenty_four = match twenty_four {
+        None if !seconds => return lines,
+        None => lines.marker.is_empty(),
+        Some(chosen) => chosen,
+    };
+    let time = time_as(match (twenty_four, seconds) {
+        (true, false) => w!("HH:mm"),
+        (true, true) => w!("HH:mm:ss"),
+        (false, false) => w!("h:mm"),
+        (false, true) => w!("h:mm:ss"),
+    });
+    if time.is_empty() {
+        return lines;
+    }
+    ClockLines {
+        time,
+        marker: if twenty_four {
+            String::new()
+        } else {
+            time_as(w!("tt"))
+        },
+        ..lines
+    }
+}
+
 /// The time and the date as `picture` lays it out (see `GetDateFormatEx`).
 #[must_use]
 pub fn clock_lines(picture: windows::core::PCWSTR) -> ClockLines {
