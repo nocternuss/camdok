@@ -6,7 +6,7 @@ use crate::{
     Appearance, ClockFormat, ClockHours, DEFAULT_ICON_TILE_SCALE, DOCK_EDGE_GAP_RANGE,
     DOCK_WINDOW_GAP_RANGE, DockApps, DockAutoHideSpeed, DockClockStyle, DockDensity, DockGroup, DockPosition, DockWidget, ExplorerIcon,
     GenieSpeed, ICON_SIZE_RANGE, ICON_TILE_SCALE_RANGE, IconPlate, IconTileStyle, IslandPosition,
-    IslandStyle, MAX_ICON_TILE_COLORS, MAX_MAGNIFIED_SIZE, MascotCharacter, MenuBarIcon,
+    IslandStyle, MAX_ICON_TILE_COLORS, MAX_MAGNIFIED_SIZE, MascotCharacter, MenuBarIcon, NotchTab,
     PinnedFolder, PlayerStyle, SearchConfig, StartIcon, UsageGauge, UsageGrouping, WeatherCity,
     WeatherLocation, WeatherLocationMode, WeatherStyle, WeatherTemperatureUnit, WindowPreviews,
 };
@@ -226,6 +226,11 @@ pub struct Config {
     pub menu_bar_island_merged: bool,
     /// Black notch with the tabbed panel.
     pub menu_bar_notch_panel: bool,
+    /// Tabs left out of the notch panel. Nothing is copied or read for a
+    /// hidden tab.
+    pub menu_bar_hidden_tabs: Vec<NotchTab>,
+    /// Red, yellow and green buttons over the front window's own ones.
+    pub window_buttons: bool,
     /// The grown notch takes the colour of what is playing, as a solid shape,
     /// instead of the theme's material.
     pub menu_bar_island_cover_tint: bool,
@@ -603,6 +608,8 @@ impl Default for Config {
             menu_bar_clock_size: 13,
             menu_bar_island_merged: false,
             menu_bar_notch_panel: true,
+            menu_bar_hidden_tabs: vec![NotchTab::Notifications, NotchTab::Clipboard],
+            window_buttons: false,
             menu_bar_island_cover_tint: false,
             menu_bar_island_dark_popups: true,
             menu_bar_island_ai_notices: false,

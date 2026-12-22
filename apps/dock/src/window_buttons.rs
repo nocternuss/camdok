@@ -1,0 +1,651 @@
+//! Red, yellow and green buttons for the window in front.
+//!
+//! Windows has no way to restyle another app's caption buttons, so one small
+//! window of ours sits on top of them and passes the clicks on. Nothing is
+//! injected into the app. It only follows the front window: the others keep
+//! their own buttons until they come forward.
+
+use std::cell::RefCell;
+
+use anyhow::Result;
+use camdok_shell::{launcher, sample, system, tracker};
+use windows::{
+    Win32::{
+        Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM},
+        Graphics::{
+            Dwm::{DWMWA_CAPTION_BUTTON_BOUNDS, DwmGetWindowAttribute},
+            Gdi::{
+                AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
+                CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject,
+                GetDC, ReleaseDC, SelectObject,
+            },
+        },
+        System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentProcessId},
+        UI::{
+            Controls::WM_MOUSELEAVE,
+            HiDpi::GetDpiForWindow,
+            Input::KeyboardAndMouse::{
+                ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+            },
+            WindowsAndMessaging::{
+                CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_STYLE, GetWindowLongW,
+                GetWindowRect, GetWindowThreadProcessId, HWND_TOPMOST, IDC_ARROW, IsIconic,
+                IsWindowVisible, IsZoomed, KillTimer, LoadCursorW, MA_NOACTIVATE, PostMessageW,
+                RegisterClassW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SW_HIDE,
+                SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SetTimer, SetWindowPos, ShowWindow,
+                ULW_ALPHA, UpdateLayeredWindow, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE,
+                WM_MOUSEMOVE, WM_SYSCOMMAND, WM_TIMER, WNDCLASSW, WS_CAPTION, WS_EX_LAYERED,
+                WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+                WS_POPUP, WS_THICKFRAME,
+            },
+        },
+    },
+    core::w,
+};
+
+const CLASS: windows::core::PCWSTR = w!("CamdokWindowButtons");
+const COLOUR_TIMER: usize = 1;
+/// The title bar fades to its active colour, so look again a bit later.
+const COLOUR_CHECKS: [u32; 2] = [220, 600];
+
+const RED: [u8; 3] = [255, 95, 87];
+const YELLOW: [u8; 3] = [254, 188, 46];
+const GREEN: [u8; 3] = [40, 200, 64];
+const OFF: [u8; 3] = [98, 98, 102];
+
+const RADIUS: f32 = 6.5;
+const STEP: f32 = 21.0;
+const MARGIN: f32 = 18.0;
+/// Room of the three buttons in apps that draw their own (Electron, Chrome).
+const DRAWN_WIDTH: f32 = 138.0;
+const DRAWN_HEIGHT: f32 = 32.0;
+
+thread_local! {
+    static BUTTONS: RefCell<Option<Buttons>> = const { RefCell::new(None) };
+}
+
+/// Where the buttons go and what they can do.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Spot {
+    window: isize,
+    rect: RECT,
+    scale: f32,
+    /// Close, minimize, maximize. Only close when there is no room for more.
+    works: [bool; 3],
+    count: usize,
+}
+
+struct Buttons {
+    hwnd: HWND,
+    spot: Option<Spot>,
+    colour: [u8; 3],
+    checks: usize,
+    hover: bool,
+    pressed: Option<usize>,
+    /// The last window looked up, and whether to leave it alone.
+    skipped: (isize, bool),
+}
+
+/// Turns the buttons on or off.
+pub fn set_enabled(on: bool) {
+    BUTTONS.with_borrow_mut(|buttons| {
+        if on == buttons.is_some() {
+            return;
+        }
+        *buttons = None;
+        if on {
+            match Buttons::create() {
+                Ok(created) => *buttons = Some(created),
+                Err(error) => {
+                    camdok_shell::log::line(&format!("pencere düğmeleri: {error:#}"));
+                }
+            }
+        }
+    });
+    refresh();
+}
+
+/// Moves them to the window in front.
+pub fn refresh() {
+    with(Buttons::follow_front);
+}
+
+/// `window` moved or changed size.
+pub fn moved(window: HWND) {
+    if window.0 as isize == tracker::foreground_window() {
+        refresh();
+    }
+}
+
+fn with(action: impl FnOnce(&mut Buttons)) {
+    BUTTONS.with(|buttons| {
+        // Busy means one of our own calls is on the stack.
+        if let Ok(mut buttons) = buttons.try_borrow_mut()
+            && let Some(buttons) = buttons.as_mut()
+        {
+            action(buttons);
+        }
+    });
+}
+
+impl Buttons {
+    fn create() -> Result<Self> {
+        // SAFETY: A popup of ours on the UI thread, destroyed in Drop.
+        let hwnd = unsafe {
+            let instance = GetModuleHandleW(None)?;
+            RegisterClassW(&WNDCLASSW {
+                lpfnWndProc: Some(wndproc),
+                hInstance: instance.into(),
+                hCursor: LoadCursorW(None, IDC_ARROW)?,
+                lpszClassName: CLASS,
+                ..Default::default()
+            });
+            CreateWindowExW(
+                WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                CLASS,
+                w!("Camdok"),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                Some(instance.into()),
+                None,
+            )?
+        };
+        Ok(Self {
+            hwnd,
+            spot: None,
+            colour: [0; 3],
+            checks: 0,
+            hover: false,
+            pressed: None,
+            skipped: (0, true),
+        })
+    }
+
+    fn follow_front(&mut self) {
+        let front = tracker::foreground_window();
+        let mut pid = 0;
+        // SAFETY: Read-only query, fine on a dead window.
+        unsafe { GetWindowThreadProcessId(HWND(front as *mut _), Some(&mut pid)) };
+        // SAFETY: Always succeeds.
+        if pid == unsafe { GetCurrentProcessId() } {
+            // One of our menus took the focus, the app is still in front.
+            return;
+        }
+        if self.skipped.0 != front {
+            self.skipped = (front, leave_alone(pid));
+        }
+        let next = if self.skipped.1 { None } else { spot(front) };
+        if next == self.spot {
+            return;
+        }
+        let Some(next) = next else {
+            self.spot = None;
+            self.pressed = None;
+            // SAFETY: Our own window.
+            unsafe {
+                let _ = ShowWindow(self.hwnd, SW_HIDE);
+            }
+            return;
+        };
+        let same_look = self.spot.is_some_and(|old| {
+            let size = |rect: RECT| (rect.right - rect.left, rect.bottom - rect.top);
+            Spot {
+                rect: next.rect,
+                ..old
+            } == next
+                && size(old.rect) == size(next.rect)
+        });
+        self.spot = Some(next);
+        if same_look {
+            // SAFETY: Our own window.
+            unsafe {
+                let _ = SetWindowPos(
+                    self.hwnd,
+                    Some(HWND_TOPMOST),
+                    next.rect.left,
+                    next.rect.top,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+            }
+            return;
+        }
+        self.hover = false;
+        self.pressed = None;
+        self.colour = colour_beside(&next).unwrap_or(self.colour);
+        self.paint();
+        self.checks = 0;
+        // SAFETY: Our own window and timer.
+        unsafe {
+            let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+            SetTimer(Some(self.hwnd), COLOUR_TIMER, COLOUR_CHECKS[0], None);
+        }
+    }
+
+    fn check_colour(&mut self) {
+        self.checks += 1;
+        // SAFETY: Our own window and timer.
+        unsafe {
+            match COLOUR_CHECKS.get(self.checks) {
+                Some(&wait) => {
+                    SetTimer(Some(self.hwnd), COLOUR_TIMER, wait, None);
+                }
+                None => {
+                    let _ = KillTimer(Some(self.hwnd), COLOUR_TIMER);
+                }
+            }
+        }
+        if let Some(spot) = &self.spot
+            && let Some(colour) = colour_beside(spot)
+            && colour != self.colour
+        {
+            self.colour = colour;
+            self.paint();
+        }
+    }
+
+    fn paint(&self) {
+        let Some(spot) = &self.spot else { return };
+        let (width, height) = (
+            spot.rect.right - spot.rect.left,
+            spot.rect.bottom - spot.rect.top,
+        );
+        let pixels = draw(spot, self.colour, self.hover);
+        if let Err(error) = show_pixels(self.hwnd, spot.rect, width, height, &pixels) {
+            camdok_shell::log::line(&format!("pencere düğmeleri: {error:#}"));
+        }
+    }
+
+    fn set_hover(&mut self, hover: bool) {
+        if self.hover != hover {
+            self.hover = hover;
+            self.paint();
+        }
+    }
+
+    fn button_at(&self, x: f32, y: f32) -> Option<usize> {
+        let spot = self.spot.as_ref()?;
+        (0..spot.count).find(|&index| {
+            let (cx, cy) = centre(spot, index);
+            (x - cx).abs() <= STEP / 2.0 * spot.scale && (y - cy).abs() <= STEP / 2.0 * spot.scale
+        })
+    }
+
+    fn press(&self, index: usize) {
+        let Some(spot) = self.spot.as_ref().filter(|spot| spot.works[index]) else {
+            return;
+        };
+        let window = HWND(spot.window as *mut _);
+        // SAFETY: The same message the real buttons send; posted, so a hung
+        // app cannot hold us.
+        unsafe {
+            let command = match index {
+                0 => SC_CLOSE,
+                1 => SC_MINIMIZE,
+                _ if IsZoomed(window).as_bool() => SC_RESTORE,
+                _ => SC_MAXIMIZE,
+            };
+            let _ = PostMessageW(
+                Some(window),
+                WM_SYSCOMMAND,
+                WPARAM(command as usize),
+                LPARAM(0),
+            );
+        }
+    }
+}
+
+impl Drop for Buttons {
+    fn drop(&mut self) {
+        // SAFETY: Our own window; its timer goes with it.
+        unsafe {
+            let _ = DestroyWindow(self.hwnd);
+        }
+    }
+}
+
+/// Windows does not let us send clicks to a program running as administrator,
+/// and our own settings window has no use for them.
+fn leave_alone(pid: u32) -> bool {
+    launcher::process_is_elevated(pid)
+        || tracker::process_image(pid).is_none_or(|image| {
+            image
+                .to_ascii_lowercase()
+                .ends_with("\\camdok-settings.exe")
+        })
+}
+
+fn spot(front: isize) -> Option<Spot> {
+    let hwnd = HWND(front as *mut _);
+    if hwnd.is_invalid() || tracker::is_desktop(hwnd) || tracker::is_launcher(hwnd) {
+        return None;
+    }
+    let (mut whole, mut caption) = (RECT::default(), RECT::default());
+    // SAFETY: Read-only queries with outputs on the stack.
+    let (style, scale) = unsafe {
+        if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+            return None;
+        }
+        GetWindowRect(hwnd, &mut whole).ok()?;
+        let _ = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CAPTION_BUTTON_BOUNDS,
+            (&raw mut caption).cast(),
+            size_of::<RECT>() as u32,
+        );
+        (
+            GetWindowLongW(hwnd, GWL_STYLE) as u32,
+            GetDpiForWindow(hwnd).max(96) as f32 / 96.0,
+        )
+    };
+    let has = |flags: u32| style & flags == flags;
+    if !has(WS_CAPTION.0) && !has(WS_THICKFRAME.0) {
+        return None;
+    }
+    let visible = tracker::visible_rect(front)?;
+    let screen = system::monitor_at(POINT {
+        x: (visible.left + visible.right) / 2,
+        y: (visible.top + visible.bottom) / 2,
+    })?
+    .screen;
+    if tracker::foreground_is_fullscreen(screen) {
+        return None;
+    }
+    let native = caption.right > caption.left && caption.bottom > caption.top;
+    let rect = if native {
+        RECT {
+            left: whole.left + caption.left,
+            top: whole.top + caption.top,
+            right: whole.left + caption.right,
+            bottom: whole.top + caption.bottom,
+        }
+    } else if has(WS_THICKFRAME.0 | WS_MINIMIZEBOX.0) {
+        RECT {
+            left: visible.right - (DRAWN_WIDTH * scale).round() as i32,
+            top: visible.top,
+            right: visible.right,
+            bottom: visible.top + (DRAWN_HEIGHT * scale).round() as i32,
+        }
+    } else {
+        return None;
+    };
+    let rect = clip(rect, visible)?;
+    let width = (rect.right - rect.left) as f32;
+    Some(Spot {
+        window: front,
+        rect,
+        scale,
+        works: [true, has(WS_MINIMIZEBOX.0), has(WS_MAXIMIZEBOX.0)],
+        count: if width >= 90.0 * scale { 3 } else { 1 },
+    })
+}
+
+fn clip(rect: RECT, to: RECT) -> Option<RECT> {
+    let rect = RECT {
+        left: rect.left.max(to.left),
+        top: rect.top.max(to.top),
+        right: rect.right.min(to.right),
+        bottom: rect.bottom.min(to.bottom),
+    };
+    (rect.right - rect.left >= 16 && rect.bottom - rect.top >= 16).then_some(rect)
+}
+
+/// The title bar's colour, read just left of the buttons.
+fn colour_beside(spot: &Spot) -> Option<[u8; 3]> {
+    let width = (14.0 * spot.scale) as i32;
+    let y = spot.rect.top + (spot.rect.bottom - spot.rect.top) / 3;
+    sample::row_color(spot.rect.left - width - 2, y, width)
+}
+
+/// Middle of button `index`, red first.
+fn centre(spot: &Spot, index: usize) -> (f32, f32) {
+    let width = (spot.rect.right - spot.rect.left) as f32;
+    let height = (spot.rect.bottom - spot.rect.top) as f32;
+    let after = (spot.count - 1 - index) as f32;
+    (
+        width - (MARGIN + after * STEP) * spot.scale,
+        (height / 2.0).round(),
+    )
+}
+
+/// 32-bit pixels, top row first.
+fn draw(spot: &Spot, back: [u8; 3], hover: bool) -> Vec<u32> {
+    let width = (spot.rect.right - spot.rect.left).max(0) as usize;
+    let height = (spot.rect.bottom - spot.rect.top).max(0) as usize;
+    let mut pixels = vec![pack(back); width * height];
+    let radius = RADIUS * spot.scale;
+    for index in 0..spot.count {
+        let colour = if spot.works[index] {
+            [RED, YELLOW, GREEN][index]
+        } else {
+            OFF
+        };
+        let (cx, cy) = centre(spot, index);
+        let reach = radius.ceil() as i32 + 1;
+        for y in (cy as i32 - reach).max(0)..(cy as i32 + reach).min(height as i32) {
+            for x in (cx as i32 - reach).max(0)..(cx as i32 + reach).min(width as i32) {
+                let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+                let inside = (radius - dx.hypot(dy) + 0.5).clamp(0.0, 1.0);
+                if inside <= 0.0 {
+                    continue;
+                }
+                let mut ink = colour;
+                if hover && spot.works[index] {
+                    let mark = (0.65 * spot.scale - mark_distance(index, dx, dy, radius * 0.45)
+                        + 0.5)
+                        .clamp(0.0, 1.0);
+                    ink = mix(ink, ink.map(|part| part / 3), mark);
+                }
+                pixels[y as usize * width + x as usize] = pack(mix(back, ink, inside));
+            }
+        }
+    }
+    pixels
+}
+
+/// How far a point is from the sign in the circle: ×, − or +.
+fn mark_distance(index: usize, x: f32, y: f32, arm: f32) -> f32 {
+    let bar = |along: f32, across: f32| (along.abs() - arm).max(0.0).hypot(across);
+    match index {
+        0 => {
+            let half = std::f32::consts::FRAC_1_SQRT_2;
+            let (u, v) = ((x + y) * half, (x - y) * half);
+            bar(u, v).min(bar(v, u))
+        }
+        1 => bar(x, y),
+        _ => bar(x, y).min(bar(y, x)),
+    }
+}
+
+fn mix(from: [u8; 3], to: [u8; 3], amount: f32) -> [u8; 3] {
+    std::array::from_fn(|part| {
+        let (from, to) = (f32::from(from[part]), f32::from(to[part]));
+        (from + (to - from) * amount).round() as u8
+    })
+}
+
+fn pack([red, green, blue]: [u8; 3]) -> u32 {
+    u32::from_be_bytes([255, red, green, blue])
+}
+
+fn show_pixels(hwnd: HWND, rect: RECT, width: i32, height: i32, pixels: &[u32]) -> Result<()> {
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            // Negative: first row on top.
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // SAFETY: Every handle made here is released below, and the bitmap holds
+    // exactly `width * height` pixels, as many as `pixels`.
+    unsafe {
+        let screen = GetDC(None);
+        let memory = CreateCompatibleDC(Some(screen));
+        let mut bits = std::ptr::null_mut();
+        let result = CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0)
+            .and_then(|bitmap| {
+                if !bits.is_null() {
+                    std::ptr::copy_nonoverlapping(pixels.as_ptr(), bits.cast(), pixels.len());
+                }
+                let previous = SelectObject(memory, bitmap.into());
+                let shown = UpdateLayeredWindow(
+                    hwnd,
+                    Some(screen),
+                    Some(&POINT {
+                        x: rect.left,
+                        y: rect.top,
+                    }),
+                    Some(&SIZE {
+                        cx: width,
+                        cy: height,
+                    }),
+                    Some(memory),
+                    Some(&POINT::default()),
+                    COLORREF(0),
+                    Some(&BLENDFUNCTION {
+                        BlendOp: AC_SRC_OVER as u8,
+                        BlendFlags: 0,
+                        SourceConstantAlpha: 255,
+                        AlphaFormat: AC_SRC_ALPHA as u8,
+                    }),
+                    ULW_ALPHA,
+                );
+                SelectObject(memory, previous);
+                let _ = DeleteObject(bitmap.into());
+                shown
+            });
+        let _ = DeleteDC(memory);
+        ReleaseDC(None, screen);
+        result?;
+    }
+    Ok(())
+}
+
+unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    let at = || {
+        let point = l.0 as u32;
+        (
+            f32::from(point as u16 as i16),
+            f32::from((point >> 16) as u16 as i16),
+        )
+    };
+    match msg {
+        WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+        WM_MOUSEMOVE => {
+            let mut track = TRACKMOUSEEVENT {
+                cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                dwFlags: TME_LEAVE,
+                hwndTrack: hwnd,
+                dwHoverTime: 0,
+            };
+            // SAFETY: Describes our own window.
+            unsafe {
+                let _ = TrackMouseEvent(&mut track);
+            }
+            with(|buttons| buttons.set_hover(true));
+        }
+        WM_MOUSELEAVE => with(|buttons| buttons.set_hover(false)),
+        WM_LBUTTONDOWN => {
+            let (x, y) = at();
+            with(|buttons| buttons.pressed = buttons.button_at(x, y));
+            // SAFETY: Our own window on its thread.
+            unsafe { SetCapture(hwnd) };
+        }
+        WM_LBUTTONUP => {
+            let (x, y) = at();
+            // SAFETY: Taken in the matching press.
+            unsafe {
+                let _ = ReleaseCapture();
+            }
+            with(|buttons| {
+                let pressed = buttons.pressed.take();
+                if let Some(index) = pressed.filter(|_| pressed == buttons.button_at(x, y)) {
+                    buttons.press(index);
+                }
+            });
+        }
+        WM_TIMER if w.0 == COLOUR_TIMER => with(Buttons::check_colour),
+        // SAFETY: Everything else is standard.
+        _ => return unsafe { DefWindowProcW(hwnd, msg, w, l) },
+    }
+    LRESULT(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wide(count: usize) -> Spot {
+        Spot {
+            window: 1,
+            rect: RECT {
+                left: 100,
+                top: 0,
+                right: if count == 3 { 238 } else { 146 },
+                bottom: 30,
+            },
+            scale: 1.0,
+            works: [true, true, false],
+            count,
+        }
+    }
+
+    #[test]
+    fn buttons_go_red_yellow_green_and_grey_out_what_the_window_cannot_do() {
+        let spot = wide(3);
+        let pixels = draw(&spot, [10, 10, 10], false);
+        let at = |index| {
+            let (x, y) = centre(&spot, index);
+            pixels[y as usize * 138 + x as usize]
+        };
+        assert_eq!(at(0), pack(RED));
+        assert_eq!(at(1), pack(YELLOW));
+        assert_eq!(at(2), pack(OFF));
+        assert!(centre(&spot, 0).0 < centre(&spot, 2).0);
+        assert_eq!(pixels[0], pack([10, 10, 10]));
+    }
+
+    #[test]
+    fn a_dialog_with_only_a_close_button_gets_only_the_red_one() {
+        let spot = wide(1);
+        let pixels = draw(&spot, [255; 3], false);
+        assert!(pixels.contains(&pack(RED)));
+        assert!(!pixels.contains(&pack(YELLOW)));
+    }
+
+    #[test]
+    fn buttons_outside_the_visible_window_are_dropped() {
+        let window = RECT {
+            left: 0,
+            top: 28,
+            right: 1920,
+            bottom: 1000,
+        };
+        let caption = RECT {
+            left: 1773,
+            top: 20,
+            right: 1919,
+            bottom: 50,
+        };
+        let cut = clip(caption, window).unwrap_or_default();
+        assert_eq!((cut.top, cut.bottom), (28, 50));
+        let away = RECT {
+            top: 0,
+            bottom: 30,
+            ..caption
+        };
+        assert!(clip(away, window).is_none());
+    }
+}

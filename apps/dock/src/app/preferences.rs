@@ -3,7 +3,7 @@
 use std::{env, path::Path};
 
 use anyhow::{Context, Result};
-use camdok_config::{Config, DockGroup, IslandStyle, MenuBarIcon};
+use camdok_config::{Config, DockGroup, IslandStyle, MenuBarIcon, NotchTab};
 use camdok_core::roster::{Group, Roster};
 use camdok_shell::{
     pins::{app_exists, taskbar_pins, taskbar_pins_if_readable},
@@ -94,10 +94,13 @@ pub(super) fn load_config() -> Config {
     }
 }
 
-/// Apply only Explorer's built-in pin, preserving the order of all other apps.
+/// Pins or unpins Explorer. New pins go first; a dragged one stays put.
 pub(super) fn apply_explorer_pin(roster: &mut Roster, pinned: bool) {
     let explorer = explorer_id();
     if pinned {
+        if roster.is_pinned(&explorer) {
+            return;
+        }
         let before = roster.pinned().iter().find(|id| **id != explorer).cloned();
         roster.pin_before(&explorer, before.as_deref());
     } else {
@@ -108,8 +111,7 @@ pub(super) fn apply_explorer_pin(roster: &mut Roster, pinned: bool) {
 
 pub(super) fn roster_from(config: &Config) -> Roster {
     let explorer = explorer_id();
-    let mut pinned = config.pinned.clone();
-    pinned.retain(|id| *id != explorer);
+    let pinned = config.pinned.clone();
     let groups = config
         .groups
         .iter()
@@ -301,6 +303,7 @@ impl App {
         self.schedule_update();
         self.sync_break_timer();
         self.sync_taskband();
+        crate::window_buttons::set_enabled(self.config.window_buttons);
         if workspaces_changed {
             self.sync()?;
         }
@@ -484,6 +487,11 @@ impl App {
             hub: self.config.menu_bar_notch_panel
                 && self.config.menu_bar_island_style == IslandStyle::Notch
                 && !self.config.menu_bar_usage_separate,
+            hidden_tabs: self
+                .config
+                .menu_bar_hidden_tabs
+                .iter()
+                .fold(0, |hidden, tab| hidden | 1 << *tab as u8),
             island_cover_tint: self.config.menu_bar_island_cover_tint,
             island_dark_popups: self.config.menu_bar_island_dark_popups,
             shelf: self.config.menu_bar_shelf,
@@ -502,6 +510,10 @@ impl App {
             usage_weekly: self.config.menu_bar_usage_weekly,
             usage_percent: self.config.menu_bar_usage_percent,
         };
+        crate::clips::watch(
+            self.input,
+            self.config.menu_bar && widgets.hub && widgets.shows(NotchTab::Clipboard),
+        );
         // Turned off, or with no bar to drop files on, the shelf's copies go.
         if !self.config.menu_bar || !self.config.menu_bar_shelf {
             crate::shelf::clear();

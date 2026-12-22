@@ -4,6 +4,7 @@
 //! only live here.
 
 use anyhow::Result;
+use camdok_config::NotchTab;
 use camdok_shell::system;
 use windows::{
     UI::{
@@ -27,7 +28,6 @@ use super::{
     },
     merged::{Reveal, content_span, merged_span, merged_surface},
     paint::{add_panel_text, add_panel_text_right, add_rounded_box, add_visual, rgba},
-    panels::play_modes,
 };
 
 /// Closed notch sticks out this much below the bar (logical px).
@@ -42,6 +42,10 @@ const USAGE_WIDTH: f32 = 145.0;
 const TABS: f32 = 48.0;
 const INSET: f32 = 24.0;
 const GAP: f32 = 10.0;
+/// Notifications that fit on their page, and rows of copied texts.
+pub(super) const ROWS: usize = 3;
+const ROW: f32 = 52.0;
+const FOOTER: f32 = 36.0;
 
 const CARD: Color = rgba(21, 22, 25, 255);
 const PILL: Color = rgba(29, 30, 34, 255);
@@ -57,23 +61,29 @@ impl Island {
     }
 }
 
-/// Tabs in order. AI usage and shelf only show up when enabled.
+/// Tabs in order, without the ones turned off.
 fn tabs(look: &Look) -> Vec<(Island, char)> {
-    let mut tabs = vec![(Island::Music, '\u{E8D6}')];
-    if look.usage_enabled {
-        tabs.push((Island::Usage, '\u{E99A}'));
-    }
-    tabs.push((Island::Sites, '\u{E774}'));
-    if look.widgets.shelf {
-        tabs.push((Island::Shelf, '\u{E8B7}'));
-    }
-    tabs.extend([
-        (Island::Tools, glyph::WIDGETS),
-        (Island::Controls, '\u{E9E9}'),
-        (Island::Shortcuts, '\u{E71D}'),
-        (Island::Devices, '\u{E7F6}'),
-    ]);
-    tabs
+    let shows = |tab| look.widgets.shows(tab);
+    [
+        (true, Island::Music, '\u{E8D6}'),
+        (look.usage_enabled, Island::Usage, '\u{E99A}'),
+        (shows(NotchTab::Sites), Island::Sites, '\u{E774}'),
+        (
+            shows(NotchTab::Notifications),
+            Island::Notifications,
+            glyph::NOTIFICATIONS,
+        ),
+        (look.widgets.shelf, Island::Shelf, '\u{E8B7}'),
+        (shows(NotchTab::Clipboard), Island::Clipboard, '\u{E77F}'),
+        (shows(NotchTab::Tools), Island::Tools, glyph::WIDGETS),
+        (shows(NotchTab::Controls), Island::Controls, '\u{E9E9}'),
+        (shows(NotchTab::Shortcuts), Island::Shortcuts, '\u{E71D}'),
+        (shows(NotchTab::Devices), Island::Devices, '\u{E7F6}'),
+    ]
+    .into_iter()
+    .filter(|(on, ..)| *on)
+    .map(|(_, tab, symbol)| (tab, symbol))
+    .collect()
 }
 
 fn sites() -> [Pill; 6] {
@@ -169,6 +179,103 @@ fn devices() -> [Pill; 6] {
             "ms-settings:connecteddevices",
         ),
     ]
+}
+
+/// One entry of a list: a title, a fainter second line and a note at the end.
+#[expect(clippy::too_many_arguments, reason = "plain drawing helper")]
+fn draw_entry(
+    gfx: &Gfx,
+    layers: &VisualCollection,
+    geometry: IslandGeometry,
+    (x, y, wide, high): (f32, f32, f32, f32),
+    title: &str,
+    detail: Option<&str>,
+    note: &str,
+    action: IslandAction,
+) -> Result<IslandHit> {
+    let px = |v| geometry.px(v);
+    let c = &gfx.compositor;
+    let (scale, ink, pad) = (geometry.scale, Ink::Light, px(14.0));
+    add_rounded_box(c, layers, x, y, wide, high, px(12.0), PILL, None)?;
+    let mut room = wide - 2.0 * pad;
+    if !note.is_empty() {
+        let label = gfx.text_brush_sized(note, scale, 11.0, false, ink)?;
+        add_visual(
+            c,
+            layers,
+            &label.brush.cast()?,
+            x + wide - pad - label.width,
+            y + px(9.0),
+            label.width,
+            label.height,
+        )?
+        .SetOpacity(0.5)?;
+        room -= label.width + px(10.0);
+    }
+    let top = gfx.text_brush_fitted(title, scale, 13.0, true, ink, room.max(px(1.0)))?;
+    let title_y = match detail {
+        Some(_) => px(8.0),
+        None => (high - top.height) / 2.0,
+    };
+    add_visual(
+        c,
+        layers,
+        &top.brush.cast()?,
+        x + pad,
+        y + title_y,
+        top.width,
+        top.height,
+    )?;
+    if let Some(detail) = detail {
+        let room = (wide - 2.0 * pad).max(px(1.0));
+        let label = gfx.text_brush_fitted(detail, scale, 12.0, false, ink, room)?;
+        add_visual(
+            c,
+            layers,
+            &label.brush.cast()?,
+            x + pad,
+            y + px(28.0),
+            label.width,
+            label.height,
+        )?
+        .SetOpacity(0.6)?;
+    }
+    Ok(geometry.hit(x, y, wide, high, action))
+}
+
+fn draw_empty(
+    gfx: &Gfx,
+    layers: &VisualCollection,
+    geometry: IslandGeometry,
+    text: &str,
+) -> Result<()> {
+    let label = gfx.text_brush_sized(text, geometry.scale, 14.0, false, Ink::Light)?;
+    add_visual(
+        &gfx.compositor,
+        layers,
+        &label.brush.cast()?,
+        (geometry.width - label.width) / 2.0,
+        geometry.px(78.0),
+        label.width,
+        label.height,
+    )?
+    .SetOpacity(0.6)?;
+    Ok(())
+}
+
+fn age(minutes: u32) -> String {
+    match minutes {
+        0 => say("şimdi", "now").to_owned(),
+        1..60 => format!("{minutes} {}", say("dk", "min")),
+        60..1440 => format!("{} {}", minutes / 60, say("sa", "h")),
+        _ => format!("{} {}", minutes / 1440, say("gün", "d")),
+    }
+}
+
+/// Start of a text without its line breaks. The rest would not fit anyway.
+fn one_line(text: &str) -> String {
+    let words = text.split_whitespace().take(24).collect::<Vec<_>>();
+    words.join(" ").chars().take(120).collect()
 }
 
 /// Centred on the bar, pushed aside if the icons need the space.
@@ -362,6 +469,8 @@ impl MenuBar {
             }
             Island::Shelf => self.draw_shelf_content(gfx, &page, geometry, look)?,
             Island::Sites => self.draw_pills(gfx, &page, geometry, 0.0, &sites())?,
+            Island::Notifications => self.draw_hub_toasts(gfx, look, &page, geometry)?,
+            Island::Clipboard => self.draw_hub_clips(gfx, look, &page, geometry)?,
             Island::Tools => self.draw_hub_tools(gfx, look, &page, geometry)?,
             Island::Controls => {
                 self.draw_hub_volume(gfx, &page, geometry)?;
@@ -433,7 +542,7 @@ impl MenuBar {
         let px = |v| geometry.px(v);
         let c = &gfx.compositor;
         let ink = Ink::Light;
-        let volume_width = px(240.0);
+        let volume_width = px(220.0);
         let volume_left = (geometry.width - volume_width) / 2.0;
         self.draw_card_volume(gfx, layers, geometry, volume_left, volume_width, px(188.0))?;
         let Some(track) = &look.track else {
@@ -489,7 +598,7 @@ impl MenuBar {
         )?
         .SetOpacity(0.6)?;
         self.draw_hub_transport(gfx, layers, geometry, track, text_left)?;
-        self.draw_progress(gfx, layers, geometry, track)
+        self.draw_progress(gfx, layers, geometry, track, true)
     }
 
     fn draw_hub_transport(
@@ -504,7 +613,6 @@ impl MenuBar {
         let c = &gfx.compositor;
         let (scale, ink) = (geometry.scale, Ink::Light);
         let lit = |enabled: bool| if enabled { 1.0 } else { 0.3 };
-        let [shuffle, repeat] = play_modes(gfx, track, scale, ink)?;
         let play = if track.playing {
             TransportGlyph::Pause
         } else {
@@ -529,10 +637,8 @@ impl MenuBar {
                 track.next,
                 lit(track.next),
             ),
-            shuffle,
-            repeat,
         ];
-        let (size, y) = (px(40.0), px(62.0));
+        let (size, y) = (px(42.0), px(60.0));
         let mut x = left - px(6.0);
         for (control, symbol, enabled, opacity) in buttons {
             if matches!(control, MediaControl::PlayPause) {
@@ -673,6 +779,123 @@ impl MenuBar {
         Ok(())
     }
 
+    /// The latest notifications Windows still keeps.
+    fn draw_hub_toasts(
+        &mut self,
+        gfx: &Gfx,
+        look: &Look,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+    ) -> Result<()> {
+        let px = |v| geometry.px(v);
+        let wide = geometry.width - 2.0 * px(INSET);
+        if look.toasts.is_empty() {
+            draw_empty(
+                gfx,
+                layers,
+                geometry,
+                say("Yeni bildirim yok", "No new notifications"),
+            )?;
+        }
+        for (index, toast) in look.toasts.iter().take(ROWS).enumerate() {
+            let y = index as f32 * px(ROW + 8.0);
+            let detail = if toast.body.is_empty() {
+                toast.name.clone()
+            } else {
+                format!("{} · {}", toast.name, toast.body)
+            };
+            let bounds = (px(INSET), y, wide, px(ROW));
+            let hit = draw_entry(
+                gfx,
+                layers,
+                geometry,
+                bounds,
+                &toast.title,
+                Some(&detail),
+                &age(toast.minutes),
+                IslandAction::Toast(index),
+            )?;
+            self.island_hits.push(hit);
+        }
+        let label = say("Bildirim merkezini aç", "Open notification centre");
+        self.draw_footer(
+            gfx,
+            layers,
+            geometry,
+            label,
+            IslandAction::Launch("ms-actioncenter:"),
+        )
+    }
+
+    /// Copied texts, a click copies one again.
+    fn draw_hub_clips(
+        &mut self,
+        gfx: &Gfx,
+        look: &Look,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+    ) -> Result<()> {
+        let px = |v| geometry.px(v);
+        if look.clips.is_empty() {
+            return draw_empty(
+                gfx,
+                layers,
+                geometry,
+                say(
+                    "Kopyaladığın metinler burada görünür",
+                    "Texts you copy show up here",
+                ),
+            );
+        }
+        let wide = ((geometry.width - 2.0 * px(INSET) - px(GAP)) / 2.0).floor();
+        for (index, text) in look.clips.iter().enumerate() {
+            let x = px(INSET) + (index % 2) as f32 * (wide + px(GAP));
+            let y = (index / 2) as f32 * px(ROW + 8.0);
+            let hit = draw_entry(
+                gfx,
+                layers,
+                geometry,
+                (x, y, wide, px(ROW)),
+                &one_line(text),
+                None,
+                "",
+                IslandAction::Clip(index),
+            )?;
+            self.island_hits.push(hit);
+        }
+        let label = say("Temizle", "Clear");
+        self.draw_footer(gfx, layers, geometry, label, IslandAction::ClipsClear)
+    }
+
+    /// The wide button under a list.
+    fn draw_footer(
+        &mut self,
+        gfx: &Gfx,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+        text: &str,
+        action: IslandAction,
+    ) -> Result<()> {
+        let px = |v| geometry.px(v);
+        let c = &gfx.compositor;
+        let label = gfx.text_brush_sized(text, geometry.scale, 12.0, true, Ink::Light)?;
+        let wide = label.width + px(32.0);
+        let x = ((geometry.width - wide) / 2.0).round();
+        let (y, high) = (ROWS as f32 * px(ROW + 8.0), px(FOOTER));
+        add_rounded_box(c, layers, x, y, wide, high, high / 2.0, PILL, None)?;
+        add_visual(
+            c,
+            layers,
+            &label.brush.cast()?,
+            x + px(16.0),
+            y + (high - label.height) / 2.0,
+            label.width,
+            label.height,
+        )?;
+        self.island_hits.push(geometry.hit(x, y, wide, high, action));
+        Ok(())
+    }
+
     /// Three-column button grid.
     fn draw_pills(
         &mut self,
@@ -757,5 +980,16 @@ mod tests {
         assert!(bottom(0.0, shortcuts().len()) <= page);
         assert!(bottom(66.0, controls().len()) <= page);
         assert!(bottom(66.0, devices().len()) <= page);
+        assert!(ROWS as f32 * (ROW + 8.0) + FOOTER <= page);
+        assert!(crate::clips::KEPT.div_ceil(2) <= ROWS);
+    }
+
+    #[test]
+    fn list_labels_stay_short() {
+        assert_eq!(one_line("  a\n\tb  c "), "a b c");
+        assert_eq!(one_line(&"x".repeat(500)).len(), 120);
+        assert!(age(59).starts_with("59"));
+        assert!(age(125).starts_with('2'));
+        assert!(age(3000).starts_with('2'));
     }
 }

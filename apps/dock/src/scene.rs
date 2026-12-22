@@ -167,6 +167,7 @@ impl Theme {
                 pick(rgba(246, 250, 255, 24), rgba(230, 234, 240, 255))
             }
             (Material::LiquidGlass, false) => pick(rgba(18, 24, 34, 46), rgba(34, 40, 50, 255)),
+            (Material::Black, _) => pick(rgba(0, 0, 0, 250), rgba(0, 0, 0, 255)),
         };
         let (sheen, rim) = match (material, light) {
             (Material::Standard, _) => (38, [150, 40, 30, 105]),
@@ -177,6 +178,7 @@ impl Theme {
             (Material::LiquidGlass, _) if !translucent => (0, [100, 30, 25, 70]),
             (Material::LiquidGlass, true) => (64, [255, 68, 24, 235]),
             (Material::LiquidGlass, false) => (48, [245, 56, 20, 205]),
+            (Material::Black, _) => (0, [34, 24, 20, 30]),
         };
         let panel_tint = match (material, light) {
             // A single translucent coating over the native blur. Do not add
@@ -188,6 +190,7 @@ impl Theme {
             (Material::Clear, _) => pick(rgba(24, 24, 28, 112), tint),
             (Material::LiquidGlass, true) => pick(rgba(246, 250, 255, 124), tint),
             (Material::LiquidGlass, false) => pick(rgba(22, 28, 38, 114), tint),
+            (Material::Black, _) => tint,
         };
         // Without the blur under it (energy saver, or Windows transparency
         // off) that coating let the windows behind a menu read through its
@@ -247,6 +250,7 @@ impl Theme {
                 pick(rgba(246, 250, 255, 102), rgba(236, 240, 246, 255))
             }
             (Material::LiquidGlass, false) => pick(rgba(20, 26, 36, 122), rgba(30, 36, 46, 255)),
+            (Material::Black, _) => pick(rgba(0, 0, 0, 250), rgba(0, 0, 0, 255)),
         };
         Self {
             tint,

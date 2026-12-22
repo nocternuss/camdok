@@ -23,6 +23,22 @@ pub enum UsageGrouping {
     Together,
 }
 
+/// Tabs of the notch panel that can be turned off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NotchTab {
+    Sites,
+    Notifications,
+    Clipboard,
+    Tools,
+    Controls,
+    Shortcuts,
+    Devices,
+    /// From a newer version.
+    #[serde(other)]
+    Unknown,
+}
+
 /// What the Dock's clock is drawn on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

@@ -18,6 +18,7 @@ mod appearance;
 mod assets;
 mod bluetooth;
 mod claude;
+mod clips;
 mod clock;
 mod desktop_corner;
 mod drop;
@@ -47,6 +48,7 @@ use camdok_shell::tiles;
 mod tray;
 mod usage;
 mod weather;
+mod window_buttons;
 
 use std::env;
 

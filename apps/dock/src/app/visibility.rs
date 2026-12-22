@@ -711,6 +711,7 @@ impl App {
         let bar_display_fullscreen =
             bar_fullscreen || tracker::display_is_fullscreen(monitor.screen);
         self.sync_desktop_corner_state(monitor, !bar_display_fullscreen);
+        crate::window_buttons::refresh();
         let mut mirror_fullscreen = self.update_dock_mirrors_fullscreen()?;
         let fullscreen = self.dock_monitor().map_or(bar_fullscreen, |dock| {
             if dock.screen == monitor.screen {

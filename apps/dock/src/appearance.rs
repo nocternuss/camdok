@@ -36,12 +36,13 @@ fn decode_menu_bar(stored: u8) -> Option<Appearance> {
     (stored != SAME).then(|| decode(stored))
 }
 
-const CHOICES: [Appearance; 6] = [
+const CHOICES: [Appearance; 7] = [
     Appearance::Light,
     Appearance::Dark,
     Appearance::Frosted,
     Appearance::Clear,
     Appearance::LiquidGlass,
+    Appearance::Black,
     Appearance::Auto,
 ];
 
@@ -92,7 +93,7 @@ mod tests {
                 system_light
             );
             assert!(resolve(Appearance::Light, system_light, true).light);
-            for dark in [Appearance::Dark, Appearance::Clear] {
+            for dark in [Appearance::Dark, Appearance::Clear, Appearance::Black] {
                 assert!(!resolve(dark, system_light, true).light);
             }
         }
@@ -101,6 +102,9 @@ mod tests {
     #[test]
     fn only_auto_falls_back_to_solid_while_explicit_themes_stay_translucent() {
         for choice in CHOICES {
+            if choice == Appearance::Black {
+                continue;
+            }
             for system_light in [true, false] {
                 let original = resolve(choice, system_light, true);
                 let without_backdrop = resolve(choice, system_light, false);

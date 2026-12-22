@@ -433,7 +433,7 @@ impl MenuBar {
                     .push(geometry.hit(x, y, size, size, IslandAction::Media(control)));
             }
         }
-        self.draw_progress(gfx, layers, geometry, track)?;
+        self.draw_progress(gfx, layers, geometry, track, false)?;
         if look.library_open {
             self.draw_library(gfx, layers, geometry, island_height, look, track, 180.0)?;
         }
@@ -1575,10 +1575,12 @@ impl MenuBar {
         layers: &VisualCollection,
         geometry: IslandGeometry,
         track: &Track,
+        beside: bool,
     ) -> Result<()> {
         let px = |v| geometry.px(v);
         let c = &gfx.compositor;
-        let width = (geometry.width - px(52.0)).max(px(1.0));
+        let left = px(if beside { 74.0 } else { 26.0 });
+        let width = (geometry.width - 2.0 * left).max(px(1.0));
         let Some(timeline) = track.timeline else {
             let text = if self.status.volume.is_some() {
                 strings::text().media_no_progress
@@ -1591,7 +1593,7 @@ impl MenuBar {
                 c,
                 layers,
                 &label.brush.cast()?,
-                px(26.0),
+                left,
                 px(135.0),
                 label.width,
                 label.height,
@@ -1601,20 +1603,20 @@ impl MenuBar {
         };
         if track.seekable() {
             self.island_hits.push(geometry.hit(
-                px(26.0),
+                left,
                 px(130.0),
                 width,
                 px(20.0),
                 IslandAction::Seek(Span {
-                    left: geometry.left + px(26.0),
-                    right: geometry.left + px(26.0) + width,
+                    left: geometry.left + left,
+                    right: geometry.left + left + width,
                 }),
             ));
         }
         add_rounded_box(
             c,
             layers,
-            px(26.0),
+            left,
             px(139.0),
             width,
             px(4.0),
@@ -1625,7 +1627,7 @@ impl MenuBar {
         let (_, fill) = retained_rounded_box(
             c,
             layers,
-            px(26.0),
+            left,
             px(139.0),
             width,
             px(4.0),
@@ -1642,7 +1644,7 @@ impl MenuBar {
             c,
             layers,
             &label.brush.cast()?,
-            px(26.0),
+            left,
             px(148.0),
             label.width,
             label.height,
@@ -1651,7 +1653,7 @@ impl MenuBar {
             c,
             layers,
             &label.brush.cast()?,
-            px(26.0),
+            left,
             px(148.0),
             label.width,
             label.height,
@@ -1663,7 +1665,9 @@ impl MenuBar {
             elapsed,
             total,
             geometry,
+            left,
             width,
+            beside,
             elapsed_seconds: None,
             total_seconds: None,
         };

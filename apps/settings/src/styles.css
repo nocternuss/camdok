@@ -1316,6 +1316,14 @@ input:focus-visible {
   box-shadow: 0 0 2px rgba(0, 0, 0, 0.5);
 }
 
+.theme-layer[data-theme="black"] {
+  --ink: rgba(255, 255, 255, 0.92);
+  --bar: #000;
+  --dock: #000;
+  --rim: rgba(255, 255, 255, 0.14);
+  --blur: none;
+}
+
 /* Static highlights mirror the native coating; previews never animate. */
 .theme-layer[data-theme="liquidGlass"] {
   --bar: rgba(245, 249, 255, .44);

@@ -15,7 +15,7 @@ use windows::Win32::{
             EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED,
             EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART,
             EVENT_SYSTEM_MOVESIZEEND, HMENU, KillTimer, MA_ACTIVATE, MA_NOACTIVATE, OBJID_WINDOW,
-            PostMessageW, PostQuitMessage, SPI_SETDESKWALLPAPER, SetTimer, WM_CAPTURECHANGED,
+            PostMessageW, PostQuitMessage, SPI_SETDESKWALLPAPER, SetTimer, WM_CAPTURECHANGED, WM_CLIPBOARDUPDATE,
             WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DWMCOLORIZATIONCOLORCHANGED,
             WM_INITMENUPOPUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
             WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_THEMECHANGED,
@@ -91,6 +91,7 @@ pub(super) unsafe extern "system" fn on_win_event(
     }
     if event == EVENT_SYSTEM_MINIMIZESTART {
         with_app("minimizar", |app| app.on_minimize_start(hwnd.0 as isize));
+        crate::window_buttons::refresh();
     } else if event == EVENT_SYSTEM_MINIMIZEEND {
         // Restored from outside the dock (Alt+Tab, the app itself): no shell
         // hook reports it, and a window the dock still thought minimized kept
@@ -115,8 +116,10 @@ pub(super) unsafe extern "system" fn on_win_event(
             LAST_FRONT.store(hwnd.0 as isize, Ordering::Relaxed);
             with_app("ventana activa", App::on_foreground_changed);
         }
+        crate::window_buttons::refresh();
     } else if event == EVENT_OBJECT_LOCATIONCHANGE {
         if child == 0 {
+            crate::window_buttons::moved(hwnd);
             launcher::follow_hidden_icons(hwnd);
             launcher::follow_panel(hwnd);
             launcher::handle_hidden_icons_tooltip(hwnd);
@@ -1276,6 +1279,11 @@ pub(super) unsafe extern "system" fn wndproc(
                 }
                 Ok(())
             });
+        }
+        WM_CLIPBOARDUPDATE => {
+            if crate::clips::changed(hwnd) {
+                menu_bar_refresh();
+            }
         }
         WM_DESTROY => {
             with_app("cierre del dock", |app| {

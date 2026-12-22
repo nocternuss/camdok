@@ -312,6 +312,24 @@ impl MenuBar {
                     }
                     return self.dismiss_island(gfx);
                 }
+                IslandAction::Toast(index) => {
+                    let app = self
+                        .look
+                        .as_ref()
+                        .and_then(|look| look.toasts.get(index))
+                        .map(|toast| format!("shell:AppsFolder\\{}", toast.app));
+                    if let Some(app) = app
+                        && let Err(error) = launcher::open(&app)
+                    {
+                        camdok_shell::log::line(&format!("çentik: `{app}`: {error}"));
+                    }
+                    return self.dismiss_island(gfx);
+                }
+                IslandAction::Clip(index) => {
+                    crate::clips::copy(self.hwnd, index);
+                    return self.dismiss_island(gfx);
+                }
+                IslandAction::ClipsClear => crate::clips::clear(),
                 IslandAction::Settings => {
                     let started = std::env::current_exe().and_then(|exe| {
                         std::process::Command::new(exe.with_file_name("camdok-settings.exe"))
@@ -748,6 +766,8 @@ impl MenuBar {
                 }),
             monitor: self.monitor_lines(),
             hub_load: self.hub_load(),
+            toasts: Vec::new(),
+            clips: Vec::new(),
             language: strings::language(),
             screen: monitor.screen,
             scale: monitor.scale,
@@ -999,6 +1019,16 @@ impl MenuBar {
         }
         look.notice = self.notice.clone();
         look.panel = self.panel;
+        look.toasts = if look.panel == Some(Island::Notifications) {
+            camdok_shell::app_badges::recent(super::hub::ROWS)
+        } else {
+            Vec::new()
+        };
+        look.clips = if look.panel == Some(Island::Clipboard) {
+            crate::clips::all()
+        } else {
+            Vec::new()
+        };
         if look.panel != Some(Island::Usage) {
             self.usage_scroll = 0.0;
         }

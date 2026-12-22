@@ -43,12 +43,12 @@ mod mascot_tests;
 
 use anyhow::Result;
 use camdok_config::{
-    ClockFormat, IslandPosition, IslandStyle, Language, MenuBarIcon, PlayerStyle, UsageGauge,
-    UsageGrouping,
+    ClockFormat, IslandPosition, IslandStyle, Language, MenuBarIcon, NotchTab, PlayerStyle,
+    UsageGauge, UsageGrouping,
 };
 use camdok_shell::{
     accessories::{Kind as AccessoryKind, Snapshot as AccessorySnapshot},
-    app_badges::ToastSummary,
+    app_badges::{Toast, ToastSummary},
     appbar::AppBar,
     status::{AudioWatch, Network, NetworkWatch, Privacy, TaskbarButtons, Volume},
     system::Battery,
@@ -316,6 +316,8 @@ pub struct MenuBarWidgets {
     pub island_merged: bool,
     /// Tabbed notch, see `Config::menu_bar_notch_panel`.
     pub hub: bool,
+    /// One bit per [`NotchTab`] turned off.
+    pub hidden_tabs: u8,
     /// The grown notch in the cover's colour.
     pub island_cover_tint: bool,
     /// Media and AI usage popups use the same deep dark surface as the island.
@@ -353,10 +355,17 @@ impl Default for MenuBarWidgets {
             claude_notices: false,
             island_merged: false,
             hub: false,
+            hidden_tabs: 0,
             island_cover_tint: false,
             island_dark_popups: false,
             shelf: false,
         }
+    }
+}
+
+impl MenuBarWidgets {
+    pub fn shows(&self, tab: NotchTab) -> bool {
+        self.hidden_tabs & 1 << tab as u8 == 0
     }
 }
 
@@ -381,6 +390,9 @@ struct Look {
     monitor: Option<[String; 4]>,
     /// (CPU, RAM) in percent, only while the tools tab is open.
     hub_load: Option<(Option<u8>, Option<u8>)>,
+    /// Filled in only while their tab is open.
+    toasts: Vec<Toast>,
+    clips: Vec<Arc<str>>,
     language: Language,
     screen: RECT,
     scale: f32,
@@ -529,6 +541,8 @@ impl Look {
             Some(Island::Shelf) => shelf_panel::height(&self.shelf),
             Some(
                 Island::Sites
+                | Island::Notifications
+                | Island::Clipboard
                 | Island::Tools
                 | Island::Controls
                 | Island::Shortcuts
@@ -565,6 +579,8 @@ enum Island {
     Shelf,
     // Only used by `hub`.
     Sites,
+    Notifications,
+    Clipboard,
     Tools,
     Controls,
     Shortcuts,
@@ -639,6 +655,11 @@ enum IslandAction {
     Show(Island),
     /// Exe, URL or ms-settings: page.
     Launch(&'static str),
+    /// Opens the app behind a notification.
+    Toast(usize),
+    /// Copies a text again.
+    Clip(usize),
+    ClipsClear,
     Settings,
     Media(MediaControl),
     Player(u64),
@@ -775,7 +796,10 @@ struct ProgressControls {
     elapsed: SpriteVisual,
     total: SpriteVisual,
     geometry: IslandGeometry,
+    left: f32,
     width: f32,
+    /// Times beside the line instead of under it, the right one counting down.
+    beside: bool,
     elapsed_seconds: Option<u64>,
     total_seconds: Option<u64>,
 }
@@ -798,7 +822,11 @@ impl ProgressControls {
             (
                 &self.total,
                 &mut self.total_seconds,
-                timeline.duration.as_secs(),
+                if self.beside {
+                    timeline.duration.saturating_sub(position).as_secs()
+                } else {
+                    timeline.duration.as_secs()
+                },
                 true,
             ),
         ] {
@@ -806,17 +834,29 @@ impl ProgressControls {
                 continue;
             }
             let label = gfx.text_brush_sized(
-                &media_time(seconds),
+                &if right && self.beside {
+                    format!("-{}", media_time(seconds))
+                } else {
+                    media_time(seconds)
+                },
                 self.geometry.scale,
-                10.0,
+                if self.beside { 12.0 } else { 10.0 },
                 false,
                 self.geometry.ink(),
             )?;
             visual.SetBrush(&label.brush.cast::<CompositionBrush>()?)?;
             visual.SetSize(Vector2::new(label.width, label.height))?;
-            if right {
+            if self.beside {
+                let x = if right {
+                    self.left + self.width + px(10.0)
+                } else {
+                    self.left - px(10.0) - label.width
+                };
+                let y = px(141.0) - label.height / 2.0;
+                visual.SetOffset(Vector3::new(x.round(), y.round(), 0.0))?;
+            } else if right {
                 visual.SetOffset(Vector3::new(
-                    px(26.0) + self.width - label.width,
+                    self.left + self.width - label.width,
                     px(148.0),
                     0.0,
                 ))?;

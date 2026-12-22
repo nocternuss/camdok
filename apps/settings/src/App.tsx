@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type Appearance,
   type Config,
+  type NotchTab,
   type DockPosition,
   type DockDensity,
   type DockApps,
@@ -989,6 +990,15 @@ export function App() {
             </>
           ) : section === "windows" ? (
             <>
+              <Card title={t.windowButtons}>
+                <Row icon={<SettingIcon name="windows" />} label={t.windowButtons} hint={t.windowButtonsHint}>
+                  <Toggle
+                    label={t.windowButtons}
+                    checked={config.windowButtons ?? false}
+                    onChange={(windowButtons) => update({ windowButtons })}
+                  />
+                </Row>
+              </Card>
               <Card title={t.groupMinimize}>
                 <Row icon={<SettingIcon name="genie" />} label={t.genie} hint={t.genieHint}>
                   <Toggle
@@ -1349,6 +1359,26 @@ export function App() {
                       onChange={(menuBarNotchPanel) => update({ menuBarNotchPanel })}
                     />
                   </SubRow>
+                  {(Object.keys(NOTCH_TABS) as NotchTab[]).map((tab) => {
+                    const hidden = config.menuBarHiddenTabs ?? HIDDEN_TABS;
+                    const label = t[NOTCH_TABS[tab]];
+                    return (
+                      <SubRow
+                        key={tab}
+                        label={label}
+                        hint={tab === "notifications" ? t.notchTabNotificationsHint : tab === "clipboard" ? t.notchTabClipboardHint : undefined}
+                        open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true)}
+                      >
+                        <Toggle
+                          label={label}
+                          checked={!hidden.includes(tab)}
+                          onChange={(on) => update({
+                            menuBarHiddenTabs: on ? hidden.filter((other) => other !== tab) : [...hidden, tab],
+                          })}
+                        />
+                      </SubRow>
+                    );
+                  })}
                   <SubRow
                     label={t.menuBarIslandMerged}
                     hint={t.menuBarIslandMergedHint}
@@ -1621,7 +1651,18 @@ const ICON_PROBLEM_TEXTS = {
   save: "menuBarIconSaveFailed",
 } as const satisfies Record<IconProblem, keyof Texts>;
 
-const THEMES: readonly Appearance[] = ["auto", "light", "dark", "frosted", "clear", "liquidGlass"];
+const THEMES: readonly Appearance[] = ["auto", "light", "dark", "frosted", "clear", "liquidGlass", "black"];
+
+const HIDDEN_TABS: readonly NotchTab[] = ["notifications", "clipboard"];
+const NOTCH_TABS = {
+  sites: "notchTabSites",
+  notifications: "notchTabNotifications",
+  clipboard: "notchTabClipboard",
+  tools: "notchTabTools",
+  controls: "notchTabControls",
+  shortcuts: "notchTabShortcuts",
+  devices: "notchTabDevices",
+} as const satisfies Record<NotchTab, keyof Texts>;
 
 function themeName(t: Texts, theme: Appearance): string {
   switch (theme) {
@@ -1637,6 +1678,8 @@ function themeName(t: Texts, theme: Appearance): string {
       return t.themeClear;
     case "liquidGlass":
       return t.themeLiquidGlass;
+    case "black":
+      return t.themeBlack;
   }
 }
 
@@ -1679,7 +1722,7 @@ function gaugeName(t: Texts, gauge: UsageGauge): string {
 
 /** Material presets style the shell; only explicit light/dark override Windows' app theme. */
 const windowTheme = (theme: Appearance) =>
-  theme === "light" || theme === "dark" ? theme : null;
+  theme === "black" ? "dark" : theme === "light" || theme === "dark" ? theme : null;
 
 function sectionTitle(t: Texts, section: SectionId): string {
   switch (section) {

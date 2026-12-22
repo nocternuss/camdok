@@ -87,7 +87,9 @@ impl App {
         // A group never leaves the dock this way (it can be ungrouped from
         // its menu), and an app taken out of a group stays in the dock,
         // where it was last placed, wherever it is released.
-        drag.removing = pinned && above && !group && !drag.from_group;
+        // Explorer is unpinned from the panel, not by throwing it away.
+        let explorer = explorer_id();
+        drag.removing = pinned && above && !group && !drag.from_group && id != explorer;
         drag.merge = None;
         if drag.removing || (above && drag.from_group) {
             return self.render();
@@ -99,10 +101,9 @@ impl App {
             self.amount.value,
             &stage.magnifier,
         );
-        let explorer = explorer_id();
         let rise = stage.icon * (stage.magnifier.max_scale - 1.0);
         let in_dock = across >= -rise;
-        if !group && !separator && in_dock {
+        if !group && !separator && id != explorer && in_dock {
             drag.merge = self
                 .entries
                 .iter()
@@ -135,7 +136,7 @@ impl App {
             if self.roster.is_pinned(other) {
                 if other != id {
                     pinned_end = rect.x + rect.width;
-                    if other != explorer && ahead && before.is_none() {
+                    if ahead && before.is_none() {
                         before = Some(other);
                     }
                 }
@@ -150,8 +151,7 @@ impl App {
             if !in_dock {
                 return self.render();
             }
-            // Moving among open apps keeps the icon unpinned. Explorer still
-            // marks the end of the pinned section when it is the only pin.
+            // Moving among open apps keeps the icon unpinned.
             if before.is_none() && self.cursor > pinned_end + stage.gap {
                 if self.cursor <= running_end + stage.gap
                     && self.roster.move_running_before(&id, running_before)
@@ -268,7 +268,6 @@ impl App {
         let Some(id) = self.incoming_pin.clone() else {
             return DropAction::Nothing;
         };
-        let explorer = explorer_id();
         let before = self
             .entries
             .iter()
@@ -276,7 +275,7 @@ impl App {
             .find(|(entry, rect)| {
                 matches!(entry.role, Role::App | Role::Group | Role::Separator)
                     && entry.id.as_ref().is_some_and(|other| {
-                        *other != explorer && *other != id && self.roster.is_pinned(other)
+                        *other != id && self.roster.is_pinned(other)
                     })
                     && rect.x + rect.width / 2.0 > self.cursor
             })

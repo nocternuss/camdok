@@ -112,6 +112,8 @@ pub(super) fn available_panel(
         Island::Notice
         | Island::Shelf
         | Island::Sites
+        | Island::Notifications
+        | Island::Clipboard
         | Island::Tools
         | Island::Controls
         | Island::Shortcuts

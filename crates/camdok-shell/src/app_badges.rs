@@ -7,7 +7,8 @@
 //!
 //! Windows has no API to read another app's badge, so the database is read
 //! as the taskbar's own data: read-only, with the SQLite library Windows
-//! ships (`winsqlite3.dll`), only the badge rows (never notification text).
+//! ships (`winsqlite3.dll`), only the badge rows. Notification text is read
+//! by [`recent`] alone, while the notch's notifications tab is open.
 //! A background thread asks once a second whether anything was written
 //! (`PRAGMA data_version`, a few microseconds) and reads the badges again
 //! only then. If the database cannot be read (another Windows version, a
@@ -92,6 +93,105 @@ pub struct ToastSummary {
 #[must_use]
 pub const fn has_unread_toasts(summary: ToastSummary, seen_id: i64) -> bool {
     summary.count > 0 && summary.latest_id > seen_id
+}
+
+/// A notification still in Windows' notification centre.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Toast {
+    /// AppUserModelID of the sender, and its name.
+    pub app: String,
+    pub name: String,
+    pub title: String,
+    pub body: String,
+    /// Minutes since it arrived.
+    pub minutes: u32,
+}
+
+/// The latest `limit` notifications, newest first. Nothing is kept.
+///
+/// Requires COM to be initialized on the calling thread.
+#[must_use]
+pub fn recent(limit: usize) -> Vec<Toast> {
+    database_path()
+        .and_then(|path| Database::open(&path))
+        .and_then(|database| database.recent(limit))
+        .unwrap_or_default()
+}
+
+/// The lines of a toast: every `<text>` of its first binding, except the
+/// small print about where it came from.
+fn toast_lines(payload: &str) -> Vec<String> {
+    let binding = payload.find("<binding").map_or("", |at| &payload[at..]);
+    let mut rest = &binding[..binding.find("</binding>").unwrap_or(binding.len())];
+    let mut lines = Vec::new();
+    while let Some(at) = rest.find("<text") {
+        rest = &rest[at..];
+        let Some(open) = rest.find('>') else { break };
+        let tag = &rest[..open];
+        rest = &rest[open + 1..];
+        if tag.ends_with('/') {
+            continue;
+        }
+        let Some(close) = rest.find("</text>") else {
+            break;
+        };
+        let line = unescape(&rest[..close]);
+        rest = &rest[close..];
+        if !line.is_empty() && !tag.contains("attribution") {
+            lines.push(line);
+        }
+    }
+    lines
+}
+
+/// XML text as plain text on one line.
+fn unescape(text: &str) -> String {
+    let text = text.trim();
+    let text = text
+        .strip_prefix("<![CDATA[")
+        .and_then(|text| text.strip_suffix("]]>"))
+        .map_or_else(
+            || {
+                let mut plain = String::with_capacity(text.len());
+                let mut rest = text;
+                while let Some(at) = rest.find('&') {
+                    plain.push_str(&rest[..at]);
+                    rest = &rest[at..];
+                    let end = rest.find(';').unwrap_or(0);
+                    match rest.get(1..end).and_then(entity) {
+                        Some(letter) => {
+                            plain.push(letter);
+                            rest = &rest[end + 1..];
+                        }
+                        None => {
+                            plain.push('&');
+                            rest = &rest[1..];
+                        }
+                    }
+                }
+                plain + rest
+            },
+            str::to_owned,
+        );
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn entity(name: &str) -> Option<char> {
+    match name {
+        "amp" => Some('&'),
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "quot" => Some('"'),
+        "apos" => Some('\''),
+        _ => {
+            let number = name.strip_prefix('#')?;
+            let code = match number.strip_prefix(['x', 'X']) {
+                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                None => number.parse().ok()?,
+            };
+            char::from_u32(code)
+        }
+    }
 }
 
 #[derive(Default, PartialEq, Eq)]
@@ -378,6 +478,34 @@ impl Database {
         Some(badges)
     }
 
+    fn recent(&self, limit: usize) -> Option<Vec<Toast>> {
+        const TICKS_PER_MINUTE: i64 = 600_000_000;
+        let now = now_filetime();
+        let sql = format!(
+            "SELECT h.PrimaryId, n.Payload, n.ArrivalTime FROM Notification n \
+             JOIN NotificationHandler h ON h.RecordId = n.HandlerId \
+             WHERE n.Type = 'toast' AND (n.ExpiryTime = 0 OR n.ExpiryTime > {now}) \
+             ORDER BY n.ArrivalTime DESC LIMIT {limit}"
+        );
+        let mut toasts = Vec::new();
+        self.query(&sql, |database, statement| {
+            let app = database.text(statement, 0);
+            let mut lines = toast_lines(&database.text(statement, 1)).into_iter();
+            let Some(title) = lines.next() else { return };
+            // SAFETY: Column 2 of the current row.
+            let arrived = unsafe { (database.sqlite.column_int64)(statement, 2) };
+            let minutes = now.saturating_sub(arrived).max(0) / TICKS_PER_MINUTE;
+            toasts.push(Toast {
+                name: crate::names::display_name(&format!("shell:AppsFolder\\{app}")),
+                app,
+                title,
+                body: lines.collect::<Vec<_>>().join(" "),
+                minutes: u32::try_from(minutes).unwrap_or(u32::MAX),
+            });
+        })?;
+        Some(toasts)
+    }
+
     /// Active (non-expired) toast notifications currently in Notification Center.
     fn toasts(&self) -> Option<ToastSummary> {
         let now = now_filetime();
@@ -447,6 +575,19 @@ mod tests {
         assert_eq!(Badge::Count(4000).text(), "99+");
         assert_eq!(Badge::Count(7).text(), "7");
         assert_eq!(Badge::Dot.text(), "");
+    }
+
+    #[test]
+    fn toast_text_is_read_without_markup_or_small_print() {
+        let toast = r#"<toast launch="a"><visual><binding template="ToastGeneric">
+            <image src="x"/><text hint-maxLines="1">Tom &amp; Ada &#x1F44B;</text>
+            <text>first
+            second</text><text/><text placement="attribution">via app</text>
+            </binding></visual><actions><action content="Reply"/></actions></toast>"#;
+        assert_eq!(toast_lines(toast), ["Tom & Ada 👋", "first second"]);
+        assert!(toast_lines("<toast/>").is_empty());
+        assert_eq!(unescape("a & b &nope; c"), "a & b &nope; c");
+        assert_eq!(unescape("<![CDATA[1 < 2]]>"), "1 < 2");
     }
 
     #[test]

@@ -23,6 +23,7 @@ mod mirror;
 mod render;
 mod search;
 mod shell;
+pub use shell::{clipboard_text, set_clipboard};
 mod state;
 mod strings;
 mod surface;

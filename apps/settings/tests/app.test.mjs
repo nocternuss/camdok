@@ -495,6 +495,34 @@ test("Bluetooth has no duplicate setting even with an old saved visibility overr
   }
 });
 
+const NOTCH_TABS = ["Sites", "Notifications", "Clipboard", "Tools", "Controls", "Shortcuts", "Devices"].map((name) => `notchTab${name}`);
+
+test("each notch tab saves the list of hidden ones", async () => {
+  const view = fixture("island", { menuBarMusic: true });
+  const unmount = await view.mount();
+  try {
+    view.change(texts.en.notchTabClipboard, true);
+    view.fire(32);
+    await settle();
+    assert.deepEqual(view.calls.at(-1), { menuBarHiddenTabs: ["notifications"] });
+    view.change(texts.en.notchTabTools, false);
+    view.fire(32);
+    await settle();
+    assert.deepEqual(view.calls.at(-1), { menuBarHiddenTabs: ["notifications", "tools"] });
+  } finally { unmount(); }
+});
+
+test("the coloured window buttons start off and save alone", async () => {
+  const view = fixture("windows");
+  const unmount = await view.mount();
+  try {
+    view.change(texts.en.windowButtons, true);
+    view.fire(32);
+    await settle();
+    assert.deepEqual(view.calls.at(-1), { windowButtons: true });
+  } finally { unmount(); }
+});
+
 test("retired Windows status-item overrides expose no controls and create no save", async () => {
   for (const language of Object.keys(texts)) for (const old of [null, false, true]) {
     const view = fixture("menubar", {
@@ -518,7 +546,7 @@ test("retired Windows status-item overrides expose no controls and create no sav
       });
       assert.deepEqual([...elements(island.body())].filter((node) => "checked" in node.props).map((node) => node.props.label),
         [texts[language].islandShow, texts[language].menuBarIslandAiNotices, texts[language].menuBarShelf, texts[language].menuBarUsageSeparate, texts[language].islandHoverExpand,
-        texts[language].musicVisualizer, texts[language].menuBarNotchPanel, texts[language].menuBarIslandMerged, texts[language].menuBarIslandCoverTint, texts[language].menuBarIslandDarkPopups, texts[language].menuBarUsagePercent, texts[language].menuBarUsageWeekly, texts[language].menuBarUsageManualSpacing]);
+        texts[language].musicVisualizer, texts[language].menuBarNotchPanel, ...NOTCH_TABS.map((key) => texts[language][key]), texts[language].menuBarIslandMerged, texts[language].menuBarIslandCoverTint, texts[language].menuBarIslandDarkPopups, texts[language].menuBarUsagePercent, texts[language].menuBarUsageWeekly, texts[language].menuBarUsageManualSpacing]);
       view.fire(32);
       await settle();
       assert.deepEqual(view.calls, []);
@@ -1234,7 +1262,7 @@ test("returning to Settings reflects dock removals without overwriting local edi
 });
 
 test("the theme picker offers every theme with a preview, saves only the choice and themes Settings", async () => {
-  const themes = ["auto", "light", "dark", "frosted", "clear", "liquidGlass"];
+  const themes = ["auto", "light", "dark", "frosted", "clear", "liquidGlass", "black"];
   for (const language of Object.keys(texts)) {
     const view = fixture("appearance", { language });
     const picker = [...elements(view.body())].find((node) => node.props.label === texts[language].theme);

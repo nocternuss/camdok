@@ -17,13 +17,18 @@ It is written in Rust and draws with the Windows compositor. There is no browser
 
 **Notch**
 - Song and AI usage at a glance, right in the bar
-- Opens into tabs: music, AI usage, sites, file shelf, tools, controls, shortcuts and sound
+- Opens into tabs: music, AI usage, sites, notifications, file shelf, clipboard, tools, controls, shortcuts and sound. Each one can be hidden
 
 **Dock**
 - Icons grow under the pointer, the focused app gets a line and other open apps a dot
 - Clock tile in glass, black or white, with 12/24 hours, date and seconds
 - Right-click menu with the app's own tasks, new window, run as administrator, pin, minimize, close and end task
+- Drag icons to put them in the order you like
 - Genie animation when windows are minimized
+
+**Windows**
+- Optional red, yellow and green buttons on the window in front
+- Light, dark, frosted, clear, liquid glass and plain black themes, for the dock and the top bar separately
 
 **Control panel**
 - Overview page with Camdok's live memory use and a switch that turns off everything running in the background
@@ -80,8 +85,9 @@ Released under the [MIT License](LICENSE). Camdok is not affiliated with Muelle,
 Camdok, Windows görev çubuğunun yerine altta cam bir çubuk, üstte ince siyah bir çubuk koyar. Ortadaki siyah çentik çalan şarkıyı gösterir; üzerine gelince sekmeli bir panele dönüşür.
 
 **Neler var?**
-- Çentikte müzik, yapay zekâ kullanımı, siteler, dosya rafı, araçlar, kontroller, kısayollar ve ses sekmeleri
+- Çentikte müzik, yapay zekâ kullanımı, siteler, bildirimler, dosya rafı, pano, araçlar, kontroller, kısayollar ve ses sekmeleri
 - Üzerine gelince büyüyen simgeler, öndeki uygulamanın altında çizgi
+- Sürükleyerek sıralanan simgeler, simsiyah tema, öndeki pencerede kırmızı, sarı ve yeşil düğmeler
 - Rengi ve biçimi değişen saat, yenilenmiş sağ tık menüsü, pencere küçültme animasyonu
 - Canlı RAM kullanımını gösteren ve arka plan işlerini tek düğmeyle kapatan yönetim paneli
 

@@ -60,7 +60,17 @@ export type Appearance =
   | "dark"
   | "frosted"
   | "clear"
-  | "liquidGlass";
+  | "liquidGlass"
+  | "black";
+/** Tabs of the notch panel that can be turned off. */
+export type NotchTab =
+  | "sites"
+  | "notifications"
+  | "clipboard"
+  | "tools"
+  | "controls"
+  | "shortcuts"
+  | "devices";
 export interface WeatherLocation {
   latitudeE2: number;
   longitudeE2: number;
@@ -262,6 +272,10 @@ export interface Config {
   menuBarIslandMerged?: boolean;
   /** On by default. */
   menuBarNotchPanel?: boolean;
+  /** Notifications and clipboard are off by default. */
+  menuBarHiddenTabs?: NotchTab[];
+  /** Red, yellow and green buttons on the front window; off by default. */
+  windowButtons?: boolean;
   menuBarIslandCoverTint?: boolean;
   /** Media and AI usage popups use the island's deep dark surface; on by default. */
   menuBarIslandDarkPopups?: boolean;

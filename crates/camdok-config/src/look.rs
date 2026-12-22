@@ -11,14 +11,17 @@ pub enum Material {
     Frosted,
     Clear,
     LiquidGlass,
+    /// Plain black, no glass at all.
+    Black,
 }
 
 impl Material {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Standard,
         Self::Frosted,
         Self::Clear,
         Self::LiquidGlass,
+        Self::Black,
     ];
 }
 
@@ -77,8 +80,10 @@ pub fn resolve(choice: Appearance, system_light: bool, host_backdrop: bool) -> L
         Appearance::Frosted => (Material::Frosted, system_light),
         Appearance::Clear => (Material::Clear, false),
         Appearance::LiquidGlass => (Material::LiquidGlass, system_light),
+        Appearance::Black => (Material::Black, false),
     };
     let glass = match (host_backdrop, choice) {
+        (_, Appearance::Black) => Glass::Solid,
         (true, _) => Glass::Blurred,
         (false, Appearance::Auto) => Glass::Solid,
         (false, _) => Glass::Translucent,
@@ -93,6 +98,15 @@ pub fn resolve(choice: Appearance, system_light: bool, host_backdrop: bool) -> L
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn black_stays_solid_and_dark_whatever_windows_says() {
+        for (system_light, backdrop) in [(true, true), (true, false), (false, true)] {
+            let look = resolve(Appearance::Black, system_light, backdrop);
+            assert_eq!(look.glass, Glass::Solid);
+            assert!(!look.light);
+        }
+    }
 
     #[test]
     fn resolve_turns_solid_only_for_auto_when_host_backdrop_is_unavailable() {
@@ -151,6 +165,8 @@ pub enum Appearance {
     /// Neutral lens-like glass. Older Aurora preferences migrate on read.
     #[serde(rename = "liquidGlass", alias = "aurora")]
     LiquidGlass,
+    /// Solid black.
+    Black,
     /// Follow Windows' light or dark mode. Also what a theme added by a newer
     /// version reads as (serde needs this fallback last).
     #[default]
