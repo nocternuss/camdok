@@ -1905,10 +1905,6 @@ impl Scene {
         Ok(())
     }
 
-    /// - `lifts`: how far each slot rises above its resting position (bounce).
-    /// - `snap`: whether to align to pixels. Used at rest for sharpness; fractional
-    ///   positions are retained during movement for smooth animation.
-    /// - `visible`: whether the dock is on screen; a hidden dock stops the shimmer.
     /// Marks the slot of the app in front, for the next `apply`.
     pub fn set_active(&self, index: Option<usize>) {
         self.active.set(index);
@@ -1918,6 +1914,10 @@ impl Scene {
         self.active.get()
     }
 
+    /// - `lifts`: how far each slot rises above its resting position (bounce).
+    /// - `snap`: whether to align to pixels. Used at rest for sharpness; fractional
+    ///   positions are retained during movement for smooth animation.
+    /// - `visible`: whether the dock is on screen; a hidden dock stops the shimmer.
     pub fn apply(&self, frame: &Frame<'_>) -> Result<()> {
         let Frame {
             state,

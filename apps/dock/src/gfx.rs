@@ -2234,6 +2234,7 @@ impl Ink {
         match self {
             Self::Dark => rgb(0.0, 0.0, 0.0, 0.5),
             Self::Light => rgb(1.0, 1.0, 1.0, 0.55),
+            Self::Danger => rgb(1.0, 0.36, 0.34, 0.6),
         }
     }
 }
