@@ -7,6 +7,11 @@ on:
       calisma:
         description: Run of "Derle" to look at
         required: true
+      betik:
+        description: Script in araclar to run
+        type: choice
+        options: [ekran, tikla]
+        default: ekran
 
 permissions:
   contents: read
@@ -26,7 +31,9 @@ jobs:
           github-token: ${{ github.token }}
       - name: Pictures
         shell: powershell
-        run: araclar/ekran.ps1 -Program camdok -Cikti ekran
+        env:
+          BETIK: ${{ inputs.betik }}
+        run: '& "araclar/$env:BETIK.ps1" -Program camdok -Cikti ekran'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
