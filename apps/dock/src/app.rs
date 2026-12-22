@@ -331,6 +331,7 @@ const CMD_SETTINGS: u32 = 9;
 
 /// Context menu commands. Window commands start at `CMD_WINDOW`.
 const CMD_OPEN: u32 = 1;
+const CMD_MINIMIZE: u32 = 44;
 const CMD_TOGGLE_PIN: u32 = 2;
 const CMD_REVEAL: u32 = 3;
 const CMD_QUIT_APP: u32 = 4;

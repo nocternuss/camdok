@@ -2217,6 +2217,8 @@ pub enum Ink {
     Dark,
     /// Light content for a dark bar.
     Light,
+    /// Red content for what cannot be undone, such as ending a task.
+    Danger,
 }
 
 impl Ink {
@@ -2224,6 +2226,7 @@ impl Ink {
         match self {
             Self::Dark => rgb(0.0, 0.0, 0.0, 0.86),
             Self::Light => rgb(1.0, 1.0, 1.0, 0.94),
+            Self::Danger => rgb(1.0, 0.36, 0.34, 1.0),
         }
     }
 

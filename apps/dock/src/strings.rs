@@ -233,6 +233,15 @@ pub fn text() -> &'static Strings {
 
 /// The language the text is in, never `Auto`. Part of the menu bar's
 /// rendered-content key.
+/// Camdok's own words, which exist in Turkish and English only.
+pub fn own(turkish: &'static str, english: &'static str) -> &'static str {
+    if language() == Language::Tr {
+        turkish
+    } else {
+        english
+    }
+}
+
 pub fn language() -> Language {
     match chosen_language() {
         1 => Language::Es,

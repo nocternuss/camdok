@@ -4,7 +4,6 @@
 //! pages here; the other pages only exist in this panel.
 
 use anyhow::Result;
-use camdok_config::Language;
 use camdok_shell::system;
 use windows::{
     UI::{
@@ -18,7 +17,7 @@ use windows_numerics::{Vector2, Vector3};
 use crate::{
     gfx::{Gfx, Ink, TransportGlyph},
     media::{Control as MediaControl, Track},
-    strings,
+    strings::own as say,
 };
 
 use super::{
@@ -51,14 +50,6 @@ const TRACK: Color = rgba(52, 53, 59, 255);
 
 /// A button of a page: its symbol, its name and what it opens.
 type Pill = (char, &'static str, &'static str);
-
-fn say(turkish: &'static str, english: &'static str) -> &'static str {
-    if strings::language() == Language::Tr {
-        turkish
-    } else {
-        english
-    }
-}
 
 impl Island {
     /// Whether it is a page of the notch's panel.

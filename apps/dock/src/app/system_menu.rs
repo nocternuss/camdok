@@ -273,6 +273,7 @@ fn app_row(index: usize, name: &str, icon: Option<IconImage>, enabled: bool) -> 
         checked: false,
         enabled,
         icon,
+        detail: crate::menu::Detail::default(),
     }
 }
 
@@ -360,6 +361,7 @@ fn disabled(command: u32, label: String) -> MenuItem {
         checked: false,
         enabled: false,
         icon: None,
+        detail: crate::menu::Detail::default(),
     }
 }
 

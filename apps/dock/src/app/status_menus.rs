@@ -140,6 +140,7 @@ fn sound_items(outputs: &[Device], inputs: &[Device]) -> Vec<MenuItem> {
                 checked: device.default,
                 enabled: true,
                 icon: None,
+                detail: crate::menu::Detail::default(),
             });
         }
         items.push(MenuItem::Separator);
@@ -162,6 +163,7 @@ fn power_items(current: Option<PowerMode>, saver: Option<power_mode::SaverState>
             checked: current == Some(*mode),
             enabled: true,
             icon: None,
+            detail: crate::menu::Detail::default(),
         });
     }
     items.push(MenuItem::Separator);
@@ -172,6 +174,7 @@ fn power_items(current: Option<PowerMode>, saver: Option<power_mode::SaverState>
             checked: saver.enabled,
             enabled: saver.can_toggle,
             icon: None,
+            detail: crate::menu::Detail::default(),
         });
         items.push(MenuItem::Separator);
     }

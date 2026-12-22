@@ -45,13 +45,18 @@ pub(super) fn add_item(items: &mut Vec<MenuItem>) {
                 }
             )
         })
-        // Before the separator above "Quit".
-        .map_or(items.len(), |quit| quit.saturating_sub(1));
+        // Before the separator above "Quit" and what goes with it.
+        .map_or(items.len(), |quit| {
+            items[..quit]
+                .iter()
+                .rposition(|item| matches!(item, MenuItem::Separator))
+                .unwrap_or(quit)
+        });
     items.splice(
         at..at,
         [
             MenuItem::Separator,
-            MenuItem::action(CMD_ICON_COLOR, text().icon_color),
+            MenuItem::with_glyph('\u{E790}', CMD_ICON_COLOR, text().icon_color),
         ],
     );
 }
@@ -68,6 +73,7 @@ impl App {
             checked,
             enabled: true,
             icon,
+            detail: crate::menu::Detail::default(),
         };
         let mut items = vec![
             action(AUTOMATIC, t.icon_color_auto, chosen.is_none(), None),

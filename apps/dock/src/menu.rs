@@ -74,6 +74,17 @@ use crate::{
     scene::Theme,
 };
 
+/// What a row shows besides its label.
+#[derive(Clone, Copy, Default)]
+pub struct Detail {
+    /// A symbol of the icon font before the label.
+    pub glyph: Option<char>,
+    /// The keys that do the same with the mouse, at the right.
+    pub hint: Option<&'static str>,
+    /// Written in red.
+    pub danger: bool,
+}
+
 pub enum MenuItem {
     Action {
         command: u32,
@@ -82,6 +93,7 @@ pub enum MenuItem {
         enabled: bool,
         /// Shown before the label in the drawn menu, as jump list entries.
         icon: Option<IconImage>,
+        detail: Detail,
     },
     /// The title of a section, such as a jump list's "Recent". Not selectable.
     Header(String),
@@ -96,7 +108,35 @@ impl MenuItem {
             checked: false,
             enabled: true,
             icon: None,
+            detail: Detail::default(),
         }
+    }
+
+    /// An action with a symbol; its whole menu then has roomier rows.
+    pub fn with_glyph(glyph: char, command: u32, label: impl Into<String>) -> Self {
+        Self::action(command, label).detailed(|detail| detail.glyph = Some(glyph))
+    }
+
+    pub fn hint(self, keys: &'static str) -> Self {
+        self.detailed(|detail| detail.hint = Some(keys))
+    }
+
+    pub fn danger(self, on: bool) -> Self {
+        self.detailed(|detail| detail.danger = true).enabled(on)
+    }
+
+    fn enabled(mut self, on: bool) -> Self {
+        if let Self::Action { enabled, .. } = &mut self {
+            *enabled = on;
+        }
+        self
+    }
+
+    fn detailed(mut self, change: impl FnOnce(&mut Detail)) -> Self {
+        if let Self::Action { detail, .. } = &mut self {
+            change(detail);
+        }
+        self
     }
 }
 
@@ -233,6 +273,13 @@ pub(crate) fn needs_native_menu() -> bool {
 /// Sizes in logical pixels, after the macOS menu.
 const PAD_Y: f32 = 5.0;
 const ROW: f32 = 24.0;
+/// Rows of a menu with symbols, and where their text starts.
+const ROOMY_ROW: f32 = 32.0;
+const ROOMY_TEXT_LEFT: f32 = 42.0;
+const ROOMY_ICON_LEFT: f32 = 9.0;
+/// Room between the longest label and the keys at the right.
+const HINT_GAP: f32 = 28.0;
+const HINT_FONT: f32 = 12.0;
 const HEADER: f32 = 22.0;
 const HEADER_FONT: f32 = 11.5;
 const HEADER_OPACITY: f32 = 0.55;
@@ -330,7 +377,14 @@ impl Popup {
         struct Label {
             normal: LabelBrush,
             selected: LabelBrush,
+            hint: Option<LabelBrush>,
         }
+        // A menu with symbols is laid out with more room.
+        let roomy = items.iter().any(|item| {
+            matches!(item, MenuItem::Action { detail, .. } if detail.glyph.is_some())
+        });
+        let row_size = px(if roomy { ROOMY_ROW } else { ROW });
+        let mut hint_width: f32 = 0.0;
         let mut labels: Vec<Option<Label>> = Vec::with_capacity(items.len());
         let mut headers: Vec<Option<LabelBrush>> = Vec::with_capacity(items.len());
         let mut text_width: f32 = 0.0;
@@ -345,12 +399,30 @@ impl Popup {
             });
             labels.push(match item {
                 MenuItem::Separator | MenuItem::Header(_) => None,
-                MenuItem::Action { label, .. } => {
+                MenuItem::Action { label, detail, .. } => {
                     let (text, _) = strip_mnemonic(label);
-                    let normal = gfx.text_brush_sized(&text, scale, FONT, false, ink)?;
-                    let selected = gfx.text_brush_sized(&text, scale, FONT, false, Ink::Light)?;
+                    let (plain, over) = if detail.danger {
+                        (Ink::Danger, Ink::Danger)
+                    } else {
+                        (ink, Ink::Light)
+                    };
+                    let normal = gfx.text_brush_sized(&text, scale, FONT, roomy, plain)?;
+                    let selected = gfx.text_brush_sized(&text, scale, FONT, roomy, over)?;
+                    let hint = match detail.hint {
+                        Some(keys) => {
+                            Some(gfx.text_brush_sized(keys, scale, HINT_FONT, false, ink)?)
+                        }
+                        None => None,
+                    };
                     text_width = text_width.max(normal.width);
-                    Some(Label { normal, selected })
+                    if let Some(hint) = &hint {
+                        hint_width = hint_width.max(hint.width + px(HINT_GAP));
+                    }
+                    Some(Label {
+                        normal,
+                        selected,
+                        hint,
+                    })
                 }
             });
         }
@@ -358,15 +430,20 @@ impl Popup {
         let has_icons = items
             .iter()
             .any(|item| matches!(item, MenuItem::Action { icon: Some(_), .. }));
-        let text_left = px(if has_icons { ICON_TEXT_LEFT } else { TEXT_LEFT });
-        let width = (text_width + text_left + px(TEXT_RIGHT)).max(px(MIN_WIDTH));
+        let text_left = px(match (roomy, has_icons) {
+            (true, _) => ROOMY_TEXT_LEFT,
+            (false, true) => ICON_TEXT_LEFT,
+            (false, false) => TEXT_LEFT,
+        });
+        let icon_left = px(INSET) + px(if roomy { ROOMY_ICON_LEFT } else { ICON_LEFT });
+        let width = (text_width + hint_width + text_left + px(TEXT_RIGHT)).max(px(MIN_WIDTH));
         let mut height = px(PAD_Y) * 2.0;
         for item in items {
-            height += px(match item {
-                MenuItem::Separator => SEPARATOR,
-                MenuItem::Header(_) => HEADER,
-                MenuItem::Action { .. } => ROW,
-            });
+            height += match item {
+                MenuItem::Separator => px(SEPARATOR),
+                MenuItem::Header(_) => px(HEADER),
+                MenuItem::Action { .. } => row_size,
+            };
         }
 
         let size = Vector2::new(width, height);
@@ -399,13 +476,18 @@ impl Popup {
 
         let selection = c.CreateShapeVisual()?;
         let selection_shape = c.CreateRoundedRectangleGeometry()?;
-        selection_shape.SetSize(Vector2::new(width - px(INSET) * 2.0, px(ROW)))?;
+        selection_shape.SetSize(Vector2::new(width - px(INSET) * 2.0, row_size))?;
         selection_shape
             .SetCornerRadius(Vector2::new(px(SELECTION_RADIUS), px(SELECTION_RADIUS)))?;
         let fill = c.CreateSpriteShapeWithGeometry(&selection_shape)?;
-        fill.SetFillBrush(&c.CreateColorBrushWithColor(accent())?)?;
+        fill.SetFillBrush(&c.CreateColorBrushWithColor(if dark {
+            // A quiet light over the black glass, as the notch's buttons.
+            rgba(255, 255, 255, 30)
+        } else {
+            accent()
+        })?)?;
         selection.Shapes()?.Append(&fill)?;
-        selection.SetSize(Vector2::new(width, px(ROW)))?;
+        selection.SetSize(Vector2::new(width, row_size))?;
         selection.SetOffset(Vector3::new(px(INSET), 0.0, 0.0))?;
         selection.SetIsVisible(false)?;
         layers.InsertAtTop(&selection)?;
@@ -426,10 +508,11 @@ impl Popup {
                         checked,
                         enabled,
                         icon,
+                        detail,
                     },
                     Some(brushes),
                 ) => {
-                    let row_height = px(ROW);
+                    let row_height = row_size;
                     let place = |brush: &LabelBrush| -> Result<Visual> {
                         let group = c.CreateContainerVisual()?;
                         let text_top = top + ((row_height - brush.height) / 2.0).round();
@@ -468,10 +551,45 @@ impl Popup {
                             add_sprite(
                                 &group.Children()?,
                                 brush.cast()?,
-                                px(INSET) + px(ICON_LEFT),
+                                icon_left,
                                 top + ((row_height - side) / 2.0).round(),
                                 side,
                                 side,
+                            )?;
+                        }
+                    }
+                    if let Some(hint) = &brushes.hint {
+                        for visual in [&normal, &selected] {
+                            let group: ContainerVisual = visual.cast()?;
+                            let keys = c.CreateContainerVisual()?;
+                            keys.SetOpacity(0.55)?;
+                            add_sprite(
+                                &keys.Children()?,
+                                hint.brush.cast()?,
+                                width - px(INSET) - px(10.0) - hint.width,
+                                top + ((row_height - hint.height) / 2.0).round(),
+                                hint.width,
+                                hint.height,
+                            )?;
+                            group.Children()?.InsertAtTop(&keys)?;
+                        }
+                    }
+                    if let Some(glyph) = detail.glyph.filter(|_| icon.is_none()) {
+                        let inks = if detail.danger {
+                            [Ink::Danger, Ink::Danger]
+                        } else {
+                            [ink, Ink::Light]
+                        };
+                        for (visual, glyph_ink) in [&normal, &selected].into_iter().zip(inks) {
+                            let mark = gfx.glyph_brush(&[(glyph, 1.0)], scale * 0.95, glyph_ink)?;
+                            let group: ContainerVisual = visual.cast()?;
+                            add_sprite(
+                                &group.Children()?,
+                                mark.brush.cast()?,
+                                icon_left,
+                                top + ((row_height - mark.height) / 2.0).round(),
+                                mark.width,
+                                mark.height,
                             )?;
                         }
                     }

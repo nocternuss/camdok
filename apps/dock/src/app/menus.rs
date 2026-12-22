@@ -20,7 +20,7 @@ use super::{
     App, CMD_ADD_FOLDER, CMD_ADD_SEPARATOR, CMD_CLOSE_WINDOW, CMD_EMPTY_BIN, CMD_END_TASK,
     CMD_FOLDER_SORT_ADDED, CMD_FOLDER_SORT_KIND, CMD_FOLDER_SORT_MODIFIED, CMD_FOLDER_SORT_NAME,
     CMD_FOLDER_VIEW_FAN, CMD_FOLDER_VIEW_GRID, CMD_FOLDER_VIEW_LIST, CMD_FORGET_RECENT,
-    CMD_HIDE_FIXED, CMD_ICON_COLOR, CMD_JUMP, CMD_OPEN, CMD_PINNED_FOLDER_REMOVE, CMD_QUIT_APP,
+    CMD_HIDE_FIXED, CMD_ICON_COLOR, CMD_JUMP, CMD_MINIMIZE, CMD_OPEN, CMD_PINNED_FOLDER_REMOVE, CMD_QUIT_APP,
     CMD_QUIT_DOCK, CMD_REMOVE_FOLDER, CMD_REMOVE_SEPARATOR, CMD_REVEAL, CMD_RUN_AS_ADMIN,
     CMD_SETTINGS, CMD_START_APPS, CMD_START_COMPUTER_MANAGEMENT, CMD_START_DESKTOP,
     CMD_START_DEVICE_MANAGER, CMD_START_DISK_MANAGEMENT, CMD_START_EVENT_VIEWER,
@@ -123,6 +123,7 @@ pub(super) fn run_outside(outside: Outside) {
                         checked,
                         enabled: context.is_some(),
                         icon: None,
+                        detail: crate::menu::Detail::default(),
                     });
                 }
             }
@@ -584,6 +585,8 @@ impl App {
                     Vec::new()
                 };
                 for group in groups {
+                    // An app's own tasks need no title over them.
+                    if !matches!(group.section, jumplist::Section::Tasks) {
                     items.push(MenuItem::Header(match group.section {
                         jumplist::Section::Pinned => t.jump_pinned.to_owned(),
                         jumplist::Section::Frequent => t.jump_frequent.to_owned(),
@@ -591,6 +594,7 @@ impl App {
                         jumplist::Section::Tasks => t.jump_tasks.to_owned(),
                         jumplist::Section::Custom(name) => shorten(&name, MENU_TITLE_CHARS),
                     }));
+                    }
                     for entry in group.entries {
                         match entry {
                             jumplist::Entry::Item {
@@ -604,6 +608,7 @@ impl App {
                                     checked: false,
                                     enabled: true,
                                     icon,
+                                    detail: crate::menu::Detail::default(),
                                 });
                                 jump.push(target);
                             }
@@ -615,10 +620,13 @@ impl App {
                     items.push(MenuItem::Separator);
                 }
                 let jump_rows = items.len();
-                for (index, &hwnd) in windows.iter().take(MENU_WINDOWS).enumerate() {
+                // One window needs no list: its icon already brings it up.
+                let listed = if windows.len() > 1 { windows } else { &[] };
+                for (index, &hwnd) in listed.iter().take(MENU_WINDOWS).enumerate() {
                     let title = tracker::title(hwnd);
                     if !title.is_empty() {
-                        items.push(MenuItem::action(
+                        items.push(MenuItem::with_glyph(
+                            '\u{E737}',
                             CMD_WINDOW + index as u32,
                             shorten(&title, MENU_TITLE_CHARS).replace('&', "&&"),
                         ));
@@ -632,38 +640,73 @@ impl App {
                 } else {
                     t.new_window
                 };
-                items.push(MenuItem::action(CMD_OPEN, open));
+                items.push(if windows.is_empty() {
+                    MenuItem::with_glyph('\u{E8A7}', CMD_OPEN, open)
+                } else {
+                    MenuItem::with_glyph('\u{E710}', CMD_OPEN, open).hint("Shift+Click")
+                });
+                if is_file {
+                    items.push(
+                        MenuItem::with_glyph('\u{EA18}', CMD_RUN_AS_ADMIN, t.run_as_admin)
+                            .hint("Ctrl+Shift"),
+                    );
+                    items.push(MenuItem::with_glyph(
+                        '\u{E838}',
+                        CMD_REVEAL,
+                        t.show_in_explorer,
+                    ));
+                }
                 if id != explorer_id() {
-                    items.push(MenuItem::Action {
-                        command: CMD_TOGGLE_PIN,
-                        label: t.keep_in_dock.into(),
-                        checked: self.roster.is_pinned(id),
-                        enabled: true,
-                        icon: None,
+                    items.push(if self.roster.is_pinned(id) {
+                        MenuItem::with_glyph(
+                            '\u{E77A}',
+                            CMD_TOGGLE_PIN,
+                            strings::own("Sabitlemeyi kaldır", "Unpin app"),
+                        )
+                    } else {
+                        MenuItem::with_glyph(
+                            '\u{E718}',
+                            CMD_TOGGLE_PIN,
+                            strings::own("Uygulamayı sabitle", "Pin app"),
+                        )
                     });
                 }
                 if self.roster.can_add_separator_after(id) {
-                    items.push(MenuItem::action(CMD_ADD_SEPARATOR, t.add_separator));
+                    items.push(MenuItem::with_glyph(
+                        '\u{E738}',
+                        CMD_ADD_SEPARATOR,
+                        t.add_separator,
+                    ));
                 }
                 // A recent app can be dismissed while recent apps stay on.
                 if windows.is_empty() && self.roster.recent().iter().any(|recent| recent == id) {
-                    items.push(MenuItem::action(CMD_FORGET_RECENT, t.remove_from_dock));
-                }
-                if is_file {
-                    items.push(MenuItem::action(CMD_RUN_AS_ADMIN, t.run_as_admin));
-                    items.push(MenuItem::action(CMD_REVEAL, t.show_in_explorer));
+                    items.push(MenuItem::with_glyph(
+                        '\u{E74D}',
+                        CMD_FORGET_RECENT,
+                        t.remove_from_dock,
+                    ));
                 }
                 if !windows.is_empty() {
                     items.push(MenuItem::Separator);
-                    items.push(MenuItem::action(CMD_QUIT_APP, t.quit_app));
+                    items.push(MenuItem::with_glyph(
+                        '\u{E921}',
+                        CMD_MINIMIZE,
+                        strings::own("Küçült", "Minimize"),
+                    ));
+                    items.push(MenuItem::with_glyph(
+                        '\u{E711}',
+                        CMD_QUIT_APP,
+                        if windows.len() > 1 {
+                            strings::own("Tüm pencereleri kapat", "Close all windows")
+                        } else {
+                            strings::own("Pencereyi kapat", "Close window")
+                        },
+                    ));
                     if id != explorer_id() {
-                        items.push(MenuItem::Action {
-                            command: CMD_END_TASK,
-                            label: t.end_task.into(),
-                            checked: false,
-                            enabled: end_task.is_some(),
-                            icon: None,
-                        });
+                        items.push(
+                            MenuItem::with_glyph('\u{E711}', CMD_END_TASK, t.end_task)
+                                .danger(end_task.is_some()),
+                        );
                     }
                 }
             }
@@ -724,6 +767,7 @@ impl App {
                         checked: current_sort == sort,
                         enabled: true,
                         icon: None,
+                        detail: crate::menu::Detail::default(),
                     });
                 }
                 items.push(MenuItem::Separator);
@@ -739,6 +783,7 @@ impl App {
                         checked: current_view == view,
                         enabled: true,
                         icon: None,
+                        detail: crate::menu::Detail::default(),
                     });
                 }
                 items.push(MenuItem::Separator);
@@ -764,6 +809,7 @@ impl App {
                     checked: false,
                     enabled: self.bin_full,
                     icon: None,
+                    detail: crate::menu::Detail::default(),
                 });
             }
         }
@@ -933,6 +979,7 @@ impl App {
                 (unpinning && on_taskbar).then_some(Outside::UnpinFromTaskbar(id))
             }
             CMD_RUN_AS_ADMIN => Some(Outside::OpenAsAdmin(id)),
+            CMD_MINIMIZE => Some(Outside::Minimize(windows)),
             CMD_REVEAL => Some(Outside::Reveal(id)),
             CMD_QUIT_APP => {
                 launcher::close(&windows);
