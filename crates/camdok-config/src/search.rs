@@ -282,6 +282,9 @@ pub struct SearchConfig {
     pub style: SearchStyle,
     /// Whether the wallpaper behind the launcher is blurred.
     pub launch_blur: bool,
+    /// Whether the launcher writes each app's name under its icon. Without
+    /// them, only the app pointed at or selected shows its name.
+    pub launch_names: bool,
     /// How much that wallpaper is dimmed, per cent.
     pub launch_dim: u32,
     pub theme: SearchTheme,
@@ -339,6 +342,7 @@ impl Default for SearchConfig {
             close_on_blur: true,
             style: SearchStyle::Spotlight,
             launch_blur: true,
+            launch_names: true,
             launch_dim: 30,
             theme: SearchTheme::Dock,
             glass: true,

@@ -503,5 +503,9 @@
   "searchActionError": "खोज ने जवाब नहीं दिया। जाँचें कि डॉक चल रहा है।",
   "searchBlur": "वॉलपेपर धुंधला करें",
   "searchBlurHint": "Launchpad आपके वॉलपेपर के ऊपर खुलता है, Wallpaper Engine जैसे लाइव वॉलपेपर भी।",
+  "launchNames": "Launchpad में ऐप के नाम",
+  "launchNamesHint": "बंद होने पर केवल उसी ऐप का नाम दिखता है जिस पर पॉइंटर है।",
+  "dockLabels": "Dock में ऐप के नाम",
+  "dockLabelsHint": "आइकन पर पॉइंटर ले जाने पर ऐप का नाम दिखाता है।",
   "searchBackgroundDim": "मंद करना"
 }

@@ -251,6 +251,9 @@ export function SearchSection({ t, search, onChange, flush }: SearchSectionProps
         <SubRow label={t.searchBlur} hint={t.searchBlurHint} open={search.enabled && search.style !== "spotlight"}>
           <Toggle label={t.searchBlur} checked={search.launchBlur} onChange={(launchBlur) => onChange({ launchBlur })} />
         </SubRow>
+        <SubRow label={t.launchNames} hint={t.launchNamesHint} open={search.enabled && search.style !== "spotlight"}>
+          <Toggle label={t.launchNames} checked={search.launchNames ?? true} onChange={(launchNames) => onChange({ launchNames })} />
+        </SubRow>
         <SubRow label={t.searchBackgroundDim} open={search.enabled && search.style !== "spotlight"}>
           <Slider label={t.searchBackgroundDim} value={search.launchDim} min={0} max={80} unit="%"
             onChange={(launchDim) => onChange({ launchDim })} />

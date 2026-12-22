@@ -76,5 +76,16 @@ foreach ($kez in 1, 2) {
 [void][Fare]::Send('CamdokSearchWindow', 0x8000 + 25); Start-Sleep 2; [Windows.Forms.SendKeys]::SendWait('{PGDN}{PGDN}{PGDN}'); Start-Sleep 2; Save-Shot '6-son-sayfa'
 [void][Fare]::Send('CamdokSearchWindow', 0x8000 + 25); Start-Sleep 1
 Stop-Process -Id $p.Id; Start-Sleep 5; Save-Shot '7-oyun-bitti'
+# Without the names, in Launchpad and then over the dock.
+$ayar = Get-Content "$dizin\config.json" -Raw | ConvertFrom-Json
+$ayar.search | Add-Member launchNames $false -Force
+[IO.File]::WriteAllText("$dizin\config.json", ($ayar | ConvertTo-Json -Depth 8)); Start-Sleep 3
+[void][Fare]::Send('CamdokSearchWindow', 0x8000 + 25); Start-Sleep 2; Save-Shot '8-adsiz'
+[void][Fare]::Send('CamdokSearchWindow', 0x8000 + 25); Start-Sleep 1
+function Move-Over($x) { foreach ($i in 6..0) { [void][Fare]::SetCursorPos($x + $i, 1035); Start-Sleep -Milliseconds 40 }; Start-Sleep 1 }
+Move-Over 900; Save-Shot '9-cubuk-adli'
+$ayar | Add-Member dockLabels $false -Force
+[IO.File]::WriteAllText("$dizin\config.json", ($ayar | ConvertTo-Json -Depth 8)); [void][Fare]::SetCursorPos(960, 600); Start-Sleep 3
+Move-Over 900; Save-Shot '9-cubuk-adsiz'
 Get-Process camdok* | ForEach-Object { "$($_.Name) $($_.Id) $([math]::Round($_.PrivateMemorySize64 / 1MB, 1)) MB" }
 Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 20 -Encoding utf8

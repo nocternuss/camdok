@@ -492,5 +492,9 @@
   "searchActionError": "Search did not respond. Check that the dock is running.",
   "searchBlur": "Blur wallpaper",
   "searchBlurHint": "Launchpad opens over your wallpaper, live ones such as Wallpaper Engine included.",
+  "launchNames": "App names in Launchpad",
+  "launchNamesHint": "When off, only the app you point at shows its name.",
+  "dockLabels": "App names in the dock",
+  "dockLabelsHint": "Shows an app's name when you point at its icon.",
   "searchBackgroundDim": "Dimming"
 }

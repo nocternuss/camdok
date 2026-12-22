@@ -218,6 +218,9 @@ impl Painter<'_> {
                 self.palette.text,
             );
         }
+        if !self.look.names && !selected {
+            return Ok(());
+        }
         let name = rect(
             area.left + 6.0,
             icon.bottom + 6.0,

@@ -288,6 +288,8 @@ pub struct Config {
     pub weather_city: Option<WeatherCity>,
     /// The dot under apps that have windows open.
     pub show_indicators: bool,
+    /// Whether the dock shows the name of the app pointed at.
+    pub dock_labels: bool,
     /// The section of recently used apps that are not pinned.
     pub show_recents: bool,
     /// A divider between the pinned apps and the running apps that are not
@@ -663,6 +665,7 @@ impl Default for Config {
             weather_location_mode: WeatherLocationMode::Auto,
             weather_city: None,
             show_indicators: true,
+            dock_labels: true,
             show_recents: true,
             separate_pinned: true,
             bounce_on_open: true,

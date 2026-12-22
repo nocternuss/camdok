@@ -492,5 +492,9 @@
   "searchActionError": "অনুসন্ধান সাড়া দেয়নি। ডক চলছে কিনা দেখুন।",
   "searchBlur": "ওয়ালপেপার ঝাপসা করুন",
   "searchBlurHint": "Launchpad আপনার ওয়ালপেপারের উপর খোলে, Wallpaper Engine-এর মতো লাইভ ওয়ালপেপারসহ।",
+  "launchNames": "Launchpad-এ অ্যাপের নাম",
+  "launchNamesHint": "বন্ধ থাকলে শুধু পয়েন্টারের নিচের অ্যাপের নাম দেখা যায়।",
+  "dockLabels": "Dock-এ অ্যাপের নাম",
+  "dockLabelsHint": "আইকনে পয়েন্টার রাখলে অ্যাপের নাম দেখায়।",
   "searchBackgroundDim": "হালকা আঁধার"
 }

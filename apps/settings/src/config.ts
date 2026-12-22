@@ -119,6 +119,8 @@ export interface SearchConfig {
   keepQuery: boolean;
   style: SearchStyle;
   launchBlur: boolean;
+  /** Every app in Launchpad shows its name. */
+  launchNames?: boolean;
   launchDim: number;
   theme: SearchTheme;
   glass: boolean;
@@ -309,6 +311,8 @@ export interface Config {
   /** Files dropped on the island are kept as copies to drag elsewhere; off by default. */
   menuBarShelf?: boolean;
   showIndicators: boolean;
+  /** The dock names the app pointed at. */
+  dockLabels?: boolean;
   showRecents: boolean;
   /** A divider between pinned apps and running apps that are not pinned. */
   separatePinned?: boolean;

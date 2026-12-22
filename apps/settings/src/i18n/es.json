@@ -503,5 +503,9 @@
   "searchActionError": "La búsqueda no respondió. Comprueba que el dock esté en marcha.",
   "searchBlur": "Difuminar el fondo",
   "searchBlurHint": "Launchpad se abre sobre tu fondo de pantalla, también los animados como Wallpaper Engine.",
+  "launchNames": "Nombres de las apps en Launchpad",
+  "launchNamesHint": "Si se desactiva, solo se ve el nombre de la app que señalas.",
+  "dockLabels": "Nombres de las apps en el Dock",
+  "dockLabelsHint": "Muestra el nombre de una app al señalar su icono.",
   "searchBackgroundDim": "Atenuación"
 }

@@ -503,5 +503,9 @@
   "searchActionError": "A pesquisa não respondeu. Verifique se o dock está em execução.",
   "searchBlur": "Desfocar o papel de parede",
   "searchBlurHint": "O Launchpad abre sobre o seu papel de parede, incluindo os animados como o Wallpaper Engine.",
+  "launchNames": "Nomes dos apps no Launchpad",
+  "launchNamesHint": "Desativado, só aparece o nome do app apontado.",
+  "dockLabels": "Nomes dos apps no Dock",
+  "dockLabelsHint": "Mostra o nome de um app ao apontar para o ícone.",
   "searchBackgroundDim": "Escurecimento"
 }

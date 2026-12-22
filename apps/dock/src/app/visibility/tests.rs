@@ -80,6 +80,7 @@ impl Fixture {
             behind_lock_screen: false,
             smart_hidden: false,
             peek_until: None,
+            bows_out: None,
             moving_since: None,
             roster: Roster::default(),
             tracker: WindowTracker::default(),

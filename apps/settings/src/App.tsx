@@ -872,6 +872,13 @@ export function App() {
                     onChange={(mascotBreakReminder) => update({ mascotBreakReminder })}
                   />
                 </SubRow>
+                <Row icon={<SettingIcon name="labels" />} label={t.dockLabels} hint={t.dockLabelsHint}>
+                  <Toggle
+                    label={t.dockLabels}
+                    checked={config.dockLabels ?? true}
+                    onChange={(dockLabels) => update({ dockLabels })}
+                  />
+                </Row>
                 <Row icon={<SettingIcon name="indicators" />} label={t.showIndicators}>
                   <Toggle
                     label={t.showIndicators}

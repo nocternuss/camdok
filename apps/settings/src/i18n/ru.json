@@ -503,5 +503,9 @@
   "searchActionError": "Поиск не отвечает. Проверьте, что Dock запущен.",
   "searchBlur": "Размыть обои",
   "searchBlurHint": "Launchpad открывается поверх ваших обоев, включая живые вроде Wallpaper Engine.",
+  "launchNames": "Названия приложений в Launchpad",
+  "launchNamesHint": "Если выключено, видно только название приложения под указателем.",
+  "dockLabels": "Названия приложений в Dock",
+  "dockLabelsHint": "Показывает название приложения при наведении на значок.",
   "searchBackgroundDim": "Затемнение"
 }

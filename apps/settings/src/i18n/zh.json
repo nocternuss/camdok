@@ -492,5 +492,9 @@
   "searchActionError": "搜索没有响应。请确认程序坞正在运行。",
   "searchBlur": "模糊壁纸",
   "searchBlurHint": "Launchpad 在您的壁纸之上打开，支持 Wallpaper Engine 等动态壁纸。",
+  "launchNames": "Launchpad 中的应用名称",
+  "launchNamesHint": "关闭后，仅显示所指应用的名称。",
+  "dockLabels": "程序坞中的应用名称",
+  "dockLabelsHint": "指向图标时显示应用名称。",
   "searchBackgroundDim": "调暗"
 }

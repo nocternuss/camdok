@@ -492,5 +492,9 @@
   "searchStyleBoth": "둘 다",
   "searchBlur": "배경 화면 흐리게",
   "searchBlurHint": "Launchpad는 배경 화면 위에 열립니다. Wallpaper Engine 같은 움직이는 배경 화면도 지원합니다.",
+  "launchNames": "Launchpad의 앱 이름",
+  "launchNamesHint": "끄면 가리킨 앱의 이름만 표시됩니다.",
+  "dockLabels": "Dock의 앱 이름",
+  "dockLabelsHint": "아이콘을 가리키면 앱 이름을 표시합니다.",
   "searchBackgroundDim": "어둡게 하기"
 }

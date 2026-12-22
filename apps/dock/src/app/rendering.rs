@@ -575,7 +575,9 @@ impl App {
                     .and_then(|asset| asset.icon.as_ref());
                 SlotContent {
                     icon: asset.and_then(|asset| asset.icon.as_ref()),
-                    label: asset.and_then(|asset| asset.label.as_ref()),
+                    label: asset
+                        .filter(|_| self.config.dock_labels)
+                        .and_then(|asset| asset.label.as_ref()),
                     running: entry.running && self.config.show_indicators,
                     badge,
                 }

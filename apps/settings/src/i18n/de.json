@@ -492,5 +492,9 @@
   "searchActionError": "Die Suche antwortet nicht. Prüfe, ob das Dock läuft.",
   "searchBlur": "Hintergrundbild weichzeichnen",
   "searchBlurHint": "Launchpad öffnet sich über deinem Hintergrundbild, einschließlich animierter Hintergründe etwa von Wallpaper Engine.",
+  "launchNames": "App-Namen im Launchpad",
+  "launchNamesHint": "Wenn aus, zeigt nur die App unter dem Zeiger ihren Namen.",
+  "dockLabels": "App-Namen im Dock",
+  "dockLabelsHint": "Zeigt den Namen einer App, wenn du auf ihr Symbol zeigst.",
   "searchBackgroundDim": "Abdunklung"
 }

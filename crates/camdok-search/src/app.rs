@@ -535,6 +535,7 @@ fn look(config: &SearchConfig, appearance: Appearance, tiles: Option<tiles::Styl
         corners: config.corners as f32,
         accent,
         blur: config.launch_blur,
+        names: config.launch_names,
         mirrored: false,
         dim: config.launch_dim.min(80) as f32 / 100.0,
         tiles,

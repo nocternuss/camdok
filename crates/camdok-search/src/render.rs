@@ -92,6 +92,8 @@ pub struct Look {
     pub tiles: Option<tiles::Style>,
     /// Whether the wallpaper behind the launcher is blurred.
     pub blur: bool,
+    /// Whether every app in the launcher shows its name.
+    pub names: bool,
     /// Whether the wallpaper is behind the launcher, in place of the windows.
     pub mirrored: bool,
     /// How much a wallpaper behind it is dimmed, from 0 to 1.
@@ -1293,6 +1295,7 @@ mod tests {
             accent: (10, 132, 255),
             tiles: None,
             blur: true,
+            names: true,
             mirrored: false,
             dim: 0.3,
         }
