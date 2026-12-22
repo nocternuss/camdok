@@ -45,8 +45,9 @@ use windows::{
 
 const CLASS: windows::core::PCWSTR = w!("CamdokWindowButtons");
 const COLOUR_TIMER: usize = 1;
-/// The title bar fades to its active colour, so look again a bit later.
-const COLOUR_CHECKS: [u32; 2] = [220, 600];
+/// The title bar fades to its active colour, so look again a bit later, and
+/// then every now and then: apps change theme and turn pages.
+const COLOUR_CHECKS: [u32; 4] = [120, 220, 600, 2000];
 
 const RED: [u8; 3] = [255, 95, 87];
 const YELLOW: [u8; 3] = [254, 188, 46];
@@ -59,6 +60,12 @@ const MARGIN: f32 = 18.0;
 /// Room of the three buttons in apps that draw their own (Electron, Chrome).
 const DRAWN_WIDTH: f32 = 138.0;
 const DRAWN_HEIGHT: f32 = 32.0;
+/// What is painted over: this far above and below the middle, and not at
+/// either end.
+const COVER_HALF: f32 = 10.0;
+const COVER_SIDE: f32 = 8.0;
+/// Not quite see-through: Windows lets clicks fall through what is.
+const CLEAR: u32 = 0x0100_0000;
 
 thread_local! {
     static BUTTONS: RefCell<Option<Buttons>> = const { RefCell::new(None) };
@@ -201,6 +208,7 @@ impl Buttons {
             // SAFETY: Our own window.
             unsafe {
                 let _ = ShowWindow(self.hwnd, SW_HIDE);
+                let _ = KillTimer(Some(self.hwnd), COLOUR_TIMER);
             }
             return;
         };
@@ -242,16 +250,9 @@ impl Buttons {
 
     fn check_colour(&mut self) {
         self.checks += 1;
-        // SAFETY: Our own window and timer.
-        unsafe {
-            match COLOUR_CHECKS.get(self.checks) {
-                Some(&wait) => {
-                    SetTimer(Some(self.hwnd), COLOUR_TIMER, wait, None);
-                }
-                None => {
-                    let _ = KillTimer(Some(self.hwnd), COLOUR_TIMER);
-                }
-            }
+        if let Some(&wait) = COLOUR_CHECKS.get(self.checks) {
+            // SAFETY: Our own window and timer; the last one keeps coming.
+            unsafe { SetTimer(Some(self.hwnd), COLOUR_TIMER, wait, None) };
         }
         if let Some(spot) = &self.spot
             && let Some(colour) = colour_beside(spot)
@@ -491,7 +492,16 @@ fn centre(spot: &Spot, index: usize) -> (f32, f32) {
 fn draw(spot: &Spot, back: [u8; 3], hover: bool) -> Vec<u32> {
     let width = (spot.rect.right - spot.rect.left).max(0) as usize;
     let height = (spot.rect.bottom - spot.rect.top).max(0) as usize;
-    let mut pixels = vec![pack(back); width * height];
+    // Only the old signs are painted over. The rest is as good as clear, so
+    // borders and what is under the title bar stay whole, but it still takes
+    // the clicks.
+    let mut pixels = vec![CLEAR; width * height];
+    let side = ((COVER_SIDE * spot.scale) as usize).min(width / 4);
+    let half = (COVER_HALF * spot.scale).round() as usize;
+    let middle = (height as f32 / 2.0).round() as usize;
+    for y in middle.saturating_sub(half)..(middle + half).min(height) {
+        pixels[y * width + side..(y + 1) * width - side].fill(pack(back));
+    }
     let radius = RADIUS * spot.scale;
     for index in 0..spot.count {
         let colour = if spot.works[index] {
@@ -687,7 +697,10 @@ mod tests {
         assert_eq!(at(1), pack(YELLOW));
         assert_eq!(at(2), pack(OFF));
         assert!(centre(&spot, 0).0 < centre(&spot, 2).0);
-        assert_eq!(pixels[0], pack([10, 10, 10]));
+        // The old signs are covered, the edges of the title bar are not.
+        assert_eq!(pixels[15 * 138 + 20], pack([10, 10, 10]));
+        assert_eq!(pixels[0], CLEAR);
+        assert_eq!(pixels[29 * 138 + 70], CLEAR);
     }
 
     #[test]

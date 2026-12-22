@@ -1,6 +1,6 @@
 name: Derle
 
-# Portable files + unsigned installer. Releases are made by hand.
+# Portable files; started by hand it makes the unsigned installer too.
 on:
   workflow_dispatch:
   push:
@@ -33,7 +33,23 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Dock
         run: cargo build --release -p camdok -p camdok-hook
-      - name: Panel and installer
+      # Ready to try while the panel is still building.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dock
+          path: |
+            target/release/camdok.exe
+            target/release/camdok_hook.dll
+          if-no-files-found: error
+          retention-days: 7
+      # The panel changes less often than the dock and takes longer.
+      - uses: actions/cache@v4
+        id: panel
+        with:
+          path: panel
+          key: panel-${{ hashFiles('apps/settings/**', 'crates/camdok-config/**', 'crates/camdok-shell/**', 'Cargo.lock', 'Cargo.toml') }}
+      - name: Panel
+        if: steps.panel.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
         working-directory: apps/settings
         run: |
           pnpm install --frozen-lockfile
@@ -42,12 +58,18 @@ jobs:
           New-Item -ItemType Directory -Force src-tauri/binaries | Out-Null
           Copy-Item $out/camdok.exe src-tauri/binaries/camdok-x86_64-pc-windows-msvc.exe
           Copy-Item $out/camdok_hook.dll src-tauri/binaries/
-          pnpm tauri build --config src-tauri/tauri.bundle.conf.json
+          $extra = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { @() } else { @('--no-bundle') }
+          pnpm tauri build --config src-tauri/tauri.bundle.conf.json @extra
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE/panel" | Out-Null
+          Copy-Item $out/camdok-settings.exe "$env:GITHUB_WORKSPACE/panel"
       - name: Collect
         run: |
           New-Item -ItemType Directory paket, kurulum | Out-Null
-          Copy-Item target/release/camdok.exe, target/release/camdok-settings.exe, target/release/camdok_hook.dll, LICENSE paket
-          Copy-Item target/release/bundle/nsis/*-setup.exe kurulum/Camdok-kurulum.exe
+          Copy-Item target/release/camdok.exe, panel/camdok-settings.exe, target/release/camdok_hook.dll, LICENSE paket
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            Copy-Item target/release/bundle/nsis/*-setup.exe kurulum/Camdok-kurulum.exe
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: camdok
@@ -55,6 +77,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: kurulum
           path: kurulum
