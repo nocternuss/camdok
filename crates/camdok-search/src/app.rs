@@ -211,6 +211,8 @@ struct App {
     /// Wheel movement not yet enough to turn a page, and when one last turned.
     wheel: i32,
     turned: Option<Instant>,
+    /// The watch's page follows the pointer.
+    pull: Option<launch::Pull>,
     pins: Pins,
     /// What Start showed when last read, and the way to read it again.
     start: launch::StartView,
@@ -421,6 +423,7 @@ fn install(window: HWND, config: Config, config_path: PathBuf, dock: u32) -> Res
         apps_changed: false,
         wheel: 0,
         turned: None,
+        pull: None,
         pins: Pins::load(history_path.with_file_name("launchpad-pins.txt")),
         start: launch::StartView::default(),
         start_requests,
@@ -1982,13 +1985,23 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                 .press
                 .is_some_and(|(px, py)| (x - px).abs().max((y - py).abs()) > HOLD_SLACK)
             {
-                app.press = None;
+                let from = app.press.take();
                 if app.launch.as_mut().is_some_and(|l| l.let_go(true)) {
                     app.time_drop();
                     redraw(window);
                 }
+                if let Some((_, from)) = from {
+                    app.start_pull(from);
+                }
             }
-            app.mouse_moved(lparam)
+            // The button may have come up outside the window.
+            if app.pull.is_some() && !key_down(VK_LBUTTON) {
+                app.end_pull();
+            }
+            match app.pull_to(y) {
+                Some(action) => action,
+                None => app.mouse_moved(lparam),
+            }
         })?,
         WM_LBUTTONDOWN => {
             let timed = with_app(|app| {
@@ -1999,7 +2012,6 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                 let on_grid = app.on_grid();
                 if let (Some(launch), Some((x, y))) = (&mut app.launch, app.press) {
                     launch.hold = launch
-                        .screen()
                         .at(x, y)
                         .filter(|slot| on_grid && matches!(slot, Slot::Pinned(_) | Slot::App(_)))
                         .map(|slot| (slot, Held::Pressed));
@@ -2050,6 +2062,8 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             }
             with_app(|app| {
                 app.press = None;
+                // Nor is the end of a drag.
+                app.held |= app.end_pull();
                 if app.launch.as_mut().is_some_and(|l| l.let_go(true)) {
                     app.time_drop();
                     redraw(window);

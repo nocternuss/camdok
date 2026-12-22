@@ -167,7 +167,9 @@ const INPUT_EVERY_MS: u32 = 250;
 /// clock; the minute tick still does the rest.
 const SECONDS_TIMER: usize = 13;
 const PANEL_CLOSE_MS: u32 = 140;
-const PANEL_CLOSE_FALLBACK_MS: u32 = PANEL_CLOSE_MS + 140;
+/// The notch takes longer to draw its panel back in.
+const NOTCH_CLOSE_MS: u32 = 260;
+const PANEL_CLOSE_FALLBACK_MS: u32 = NOTCH_CLOSE_MS + 140;
 const PANEL_CLOSE_DONE: u32 = WM_APP + 36;
 /// Deferred shrink of the bar HWND after a popup closes, so WinRT's
 /// `Compositor` commits the bar-only tree before `SetWindowPos` reduces height.
@@ -1071,6 +1073,8 @@ pub struct MenuBar {
     smart: bool,
     /// The window in front reaches under the bar (see `set_covered`).
     covered: bool,
+    /// An app is full screen and the notch may still come down over it.
+    over_game: bool,
     /// With auto-hide on: the pointer is at the top edge, so the bar shows.
     revealed: bool,
     hide_until: Option<Instant>,

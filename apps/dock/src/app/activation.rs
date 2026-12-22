@@ -654,7 +654,9 @@ impl App {
                 frame,
                 primary_screen,
             );
-            if self.screen_is_fullscreen(screen) {
+            // Nothing flies over a full-screen app, but one that leaves the
+            // screen itself does: Discord or a browser in full screen.
+            if self.screen_is_fullscreen(screen) && !tracker::covers(from, screen) {
                 continue;
             }
             let behind = self.flight_behind_for(screen, false);

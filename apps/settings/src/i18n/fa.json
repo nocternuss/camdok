@@ -205,6 +205,8 @@
   "menuBarClockFormat": "تاریخ و زمان",
   "menuBarClockSize": "اندازهٔ تاریخ",
   "menuBarHeight": "Bar height",
+  "menuBarNotchInGames": "Open over games",
+  "menuBarNotchInGamesHint": "The notch hides while a game or video is full screen. Rest the pointer at the top middle of the screen to bring it down; it hides again when you leave.",
   "menuBarNotchCompact": "Small notch",
   "menuBarNotchCompactHint": "Closed, the notch stays tiny; while a song plays it shows only the cover and the bars. Point at it to open the panel.",
   "menuBarNotchWidth": "Notch width",

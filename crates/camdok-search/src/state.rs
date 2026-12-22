@@ -1,6 +1,6 @@
 //! What the launcher shows while it is open.
 
-use crate::launchpad::{self, Popup, SEARCH_TOP, Screen, Slot};
+use crate::launchpad::{self, Area, Lens, Popup, SEARCH_TOP, Screen, Slot};
 use crate::search::Entry;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +30,8 @@ pub struct Launch {
     pub recommended: Vec<(Entry, String)>,
     pub apps: Vec<Entry>,
     pub page: usize,
+    /// How far the watch's one page has scrolled down.
+    pub scroll: f32,
     pub selected: Option<Slot>,
     pub popup: Option<Popup>,
     /// The menu item waiting for a second click.
@@ -44,7 +46,7 @@ pub struct Launch {
 impl Launch {
     pub fn screen(&self) -> Screen {
         if self.watch {
-            return launchpad::honeycomb(self.width, self.height, self.apps.len(), self.page);
+            return launchpad::honeycomb(self.width, self.height, self.apps.len());
         }
         launchpad::screen(
             self.width,
@@ -54,6 +56,61 @@ impl Launch {
             self.apps.len(),
             self.page,
         )
+    }
+
+    /// What the watch's page is seen through. `None` for the grid.
+    pub fn lens(&self) -> Option<Lens> {
+        self.watch.then(|| Lens::new(self.width, self.height))
+    }
+
+    /// What is under a point of the screen, wherever the page has scrolled.
+    pub fn at(&self, x: f32, y: f32) -> Option<Slot> {
+        let screen = self.screen();
+        let Some(lens) = self.lens() else {
+            return screen.at(x, y);
+        };
+        let shown = |slot, area| match slot {
+            Slot::App(_) => lens.through(area, self.scroll),
+            _ => Some(area),
+        };
+        screen
+            .cells
+            .iter()
+            .find(|&&(slot, area)| shown(slot, area).is_some_and(|area| area.contains(x, y)))
+            .map(|&(slot, _)| slot)
+    }
+
+    /// Where `slot` shows now.
+    pub fn area(&self, slot: Slot) -> Option<Area> {
+        let area = self.screen().area(slot)?;
+        match self.lens() {
+            Some(lens) => lens.through(area, self.scroll),
+            None => Some(area),
+        }
+    }
+
+    /// Scrolls the watch's page. `false` when it was at that end already.
+    pub fn scroll_to(&mut self, to: f32) -> bool {
+        let Some(lens) = self.lens() else {
+            return false;
+        };
+        let to = to.clamp(0.0, lens.end(&self.screen().cells));
+        let moved = to != self.scroll;
+        self.scroll = to;
+        moved
+    }
+
+    /// Scrolls just far enough for the app chosen with the keys to be whole.
+    pub fn follow_selected(&mut self) {
+        let Some(lens) = self.lens() else {
+            return;
+        };
+        let Some(area) = self.selected.and_then(|slot| self.screen().area(slot)) else {
+            return;
+        };
+        let y = area.top + area.height / 2.0 - lens.middle.1;
+        let room = lens.half.1 * Lens::FROM;
+        self.scroll_to(self.scroll.clamp(y - room, y + room));
     }
 
     /// Where the results panel of a search goes.
@@ -71,8 +128,12 @@ impl Launch {
     }
 
     pub fn turn(&mut self, pages: isize) {
-        let last = self.screen().pages.saturating_sub(1);
-        self.page = self.page.saturating_add_signed(pages).min(last);
+        if let Some(lens) = self.lens() {
+            self.scroll_to(self.scroll + pages as f32 * lens.half.1 * 1.5);
+        } else {
+            let last = self.screen().pages.saturating_sub(1);
+            self.page = self.page.saturating_add_signed(pages).min(last);
+        }
         self.selected = None;
         self.hold = None;
     }

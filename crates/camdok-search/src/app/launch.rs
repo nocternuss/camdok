@@ -90,6 +90,19 @@ const FIRST_WATCH_PAGE: usize = 74;
 /// One notch of a mouse wheel.
 const NOTCH: i32 = 120;
 const TURN_PAUSE: Duration = Duration::from_millis(260);
+/// How far a notch scrolls the watch's page: a row and a half.
+const WATCH_NOTCH: f32 = 160.0;
+/// A flick carries the page on for this long at the speed it was let go.
+const FLICK_SECONDS: f32 = 0.28;
+
+/// The watch's page being dragged up or down by the pointer.
+pub(super) struct Pull {
+    from: f32,
+    scroll: f32,
+    last: (Instant, f32),
+    /// Pixels a second, downwards.
+    speed: f32,
+}
 
 /// The name Windows shows for the signed-in user.
 fn user_name() -> String {
@@ -224,6 +237,7 @@ impl App {
             recommended: self.recommended(),
             apps: Vec::new(),
             page: 0,
+            scroll: 0.0,
             selected: None,
             popup: None,
             confirming: None,
@@ -374,6 +388,12 @@ impl App {
     /// Turns a page once the wheel has moved a notch. Touchpads send many
     /// small steps, so each turn is given time to be seen before the next.
     pub(super) fn page_wheel(&mut self, onward: i32) -> Action {
+        if let Some(launch) = &self.launch
+            && launch.watch
+        {
+            let to = launch.scroll + onward as f32 / NOTCH as f32 * WATCH_NOTCH;
+            return self.scroll_page(to, true);
+        }
         if self.turned.is_some_and(|at| at.elapsed() < TURN_PAUSE) {
             return Action::None;
         }
@@ -393,6 +413,66 @@ impl App {
         }
         self.turned = Some(Instant::now());
         Action::Redraw
+    }
+
+    /// Scrolls the watch's page. The icons move by themselves, so nothing is
+    /// drawn again unless something was open or pointed at.
+    fn scroll_page(&mut self, to: f32, glide: bool) -> Action {
+        let Some(launch) = &mut self.launch else {
+            return Action::None;
+        };
+        let onward = to > launch.scroll;
+        if launch.scroll_to(to) {
+            self.renderer.scroll(launch.scroll, glide);
+        } else if glide {
+            self.renderer.push(if onward { 1.0 } else { -1.0 });
+        }
+        let stale = launch.selected.is_some() || launch.popup.is_some() || launch.hold.is_some();
+        launch.selected = None;
+        launch.popup = None;
+        launch.hold = None;
+        if stale { Action::Redraw } else { Action::None }
+    }
+
+    /// The pointer went down at `from` and moved away: the page follows it.
+    pub(super) fn start_pull(&mut self, from: f32) {
+        self.pull = self
+            .launch
+            .as_ref()
+            .filter(|launch| launch.watch && launch.popup.is_none() && self.field.is_empty())
+            .map(|launch| Pull {
+                from,
+                scroll: launch.scroll,
+                last: (Instant::now(), from),
+                speed: 0.0,
+            });
+    }
+
+    /// `None` when no page is being dragged.
+    pub(super) fn pull_to(&mut self, y: f32) -> Option<Action> {
+        let pull = self.pull.as_mut()?;
+        let (when, before) = pull.last;
+        let seconds = when.elapsed().as_secs_f32();
+        if seconds > 0.004 {
+            let now = (before - y) / seconds;
+            pull.speed = pull.speed * 0.4 + now * 0.6;
+            pull.last = (Instant::now(), y);
+        }
+        let to = pull.scroll + pull.from - y;
+        Some(self.scroll_page(to, false))
+    }
+
+    /// Lets the page go, carried on by a flick. `false` if none was dragged.
+    pub(super) fn end_pull(&mut self) -> bool {
+        let Some(pull) = self.pull.take() else {
+            return false;
+        };
+        let still = pull.last.0.elapsed() > Duration::from_millis(80);
+        if !still && let Some(launch) = &self.launch {
+            let to = launch.scroll + pull.speed * FLICK_SECONDS;
+            self.scroll_page(to, true);
+        }
+        true
     }
 
     /// Keys that move around the grid. `None` leaves the key to the search
@@ -426,6 +506,7 @@ impl App {
             _ => return None,
         };
         launch.selected = launch.screen().neighbour(launch.selected, dx, dy);
+        launch.follow_selected();
         Some(Action::Redraw)
     }
 
@@ -461,7 +542,6 @@ impl App {
             return Action::Redraw;
         }
         let over = launch
-            .screen()
             .at(x, y)
             .filter(|&slot| launch.entry(slot).is_some());
         if over == launch.selected {
@@ -478,7 +558,7 @@ impl App {
         let Some(launch) = &mut self.launch else {
             return Action::None;
         };
-        match launch.screen().at(x, y) {
+        match launch.at(x, y) {
             Some(Slot::Search) => Action::None,
             Some(Slot::Page(page)) => {
                 launch.page = page;
@@ -545,7 +625,6 @@ impl App {
         launch.confirming = None;
         // The app the menu is for stays lifted while it is open.
         let on_app = launch
-            .screen()
             .at(x, y)
             .filter(|slot| matches!(slot, Slot::Pinned(_) | Slot::App(_)));
         launch.hold = on_app
@@ -561,7 +640,7 @@ impl App {
 
     fn grid_item(&self, x: f32, y: f32) -> Option<Vec<Choice>> {
         let launch = self.launch.as_ref()?;
-        let Some(slot) = launch.screen().at(x, y) else {
+        let Some(slot) = launch.at(x, y) else {
             // Away from everything: the way to what has been hidden.
             return (launch.show_hidden || !self.hidden.is_empty())
                 .then(|| vec![Choice::ShowHidden(!launch.show_hidden)]);

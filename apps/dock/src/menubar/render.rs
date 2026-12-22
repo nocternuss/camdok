@@ -51,7 +51,7 @@ use super::{
 /// letters sit about this low in their line box at the bar's 13 DIP size.
 const NAME_LIFT: f32 = 1.2;
 /// How long the grown notch takes to open.
-const OPENING: Duration = Duration::from_millis(280);
+const OPENING: Duration = Duration::from_millis(440);
 
 impl MenuBar {
     /// The icon before the app's name, `side` pixels square, as it is while
@@ -1074,7 +1074,7 @@ impl MenuBar {
                 self.panel_span = merged_span(row_span, desired, width, look.scale);
                 let panel_group = c.CreateContainerVisual()?;
                 let popup_light = look.island_popup_light();
-                let (content, group, clip) = merged_surface(
+                let (content, _group, clip) = merged_surface(
                     gfx,
                     look,
                     look.island_popup_theme(),
@@ -1123,7 +1123,7 @@ impl MenuBar {
                     _ => {}
                 }
                 layers.InsertAtTop(&panel_group)?;
-                self.animate_merged(gfx, look, &group, &clip, closed)?;
+                self.animate_merged(gfx, look, &clip, closed)?;
                 self.merged_clip = Some(clip);
                 self.panel_visual = Some(panel_group);
                 continue;
@@ -1256,7 +1256,6 @@ impl MenuBar {
         &mut self,
         gfx: &Gfx,
         look: &Look,
-        group: &ContainerVisual,
         clip: &MergedClip,
         closed: Reveal,
     ) -> Result<()> {
@@ -1282,29 +1281,27 @@ impl MenuBar {
             return Ok(());
         }
         // Close to the easing curve below, to resume from the same place.
-        let done = 1.0 - (1.0 - passed).powi(3);
+        let done = 1.0 - (1.0 - passed).powi(5);
         let c = &gfx.compositor;
         let ease =
-            c.CreateCubicBezierEasingFunction(Vector2::new(0.22, 0.7), Vector2::new(0.3, 1.0))?;
+            c.CreateCubicBezierEasingFunction(Vector2::new(0.16, 1.0), Vector2::new(0.3, 1.0))?;
+        let rest = TimeSpan {
+            Duration: (OPENING.as_secs_f32() * (1.0 - passed) * 10_000_000.0) as i64,
+        };
+        // From one tab to the next only the content changes.
+        if from.width + 1.0 < clip.open.width {
+            clip.bring_in(gfx, (passed * 1.5).min(1.0), rest)?;
+        }
+        if fresh && self.previous_reveal.is_none() {
+            clip.spring(gfx, rest)?;
+        }
         clip.animate(
             gfx,
             Some(from.towards(clip.open, done)),
             clip.open,
-            TimeSpan {
-                Duration: (OPENING.as_secs_f32() * (1.0 - passed) * 10_000_000.0) as i64,
-            },
+            rest,
             &ease.cast()?,
-        )?;
-        if fresh && self.previous_reveal.is_none() {
-            let fade = c.CreateScalarKeyFrameAnimation()?;
-            fade.SetDuration(TimeSpan {
-                Duration: 90 * 10_000,
-            })?;
-            fade.InsertKeyFrame(0.0, 0.0)?;
-            fade.InsertKeyFrame(1.0, 1.0)?;
-            group.StartAnimation(h!("Opacity"), &fade)?;
-        }
-        Ok(())
+        )
     }
 }
 

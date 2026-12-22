@@ -725,7 +725,8 @@ pub fn is_desktop(hwnd: HWND) -> bool {
     )
 }
 
-fn covers(window: RECT, screen: RECT) -> bool {
+#[must_use]
+pub fn covers(window: RECT, screen: RECT) -> bool {
     window.left <= screen.left
         && window.top <= screen.top
         && window.right >= screen.right

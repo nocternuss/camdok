@@ -301,6 +301,8 @@ export interface Config {
   /** Only the notch, without the bar around it. On by default. */
   menuBarNotchOnly?: boolean;
   menuBarNotchCompact?: boolean;
+  /** Over a full-screen app, from the top edge. On by default. */
+  menuBarNotchInGames?: boolean;
   /** Notifications and clipboard are off by default. */
   menuBarHiddenTabs?: NotchTab[];
   /** Everything shows by default. */

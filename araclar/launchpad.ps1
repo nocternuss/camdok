@@ -14,6 +14,11 @@ public static class Fare {
   [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, int d, IntPtr e);
+  public static void Wheel(int d) { mouse_event(0x800, 0, 0, d, IntPtr.Zero); }
+  public static void Button(bool down) { mouse_event(down ? 2u : 4u, 0, 0, 0, IntPtr.Zero); }
+  public static bool Minimize(string t) { return ShowWindowAsync(FindWindow(null, t), 6); }
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   public static bool Send(string c, uint m) { return PostMessage(FindWindow(c, null), m, IntPtr.Zero, IntPtr.Zero); }
 }
@@ -62,6 +67,15 @@ $oyun = "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object Windows.F
 $p = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', $oyun
 [void][Fare]::SetCursorPos(960, 600)
 Start-Sleep 6; Save-Shot '1-oyun'
+# The notch comes down over it from the top edge, and goes when left.
+foreach ($i in 6..0) { [void][Fare]::SetCursorPos(960 + $i, 0); Start-Sleep -Milliseconds 30 }
+Save-Motion '1-centik-acilis' 1800; Start-Sleep 1; Save-Shot '1-centik-oyunda'
+[void][Fare]::SetCursorPos(960, 700); Save-Motion '1-centik-kapanis' 1500; Start-Sleep 1; Save-Shot '1-centik-gitti'
+# A full screen window flies to the dock and back like any other.
+"kucult $([Fare]::Minimize('Oyun'))"; Save-Motion '1-oyun-kucult' 1500; Start-Sleep 1; Save-Shot '1-oyun-kucuk'
+foreach ($i in 6..0) { [void][Fare]::SetCursorPos(937 + $i, 1035); Start-Sleep -Milliseconds 40 }
+[Fare]::Button($true); [Fare]::Button($false); Save-Motion '1-oyun-geri' 1500; Start-Sleep 1; Save-Shot '1-oyun-dondu'
+[void][Fare]::SetCursorPos(960, 600); Start-Sleep 1
 # Windows opened and closed over the game get their card too.
 foreach ($ad in 'notepad', 'charmap') {
     $w = Start-Process $ad -PassThru; Save-Motion "1-$ad-acilis" 2200; Start-Sleep 1
@@ -92,7 +106,15 @@ $ayar.search | Add-Member launchShape 'watch' -Force
 [IO.File]::WriteAllText("$dizin\config.json", ($ayar | ConvertTo-Json -Depth 8)); Start-Sleep 3
 [void][Fare]::Send('CamdokSearchWindow', 0x8000 + 25); Save-Motion '8-saat-acilis'; Start-Sleep 3; Save-Shot '8-saat'
 foreach ($i in 6..0) { [void][Fare]::SetCursorPos(960 + $i, 400); Start-Sleep -Milliseconds 40 }; Start-Sleep 1; Save-Shot '8-saat-uzerinde'
-[Windows.Forms.SendKeys]::SendWait('{PGDN}'); Start-Sleep 2; Save-Shot '8-saat-sayfa-2'
+# One page: a notch at a time, then on past its end, then dragged back.
+[Fare]::Wheel(-120); Save-Motion '8-saat-kaydir-1' 700
+[Fare]::Wheel(-120); [Fare]::Wheel(-120); Start-Sleep 1; Save-Shot '8-saat-orta'
+foreach ($i in 6..0) { [void][Fare]::SetCursorPos(960 + $i, 520); Start-Sleep -Milliseconds 40 }; Start-Sleep 1; Save-Shot '8-saat-orta-uzerinde'
+foreach ($i in 1..12) { [Fare]::Wheel(-120); Start-Sleep -Milliseconds 40 }; Start-Sleep 1; Save-Shot '8-saat-son'
+[Fare]::Wheel(-120); Save-Motion '8-saat-son-yay' 700
+[void][Fare]::SetCursorPos(900, 400); [Fare]::Button($true)
+foreach ($i in 1..12) { [void][Fare]::SetCursorPos(900, 400 + $i * 25); Start-Sleep -Milliseconds 16 }
+[Fare]::Button($false); Start-Sleep 2; Save-Shot '8-saat-surukle'
 [void][Fare]::Send('CamdokSearchWindow', 0x8000 + 25); Start-Sleep 6
 Get-Process camdok* | ForEach-Object { "saat $($_.Id) $([math]::Round($_.PrivateMemorySize64 / 1MB, 1)) MB" }
 function Move-Over($x) { foreach ($i in 6..0) { [void][Fare]::SetCursorPos($x + $i, 1035); Start-Sleep -Milliseconds 40 }; Start-Sleep 1 }

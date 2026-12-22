@@ -645,7 +645,7 @@ impl MenuBar {
         let px = |logical: f32| (logical * look.scale).round();
         self.panel_span = merged_span(self.closed_island, px(OPEN_WIDTH), width, look.scale);
         let group = c.CreateContainerVisual()?;
-        let (content, shape, clip) = merged_surface(
+        let (content, _shape, clip) = merged_surface(
             gfx,
             look,
             look.island_popup_theme(),
@@ -693,7 +693,7 @@ impl MenuBar {
             Island::Volume | Island::Notice => {}
         }
         layers.InsertAtTop(&group)?;
-        self.animate_merged(gfx, look, &shape, &clip, closed)?;
+        self.animate_merged(gfx, look, &clip, closed)?;
         self.merged_clip = Some(clip);
         self.panel_visual = Some(group);
         // Hovering anywhere on the open panel keeps it open.

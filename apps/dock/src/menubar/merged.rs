@@ -251,6 +251,8 @@ pub(super) fn merged_surface(
     let margin = px(24.0);
     let clip = MergedClip {
         shape,
+        group: group.clone(),
+        body: body.clone(),
         left: span.left.round(),
         radius: px(22.0) + margin,
         open: Reveal {
@@ -285,6 +287,9 @@ impl Reveal {
 
 pub(super) struct MergedClip {
     shape: CompositionRoundedRectangleGeometry,
+    /// The whole shape, and what is on it.
+    group: ContainerVisual,
+    body: ContainerVisual,
     /// The shape's own left edge, which reveals are measured from.
     left: f32,
     radius: f32,
@@ -334,6 +339,58 @@ impl MergedClip {
             animation.InsertKeyFrameWithEasingFunction(1.0, end, easing)?;
             self.shape.StartAnimation(property, &animation)?;
         }
+        Ok(())
+    }
+
+    /// The content comes in behind the growing shape: `done` of the way
+    /// there already, over the `rest` of the opening.
+    pub(super) fn bring_in(&self, gfx: &Gfx, done: f32, rest: TimeSpan) -> Result<()> {
+        let c = &gfx.compositor;
+        let size = self.body.Size()?;
+        self.body
+            .SetCenterPoint(Vector3::new(size.X / 2.0, 0.0, 0.0))?;
+        let ease =
+            c.CreateCubicBezierEasingFunction(Vector2::new(0.3, 0.0), Vector2::new(0.2, 1.0))?;
+        let fade = c.CreateScalarKeyFrameAnimation()?;
+        fade.SetDuration(rest)?;
+        fade.InsertKeyFrame(0.0, done)?;
+        fade.InsertKeyFrameWithEasingFunction(0.7, 1.0, &ease)?;
+        self.body.StartAnimation(h!("Opacity"), &fade)?;
+        let from = 0.93 + 0.07 * done;
+        let grow = c.CreateVector3KeyFrameAnimation()?;
+        grow.SetDuration(rest)?;
+        grow.InsertKeyFrame(0.0, Vector3::new(from, from, 1.0))?;
+        grow.InsertKeyFrameWithEasingFunction(1.0, Vector3::new(1.0, 1.0, 1.0), &ease)?;
+        self.body.StartAnimation(h!("Scale"), &grow)?;
+        Ok(())
+    }
+
+    /// A little past its size and back, as the notch reaches it.
+    pub(super) fn spring(&self, gfx: &Gfx, duration: TimeSpan) -> Result<()> {
+        let c = &gfx.compositor;
+        let size = self.group.Size()?;
+        self.group
+            .SetCenterPoint(Vector3::new(size.X / 2.0, 0.0, 0.0))?;
+        let ease =
+            c.CreateCubicBezierEasingFunction(Vector2::new(0.4, 0.0), Vector2::new(0.4, 1.0))?;
+        let stretch = c.CreateVector3KeyFrameAnimation()?;
+        stretch.SetDuration(duration)?;
+        stretch.InsertKeyFrame(0.0, Vector3::new(1.0, 1.0, 1.0))?;
+        for (at, wide, high) in [(0.45, 1.014, 1.03), (0.75, 0.998, 0.995), (1.0, 1.0, 1.0)] {
+            let size = Vector3::new(wide, high, 1.0);
+            stretch.InsertKeyFrameWithEasingFunction(at, size, &ease)?;
+        }
+        self.group.StartAnimation(h!("Scale"), &stretch)?;
+        Ok(())
+    }
+
+    /// The content goes first, or comes back if the notch opens again.
+    pub(super) fn fade_body(&self, gfx: &Gfx, shown: bool, duration: TimeSpan) -> Result<()> {
+        let fade = gfx.compositor.CreateScalarKeyFrameAnimation()?;
+        fade.SetDuration(duration)?;
+        fade.InsertExpressionKeyFrame(0.0, h!("this.StartingValue"))?;
+        fade.InsertKeyFrame(1.0, if shown { 1.0 } else { 0.0 })?;
+        self.body.StartAnimation(h!("Opacity"), &fade)?;
         Ok(())
     }
 }

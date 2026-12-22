@@ -130,7 +130,7 @@ impl MenuBar {
         let height = px(NOTICE_HEIGHT);
         self.panel_span = merged_span(row, px(NOTICE_WIDTH), width, look.scale);
         let group = c.CreateContainerVisual()?;
-        let (content, shape, clip) = merged_surface(
+        let (content, _shape, clip) = merged_surface(
             gfx,
             look,
             look.popup_theme(),
@@ -150,7 +150,7 @@ impl MenuBar {
             width: row.width(),
             height: bar_height,
         };
-        self.animate_merged(gfx, look, &shape, &clip, closed)?;
+        self.animate_merged(gfx, look, &clip, closed)?;
         self.merged_clip = Some(clip);
         self.panel_visual = Some(group);
         Ok(())

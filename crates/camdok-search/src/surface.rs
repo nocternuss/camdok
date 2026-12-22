@@ -3,13 +3,17 @@
 
 use std::cell::Cell;
 
+mod bubbles;
+
+pub use bubbles::{Face, ROOM, Spot};
+
 use windows::Foundation::{IClosable, Size, TimeSpan};
 use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
 use windows::Graphics::SizeInt32;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::{
-    CompositionDrawingSurface, CompositionRoundedRectangleGeometry, Compositor, ContainerVisual,
-    SpriteVisual,
+    CompositionDrawingSurface, CompositionGraphicsDevice, CompositionRoundedRectangleGeometry,
+    Compositor, ContainerVisual, SpriteVisual,
 };
 use windows::Win32::Foundation::{HMODULE, HWND, POINT};
 use windows::Win32::Graphics::Direct2D::{
@@ -55,6 +59,9 @@ pub struct Surface {
     current: Cell<usize>,
     /// The icon being held, beneath the page so a menu covers it.
     lift: (SpriteVisual, Layer),
+    /// The watch's icons, beneath both.
+    bubbles: bubbles::Bubbles,
+    graphics: CompositionGraphicsDevice,
 }
 
 /// A drawing surface and the size it has now.
@@ -89,20 +96,7 @@ impl Surface {
                 .cast::<ICompositorInterop>()?
                 .CreateGraphicsDevice(&d2d)?
         };
-        let layer = || -> Result<Layer> {
-            Ok(Layer {
-                drawing: graphics.CreateDrawingSurface(
-                    Size {
-                        Width: 1.0,
-                        Height: 1.0,
-                    },
-                    DirectXPixelFormat::B8G8R8A8UIntNormalized,
-                    DirectXAlphaMode::Premultiplied,
-                )?,
-                size: Cell::new((1, 1)),
-            })
-        };
-        let base = layer()?;
+        let base = Layer::new(&graphics)?;
         let root = compositor.CreateContainerVisual()?;
         let outline = compositor.CreateRoundedRectangleGeometry()?;
         root.SetClip(&compositor.CreateGeometricClipWithGeometry(&outline)?)?;
@@ -113,13 +107,16 @@ impl Surface {
         root.Children()?.InsertAtTop(&backdrop)?;
         root.Children()?.InsertAtTop(&content)?;
         let page = || -> Result<(SpriteVisual, Layer)> {
-            let layer = layer()?;
+            let layer = Layer::new(&graphics)?;
             let visual = compositor.CreateSpriteVisual()?;
             visual.SetBrush(&compositor.CreateSurfaceBrushWithSurface(&layer.drawing)?)?;
             visual.SetIsVisible(false)?;
             root.Children()?.InsertAtTop(&visual)?;
             Ok((visual, layer))
         };
+        let icons = compositor.CreateContainerVisual()?;
+        root.Children()?.InsertAtTop(&icons)?;
+        let bubbles = bubbles::Bubbles::new(icons)?;
         let lift = page()?;
         let pages = [page()?, page()?];
         // SAFETY: `window` is our own and outlives this target.
@@ -142,6 +139,8 @@ impl Surface {
             pages,
             current: Cell::new(0),
             lift,
+            bubbles,
+            graphics,
         })
     }
 
@@ -342,6 +341,20 @@ impl Surface {
 }
 
 impl Layer {
+    fn new(graphics: &CompositionGraphicsDevice) -> Result<Self> {
+        Ok(Self {
+            drawing: graphics.CreateDrawingSurface(
+                Size {
+                    Width: 1.0,
+                    Height: 1.0,
+                },
+                DirectXPixelFormat::B8G8R8A8UIntNormalized,
+                DirectXAlphaMode::Premultiplied,
+            )?,
+            size: Cell::new((1, 1)),
+        })
+    }
+
     fn draw(
         &self,
         (width, height): (i32, i32),

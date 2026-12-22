@@ -35,7 +35,8 @@ use camdok_config::ClockFormat;
 
 use super::{
     Action, ExitAnimation, HIDE_ANIMATION_DONE, HIDE_ANIMATION_TIMER, HIDE_FALLBACK_MS, HIDE_MS,
-    ISLAND_HOVER_DELAY_MS, ISLAND_HOVER_TIMER, Island, IslandAction, MenuBar, PANEL_CLOSE_DONE,
+    ISLAND_HOVER_DELAY_MS, ISLAND_HOVER_TIMER, Island, IslandAction, MenuBar, NOTCH_CLOSE_MS,
+    PANEL_CLOSE_DONE,
     PANEL_CLOSE_FALLBACK_MS, PANEL_CLOSE_MS, PANEL_CLOSE_TIMER, POINTER_CHECK_MS, POINTER_TIMER,
     REVEAL_MS, SHRINK_WINDOW,
     controls::primary_button_pressed,
@@ -545,6 +546,7 @@ impl MenuBar {
 
         if let Some(clip) = &self.merged_clip {
             clip.animate(gfx, None, clip.open, duration, &ease.cast()?)?;
+            clip.fade_body(gfx, true, duration)?;
             visual.StartAnimation(h!("Opacity"), &fade)?;
             return Ok(());
         }
@@ -634,11 +636,26 @@ impl MenuBar {
                                 0.0
                             },
                     };
+                    let motion = TimeSpan {
+                        Duration: i64::from(NOTCH_CLOSE_MS) * 10_000,
+                    };
+                    let ease = c.CreateCubicBezierEasingFunction(
+                        Vector2::new(0.4, 0.0),
+                        Vector2::new(0.15, 1.0),
+                    )?;
                     clip.animate(gfx, None, closed, motion, &ease.cast()?)?;
+                    // The content is gone before the notch is narrow.
+                    clip.fade_body(
+                        gfx,
+                        false,
+                        TimeSpan {
+                            Duration: i64::from(NOTCH_CLOSE_MS) * 4_000,
+                        },
+                    )?;
                     let fade = c.CreateScalarKeyFrameAnimation()?;
                     fade.SetDuration(motion)?;
                     fade.InsertExpressionKeyFrame(0.0, h!("this.StartingValue"))?;
-                    fade.InsertKeyFrame(0.7, 1.0)?;
+                    fade.InsertKeyFrame(0.85, 1.0)?;
                     fade.InsertKeyFrame(1.0, 0.0)?;
                     visual.StartAnimation(h!("Opacity"), &fade)?;
                     return Ok(());
@@ -834,9 +851,20 @@ impl MenuBar {
                 );
             }
         }
-        edge_watch::set_menu_bar(self.hwnd, (self.visible && hidden).then_some(bounds));
+        edge_watch::set_menu_bar(self.hwnd, (self.visible && hidden).then(|| self.top_edge()));
         self.release_music_if_hidden();
         self.sync_outside_click_hook()
+    }
+
+    /// What of the screen's top edge brings the hidden bar down. Over a game
+    /// only the notch's own place, so the rest of the edge stays the game's.
+    fn top_edge(&self) -> RECT {
+        let mut edge = self.bounds;
+        if self.over_game && self.closed_island.width() > 0.0 {
+            edge.right = edge.left + self.closed_island.right as i32;
+            edge.left += self.closed_island.left as i32;
+        }
+        edge
     }
 
     /// Completes a deferred HWND height shrink queued by [`Self::place`] once
@@ -888,6 +916,11 @@ impl MenuBar {
                 edge_watch::retry_on_move(edge_watch::Target::MenuBar(self.hwnd.0 as isize));
             } else {
                 self.hover(gfx, true)?;
+                // The pointer may not move again once it is on the notch.
+                self.update_island_hover(
+                    (point.x - self.bounds.left) as f32,
+                    (point.y - self.bounds.top) as f32,
+                )?;
             }
         }
         Ok(())

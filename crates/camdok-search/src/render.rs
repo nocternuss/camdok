@@ -37,12 +37,12 @@ use launch::LIFT_ROOM;
 
 use crate::dictionary::{Definition, part_name};
 use crate::icons::Icon;
-use crate::launchpad::{Hidden, Slot, icon_in};
-use crate::search::{Kind, Row};
+use crate::launchpad::{self, Hidden, Slot, icon_in};
+use crate::search::{Entry, Kind, Row};
 use crate::state::Launch;
 use crate::state::{DROP_MS, HOLD_MS, Held};
 use crate::strings::Strings;
-use crate::surface::Surface;
+use crate::surface::{Face, ROOM, Spot, Surface};
 use crate::textfield::TextField;
 use camdok_shell::icons::IconImage;
 use camdok_shell::tiles;
@@ -588,6 +588,23 @@ impl Renderer {
         self.page = None;
         self.lift = None;
         self.slides = slides;
+        if let Some(surface) = &self.surface {
+            surface.forget_scroll();
+        }
+    }
+
+    /// Moves the watch's page to `to` without drawing anything again.
+    pub fn scroll(&self, to: f32, glide: bool) {
+        if let Some(surface) = &self.surface {
+            let _ = surface.scroll_bubbles(to, glide && self.slides);
+        }
+    }
+
+    /// Lets the page give a little at its end: 1 at the bottom, -1 at the top.
+    pub fn push(&self, way: f32) {
+        if let Some(surface) = self.surface.as_ref().filter(|_| self.slides) {
+            let _ = surface.push_bubbles(way);
+        }
     }
 
     /// Animates what has been painted in or out. Without a picture there is
@@ -651,8 +668,44 @@ impl Renderer {
             self.page = None;
             self.lift = None;
             surface.hide_lift()?;
+            surface.hide_bubbles()?;
             return surface.hide_pages();
         };
+        if let Some(lens) = launch.lens() {
+            let apps: Vec<(&Entry, Spot)> = launch
+                .screen()
+                .cells
+                .iter()
+                .filter_map(|&(slot, area)| {
+                    let app = launch.entry(slot)?;
+                    let face = Face {
+                        target: app.target.clone(),
+                        read: self.icons.contains_key(&launchpad::large(&app.target)),
+                        selected: launch.selected == Some(slot),
+                        faded: launch.show_hidden && view.hidden.contains(&app.target),
+                    };
+                    let spot = Spot {
+                        face,
+                        middle: (area.left + area.width / 2.0, area.top + area.height / 2.0),
+                        held: launch.hold.is_some_and(|(held, _)| held == slot),
+                    };
+                    Some((app, spot))
+                })
+                .collect();
+            let (apps, spots): (Vec<&Entry>, Vec<Spot>) = apps.into_iter().unzip();
+            let drawn = surface.draw_bubbles(&lens, scale, &spots, |index, context| {
+                paints.on(context, bitmaps, |painter| {
+                    painter.draw_bubble(apps[index], &spots[index].face, ROOM)
+                })
+            })?;
+            // Each picture is on its own surface now; one copy is enough.
+            if drawn {
+                bitmaps.clear();
+            }
+            surface.scroll_bubbles(launch.scroll, self.slides)?;
+        } else {
+            surface.hide_bubbles()?;
+        }
         let turned = self.page.filter(|&page| self.slides && page != launch.page);
         if turned.is_some() {
             surface.turn_page();
@@ -670,7 +723,7 @@ impl Renderer {
         self.page = Some(launch.page);
         let held = launch.hold.and_then(|(slot, held)| {
             let entry = launch.entry(slot)?;
-            let area = launch.screen().area(slot)?;
+            let area = launch.area(slot)?;
             Some((slot, held, entry, area))
         });
         let Some((slot, held, entry, area)) = held else {

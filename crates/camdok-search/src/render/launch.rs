@@ -10,6 +10,7 @@ use super::{Layout, Painter, View, color, glyph, rect};
 use crate::launchpad::{self, Area, Choice, Heading, Slot};
 use crate::search::{Entry, Kind};
 use crate::state::Launch;
+use crate::surface::Face;
 use crate::strings::Strings;
 
 /// Radius of the results panel and the menus.
@@ -121,6 +122,17 @@ impl Painter<'_> {
     pub(super) fn draw_page(&mut self, view: &View, launch: &Launch) -> Result<()> {
         // SAFETY: Drawing on the surface of the frame in progress.
         unsafe { self.target.surface.Clear(Some(&color(0, 0, 0, 0.0))) };
+        // The watch's icons are not on this layer, and their rows leave no room
+        // for names: the one pointed at says its own at the top.
+        if launch.watch {
+            if let Some(app) = launch.selected.and_then(|slot| launch.entry(slot)) {
+                let (top, bottom) = launchpad::WATCH_NAME;
+                let name = rect(0.0, top, launch.width, bottom);
+                self.text(&app.name, &self.formats.label, name, self.palette.text);
+            }
+            self.draw_popup(view, launch);
+            return Ok(());
+        }
         let screen = launch.screen();
         for &(heading, area) in &screen.headings {
             let title = match heading {
@@ -139,7 +151,7 @@ impl Painter<'_> {
                 Slot::Pinned(_) | Slot::App(_) => {
                     if let Some(app) = launch.entry(slot) {
                         let faded = launch.show_hidden && view.hidden.contains(&app.target);
-                        self.draw_app(app, area, selected, held, faded, launch.width)?;
+                        self.draw_app(app, area, selected, held, faded)?;
                     }
                 }
                 Slot::Recommended(i) => {
@@ -197,50 +209,31 @@ impl Painter<'_> {
         selected: bool,
         held: bool,
         faded: bool,
-        width: f32,
     ) -> Result<()> {
-        let watch = self.look.watch;
-        let icon = of(launchpad::icon_in(area, watch));
-        let half = (icon.right - icon.left) / 2.0;
-        // The ring around the app pointed at: as round as its icon.
-        let (ring, corner) = if watch { (4.0, half + 4.0) } else { (8.0, 18.0) };
+        let icon = of(launchpad::icon_in(area, false));
+        // The ring around the app pointed at.
         if selected && !held {
             let around = rect(
-                icon.left - ring,
-                icon.top - ring,
-                icon.right + ring,
-                icon.bottom + ring,
+                icon.left - 8.0,
+                icon.top - 8.0,
+                icon.right + 8.0,
+                icon.bottom + 8.0,
             );
-            self.fill(around, corner, self.palette.chip);
-            self.outline(around, corner);
+            self.fill(around, 18.0, self.palette.chip);
+            self.outline(around, 18.0);
         }
         if !held && !self.draw_tile(&launchpad::large(&app.target), icon)? {
-            self.fill(icon, if watch { half } else { 16.0 }, self.palette.chip);
-            self.text(
-                glyph(Kind::App),
-                &self.formats.glyph,
-                icon,
-                self.palette.text,
-            );
+            self.draw_unread(icon, 16.0);
         }
-        if watch && faded && !held {
-            self.fill(icon, half, color(0, 0, 0, 0.6));
-        }
-        // The watch's rows leave no room for names.
-        if !selected && (watch || !self.look.names) {
+        if !selected && !self.look.names {
             return Ok(());
         }
-        let name = if watch {
-            let (top, bottom) = launchpad::WATCH_NAME;
-            rect(0.0, top, width, bottom)
-        } else {
-            rect(
-                area.left + 6.0,
-                icon.bottom + 6.0,
-                area.left + area.width - 6.0,
-                icon.bottom + 28.0,
-            )
-        };
+        let name = rect(
+            area.left + 6.0,
+            icon.bottom + 6.0,
+            area.left + area.width - 6.0,
+            icon.bottom + 28.0,
+        );
         let ink = if faded {
             self.palette.faint
         } else {
@@ -248,6 +241,38 @@ impl Painter<'_> {
         };
         self.text(&app.name, &self.formats.label, name, ink);
         Ok(())
+    }
+
+    /// One of the watch's round icons, `room` in from the corner of its own
+    /// small surface.
+    pub(super) fn draw_bubble(&mut self, app: &Entry, face: &Face, room: f32) -> Result<()> {
+        // SAFETY: Drawing on the surface of the frame in progress.
+        unsafe { self.target.surface.Clear(Some(&color(0, 0, 0, 0.0))) };
+        let side = launchpad::WATCH_ICON;
+        let icon = rect(room, room, room + side, room + side);
+        if face.selected {
+            let around = rect(2.0, 2.0, 2.0 * room + side - 2.0, 2.0 * room + side - 2.0);
+            self.fill(around, side / 2.0 + room - 2.0, self.palette.chip);
+            self.outline(around, side / 2.0 + room - 2.0);
+        }
+        if !self.draw_tile(&launchpad::large(&app.target), icon)? {
+            self.draw_unread(icon, side / 2.0);
+        }
+        if face.faded {
+            self.fill(icon, side / 2.0, color(0, 0, 0, 0.6));
+        }
+        Ok(())
+    }
+
+    /// Stands for an icon until it has been read.
+    fn draw_unread(&self, icon: D2D_RECT_F, corner: f32) {
+        self.fill(icon, corner, self.palette.chip);
+        self.text(
+            glyph(Kind::App),
+            &self.formats.glyph,
+            icon,
+            self.palette.text,
+        );
     }
 
     /// An app's icon as the dock shows it: on the tile the settings choose,
