@@ -674,6 +674,9 @@ pub struct SceneInput<'a> {
     pub remove_label: Option<&'a LabelBrush>,
 }
 
+/// How many dots long the line under the app in front is.
+const ACTIVE_LENGTH: f32 = 4.0;
+
 /// Diameter of the open-app indicator dot, in physical pixels.
 pub(crate) fn indicator_size(scale: f32) -> f32 {
     (4.0 * scale).round()
@@ -1566,7 +1569,9 @@ pub struct Scene {
     progress: Vec<Option<ProgressBar>>,
     attention_theme: Theme,
     scale: f32,
-    indicators: Vec<Option<ShapeVisual>>,
+    indicators: Vec<Option<(ShapeVisual, CompositionRoundedRectangleGeometry)>>,
+    /// The slot of the app in front: a line instead of a dot under it.
+    active: Cell<Option<usize>>,
     labels: Vec<Option<Label>>,
     remove_label: Option<Label>,
     /// The dock glass's looping sweep; stopped whenever the dock is hidden or Windows
@@ -1653,9 +1658,6 @@ impl Scene {
         let content = c.CreateContainerVisual()?;
         let children = content.Children()?;
         let indicator_size = indicator_size(scale);
-        let dot = c.CreateEllipseGeometry()?;
-        dot.SetCenter(v2(indicator_size / 2.0, indicator_size / 2.0))?;
-        dot.SetRadius(v2(indicator_size / 2.0, indicator_size / 2.0))?;
         let dot_brush = c.CreateColorBrushWithColor(theme.indicator)?;
 
         // Below the icons: it frames the one under the dragged app.
@@ -1697,13 +1699,16 @@ impl Scene {
             });
 
             indicators.push(if item.running {
+                let dot = c.CreateRoundedRectangleGeometry()?;
+                dot.SetSize(v2(indicator_size, indicator_size))?;
+                dot.SetCornerRadius(v2(indicator_size / 2.0, indicator_size / 2.0))?;
                 let shape = c.CreateSpriteShapeWithGeometry(&dot)?;
                 shape.SetFillBrush(&dot_brush)?;
                 let visual = c.CreateShapeVisual()?;
                 visual.SetSize(v2(indicator_size, indicator_size))?;
                 visual.Shapes()?.Append(&shape)?;
                 children.InsertAtTop(&visual)?;
-                Some(visual)
+                Some((visual, dot))
             } else {
                 None
             });
@@ -1746,6 +1751,7 @@ impl Scene {
             attention_theme: theme,
             scale,
             indicators,
+            active: Cell::new(None),
             labels,
             remove_label,
             shimmer,
@@ -1903,6 +1909,15 @@ impl Scene {
     /// - `snap`: whether to align to pixels. Used at rest for sharpness; fractional
     ///   positions are retained during movement for smooth animation.
     /// - `visible`: whether the dock is on screen; a hidden dock stops the shimmer.
+    /// Marks the slot of the app in front, for the next `apply`.
+    pub fn set_active(&self, index: Option<usize>) {
+        self.active.set(index);
+    }
+
+    pub fn active(&self) -> Option<usize> {
+        self.active.get()
+    }
+
     pub fn apply(&self, frame: &Frame<'_>) -> Result<()> {
         let Frame {
             state,
@@ -1961,11 +1976,16 @@ impl Scene {
                 Some(drag) => (drag.center.0 - width / 2.0, drag.center.1 - height / 2.0),
                 None => (x, y - lifts.get(index).copied().unwrap_or(0.0)),
             };
+            let long = if self.active.get() == Some(index) {
+                self.indicator_size * ACTIVE_LENGTH
+            } else {
+                self.indicator_size
+            };
             // In dock coordinates up to here; from here on, in the window.
             let dot = place(Rect {
-                x: x + (width - self.indicator_size) / 2.0,
+                x: x + (width - long) / 2.0,
                 y: self.indicator_y,
-                width: self.indicator_size,
+                width: long,
                 height: self.indicator_size,
             });
             let Rect {
@@ -2073,7 +2093,10 @@ impl Scene {
                     snap,
                 )?;
             }
-            if let Some(Some(indicator)) = self.indicators.get(index) {
+            if let Some(Some((indicator, shape))) = self.indicators.get(index) {
+                let size = v2(dot.width, dot.height);
+                indicator.SetSize(size)?;
+                shape.SetSize(size)?;
                 indicator.SetIsVisible(dragged.is_none())?;
                 indicator.SetOffset(v3(fit(dot.x), fit(dot.y)))?;
             }

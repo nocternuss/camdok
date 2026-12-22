@@ -145,6 +145,8 @@
   "menuBarPlayerStyle": "تصميم المشغّل",
   "menuBarPlayerStyleClassic": "كلاسيكي",
   "menuBarPlayerStyleCard": "بطاقة",
+  "menuBarNotchPanel": "Notch with tabs",
+  "menuBarNotchPanelHint": "Rest the pointer on it to open music, tools, shortcuts and controls in one panel.",
   "menuBarIslandMerged": "التوسّع كقطعة واحدة",
   "menuBarIslandMergedHint": "تكبر الجزيرة مع لوحتها كقطعة واحدة وتطابق سمة Camdok.",
   "menuBarIslandCoverTint": "لون الأغنية",

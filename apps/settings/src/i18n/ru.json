@@ -145,6 +145,8 @@
   "menuBarPlayerStyle": "Дизайн плеера",
   "menuBarPlayerStyleClassic": "Классический",
   "menuBarPlayerStyleCard": "Карточка",
+  "menuBarNotchPanel": "Notch with tabs",
+  "menuBarNotchPanelHint": "Rest the pointer on it to open music, tools, shortcuts and controls in one panel.",
   "menuBarIslandMerged": "Раскрывать единым блоком",
   "menuBarIslandMergedHint": "Островок растёт вместе с панелью единым блоком и подстраивается под тему Camdok.",
   "menuBarIslandCoverTint": "Цвет песни",

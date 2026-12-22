@@ -39,6 +39,7 @@ use super::{
     PANEL_CLOSE_FALLBACK_MS, PANEL_CLOSE_MS, PANEL_CLOSE_TIMER, POINTER_CHECK_MS, POINTER_TIMER,
     REVEAL_MS, SHRINK_WINDOW,
     controls::primary_button_pressed,
+    hub::HUB_DROP,
     merged::Reveal,
     status_tip::{StatusTip, Tip},
     window::{ISLAND_HOOK_WINDOW, hit_zones, outside_click_proc},
@@ -322,7 +323,10 @@ impl MenuBar {
             self.icon_row_span
         } else if self.panel == Some(Island::Usage) && self.usage_span.width() > 0.0 {
             self.usage_span
-        } else if self.panel == Some(Island::Shelf) && self.shelf_span.width() > 0.0 {
+        } else if self.panel == Some(Island::Shelf)
+            && self.shelf_span.width() > 0.0
+            && !self.widgets.hub
+        {
             self.shelf_span
         } else {
             self.triggers_span
@@ -621,7 +625,12 @@ impl MenuBar {
                     let closed = Reveal {
                         left: self.closed_island.left,
                         width: self.closed_island.width(),
-                        height: (self.bounds.bottom - self.bounds.top) as f32,
+                        height: (self.bounds.bottom - self.bounds.top) as f32
+                            + if self.widgets.hub {
+                                (HUB_DROP * scale_f).round()
+                            } else {
+                                0.0
+                            },
                     };
                     clip.animate(gfx, None, closed, motion, &ease.cast()?)?;
                     let fade = c.CreateScalarKeyFrameAnimation()?;

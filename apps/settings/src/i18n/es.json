@@ -145,6 +145,8 @@
   "menuBarPlayerStyle": "Diseño del reproductor",
   "menuBarPlayerStyleClassic": "Clásico",
   "menuBarPlayerStyleCard": "Tarjeta",
+  "menuBarNotchPanel": "Notch with tabs",
+  "menuBarNotchPanelHint": "Rest the pointer on it to open music, tools, shortcuts and controls in one panel.",
   "menuBarIslandMerged": "Expandir en una sola pieza",
   "menuBarIslandMergedHint": "La isla crece con su panel en una sola pieza, adaptándose al tema de Camdok.",
   "menuBarIslandCoverTint": "Color de la canción",

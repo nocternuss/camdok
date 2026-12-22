@@ -43,7 +43,7 @@ jobs:
         run: |
           cargo test -p camdok-config -p camdok-core
           if ($LASTEXITCODE) { exit 1 }
-          cargo test -p camdok clock
+          cargo test -p camdok -- clock hub
       - name: Programs
         run: cargo build --release -p camdok -p camdok-hook -p camdok-settings
       - name: Collect
@@ -56,3 +56,7 @@ jobs:
           path: paket
           if-no-files-found: error
           retention-days: 7
+      # After the upload, so a test that needs a real desktop never blocks it.
+      - name: All dock tests
+        continue-on-error: true
+        run: cargo test -p camdok

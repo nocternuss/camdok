@@ -15,6 +15,7 @@ use camdok_shell::{
     appbar::Edge,
     power, recycle_bin,
     system::{animations_enabled, primary_monitor},
+    tracker::{self, TrackedWindow},
 };
 use windows::Win32::{
     Foundation::{HWND, RECT},
@@ -130,6 +131,15 @@ fn place_dock_stack_atomically(
         EndDeferWindowPos(hdwp)?;
     }
     Ok(())
+}
+
+/// The dock's icon of the app whose window is in front, if it has one.
+pub(super) fn front_entry(entries: &[Entry], windows: &[TrackedWindow]) -> Option<usize> {
+    let front = tracker::foreground_window();
+    let app = &windows.iter().find(|window| window.hwnd == front)?.app_id;
+    entries
+        .iter()
+        .position(|entry| entry.id.as_ref() == Some(app) || entry.members.contains(app))
 }
 
 /// Minimum screen-edge padding needed for open-app indicator dots when enabled.
@@ -880,6 +890,9 @@ impl App {
         let slide = self.slide.value * stage.slide_distance;
         (stage.weather_place, stage.clock_place) =
             super::clock::card_places(stage, self.clock.drag.as_ref(), state.right, slide);
+        stage
+            .scene
+            .set_active(front_entry(&self.entries, &self.windows));
         stage.scene.apply(&Frame {
             state: &state,
             hovered: self.hovered.filter(|&index| {

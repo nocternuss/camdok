@@ -1336,6 +1336,17 @@ export function App() {
                     />
                   </SubRow>
                   <SubRow
+                    label={t.menuBarNotchPanel}
+                    hint={t.menuBarNotchPanelHint}
+                    open={islandShown && config.menuBarIslandStyle !== "bubble"}
+                  >
+                    <Toggle
+                      label={t.menuBarNotchPanel}
+                      checked={config.menuBarNotchPanel ?? true}
+                      onChange={(menuBarNotchPanel) => update({ menuBarNotchPanel })}
+                    />
+                  </SubRow>
+                  <SubRow
                     label={t.menuBarIslandMerged}
                     hint={t.menuBarIslandMergedHint}
                     open={islandShown && config.menuBarIslandStyle !== "bubble"}

@@ -28,6 +28,7 @@ use super::{
     SWITCHER_ECHO, SWITCHER_POLL_MS, SWITCHER_TIMER, SwitcherFollow,
     feedback::active_attention_window,
     preferences::{explorer_id, save_settings},
+    rendering::front_entry,
     window_id, window_of,
 };
 
@@ -1084,8 +1085,14 @@ impl App {
         self.follow_focus();
         self.update_fullscreen()?;
         self.schedule_stand_in();
+        // The line under the app in front moves to the new one.
+        let front_moved = self.stage.as_ref().is_some_and(|stage| {
+            stage.scene.active() != front_entry(&self.entries, &self.windows)
+        });
         if attention_changed {
             self.sync_badge_visuals()?;
+        }
+        if attention_changed || front_moved {
             self.render()?;
         }
         Ok(())

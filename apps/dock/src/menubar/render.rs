@@ -29,7 +29,9 @@ use super::{
     MONITOR_FONT, MONITOR_TUCK, MenuBar, PANEL_GAP, PANEL_RADIUS, PANEL_SHADOW_MARGIN,
     PLAYER_CARD_WIDTH, SIDE_MARGIN, SQUARES_GAP, Span, animate_scale,
     controls::{volume_popover_layout, volume_span_under},
-    glyph, icon_side, icon_time,
+    glyph,
+    hub::HUB_DROP,
+    icon_side, icon_time,
     island::{
         IslandGeometry, bubble_panel_span, bubble_surface, bubble_trigger_layout,
         draw_bubble_player, draw_bubble_usage, draw_compact_player, draw_compact_usage,
@@ -606,6 +608,11 @@ impl MenuBar {
         {
             self.cancel_progress();
         }
+        // The closed notch hangs a little below the bar.
+        let hangs = look.widgets.hub && self.triggers_span.width() > 0.0;
+        let closed_height = height + if hangs { px(HUB_DROP) } else { 0.0 };
+        let visual_height = visual_height.max(closed_height);
+        root.SetSize(Vector2::new(width, visual_height))?;
         self.surface.SetSize(Vector2 {
             X: width,
             Y: visual_height,
@@ -616,7 +623,7 @@ impl MenuBar {
         self.visual_height = if self.panel_span.width() > 0.0 {
             visual_height
         } else {
-            height
+            closed_height
         } as i32;
         self.bounds = RECT {
             bottom: screen.top + height as i32,
@@ -626,7 +633,7 @@ impl MenuBar {
         let clickable_height = if self.panel_span.width() > 0.0 {
             panel_bottom
         } else {
-            height
+            closed_height
         };
         let span = |left: f32, right: f32| (screen.left + left as i32, screen.left + right as i32);
         set_hit_zones(
@@ -636,7 +643,11 @@ impl MenuBar {
                 bar_bottom: screen.top + height as i32,
                 triggers: span(self.triggers_span.left, self.triggers_span.right),
                 usage: span(self.usage_span.left, self.usage_span.right),
-                panel: span(self.panel_span.left, self.panel_span.right),
+                panel: if self.panel_span.width() > 0.0 || !hangs {
+                    span(self.panel_span.left, self.panel_span.right)
+                } else {
+                    span(self.triggers_span.left, self.triggers_span.right)
+                },
                 panel_bottom: screen.top + clickable_height as i32,
                 speaker: span(speaker_left, speaker_right),
                 shelf: span(self.shelf_span.left, self.shelf_span.right),
@@ -723,7 +734,11 @@ impl MenuBar {
             right: right_start,
         };
         if look.widgets.island {
-            self.draw_triggers(gfx, look, layers, width, bar_height, room, separate, cover)?;
+            if look.widgets.hub {
+                self.draw_hub(gfx, look, layers, width, bar_height, room, cover.as_ref())?;
+            } else {
+                self.draw_triggers(gfx, look, layers, width, bar_height, room, separate, cover)?;
+            }
         }
         if separate {
             self.draw_separate_usage(gfx, look, layers, width, bar_height, room)?;
@@ -952,7 +967,6 @@ impl MenuBar {
                         }
                     }
                 }
-                Island::Volume | Island::Notice | Island::Shelf => {}
                 Island::Usage => {
                     let anchors = match style {
                         _ if groups.is_some() => draw_groups(
@@ -983,11 +997,12 @@ impl MenuBar {
                         .map(|(provider, x)| (provider, look.screen.left + (span.left + x) as i32))
                         .collect();
                 }
+                _ => {}
             }
             let (left, right) = match kind {
                 Island::Music => (span.left, divider.unwrap_or(span.right)),
                 Island::Usage => (divider.unwrap_or(span.left), span.right),
-                Island::Volume | Island::Notice | Island::Shelf => (span.left, span.right),
+                _ => (span.left, span.right),
             };
             self.island_hits.push(IslandHit {
                 bounds: (left, 0.0, right, bar_height),
@@ -1000,9 +1015,7 @@ impl MenuBar {
             let desired = px(match kind {
                 Island::Music if card => PLAYER_CARD_WIDTH,
                 Island::Music => 360.0,
-                Island::Usage | Island::Volume | Island::Notice | Island::Shelf => {
-                    ISLAND_EXPANDED_WIDTH
-                }
+                _ => ISLAND_EXPANDED_WIDTH,
             });
             if merged {
                 let height = px(look.panel_height());
@@ -1054,7 +1067,7 @@ impl MenuBar {
                     Island::Usage => {
                         self.draw_usage_panel(gfx, &content, geometry, height, look, &providers)?
                     }
-                    Island::Volume | Island::Notice | Island::Shelf => {}
+                    _ => {}
                 }
                 layers.InsertAtTop(&panel_group)?;
                 self.animate_merged(gfx, look, &group, &clip, closed)?;
@@ -1154,7 +1167,7 @@ impl MenuBar {
                 Island::Usage => {
                     self.draw_usage_panel(gfx, &content, geometry, height, look, &providers)?
                 }
-                Island::Volume | Island::Notice | Island::Shelf => {}
+                _ => {}
             }
             layers.InsertAtTop(&panel_group)?;
             let prev_panel = self.look.as_ref().and_then(|prev| prev.panel);

@@ -19,6 +19,7 @@
 mod clock;
 mod controls;
 mod events;
+mod hub;
 mod island;
 mod keyboard;
 mod lifecycle;
@@ -313,6 +314,8 @@ pub struct MenuBarWidgets {
     /// Claude Code notices under the island.
     pub claude_notices: bool,
     pub island_merged: bool,
+    /// The black notch with a tab per tool (`Config::menu_bar_notch_panel`).
+    pub hub: bool,
     /// The grown notch in the cover's colour.
     pub island_cover_tint: bool,
     /// Media and AI usage popups use the same deep dark surface as the island.
@@ -349,6 +352,7 @@ impl Default for MenuBarWidgets {
             clock_size: 13,
             claude_notices: false,
             island_merged: false,
+            hub: false,
             island_cover_tint: false,
             island_dark_popups: false,
             shelf: false,
@@ -375,6 +379,8 @@ struct Look {
     accessories: [Option<AccessoryReading>; 3],
     /// The system monitor's lines (see `MenuBar::monitor_lines`) while on.
     monitor: Option<[String; 4]>,
+    /// Processor and memory in use, while the notch's tools page is open.
+    hub_load: Option<(Option<u8>, Option<u8>)>,
     language: Language,
     screen: RECT,
     scale: f32,
@@ -511,6 +517,9 @@ impl Look {
     }
 
     fn panel_content_height(&self) -> f32 {
+        if self.widgets.hub && self.panel.is_some_and(Island::is_tab) {
+            return hub::HUB_BODY;
+        }
         match self.panel {
             Some(Island::Music) if self.library_open => self.player_height() + LIBRARY_HEIGHT,
             Some(Island::Music) => self.player_height(),
@@ -518,7 +527,15 @@ impl Look {
             Some(Island::Notice) => NOTICE_HEIGHT,
             Some(Island::Usage) => self.usage_content_height(),
             Some(Island::Shelf) => shelf_panel::height(&self.shelf),
-            None => 0.0,
+            // Pages of the notch's panel only.
+            Some(
+                Island::Sites
+                | Island::Tools
+                | Island::Controls
+                | Island::Shortcuts
+                | Island::Devices,
+            )
+            | None => 0.0,
         }
     }
 
@@ -547,6 +564,12 @@ enum Island {
     Notice,
     /// Copies of files dropped on the bar, to drag into another app.
     Shelf,
+    // The pages below exist only in the notch's panel (see `hub`).
+    Sites,
+    Tools,
+    Controls,
+    Shortcuts,
+    Devices,
 }
 
 impl Island {
@@ -614,6 +637,12 @@ struct VolumeTrack {
 #[derive(Clone, Copy)]
 enum IslandAction {
     Toggle(Island),
+    /// Another tab of the notch's open panel.
+    Show(Island),
+    /// Opens an app, a page or a Windows setting.
+    Launch(&'static str),
+    /// Opens Camdok's settings.
+    Settings,
     Media(MediaControl),
     Player(u64),
     Volume(VolumeTrack),

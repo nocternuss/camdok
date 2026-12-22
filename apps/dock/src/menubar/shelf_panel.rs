@@ -204,7 +204,8 @@ impl MenuBar {
                 self.shelf_span = span;
             }
         }
-        if look.panel != Some(Island::Shelf) {
+        // The notch's panel shows the shelf as one of its pages.
+        if look.panel != Some(Island::Shelf) || look.widgets.hub {
             return Ok(());
         }
         // From the capsule, else from the island, else from the middle.
@@ -246,7 +247,7 @@ impl MenuBar {
         Ok(())
     }
 
-    fn draw_shelf_content(
+    pub(super) fn draw_shelf_content(
         &mut self,
         gfx: &Gfx,
         layers: &VisualCollection,

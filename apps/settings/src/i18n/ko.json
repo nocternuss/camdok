@@ -145,6 +145,8 @@
   "menuBarPlayerStyle": "플레이어 디자인",
   "menuBarPlayerStyleClassic": "클래식",
   "menuBarPlayerStyleCard": "카드",
+  "menuBarNotchPanel": "Notch with tabs",
+  "menuBarNotchPanelHint": "Rest the pointer on it to open music, tools, shortcuts and controls in one panel.",
   "menuBarIslandMerged": "하나로 이어서 펼치기",
   "menuBarIslandMergedHint": "아일랜드가 패널과 하나로 이어져 커지며 Camdok 테마에 맞춰집니다.",
   "menuBarIslandCoverTint": "노래 색상",

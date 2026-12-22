@@ -1372,7 +1372,7 @@ impl MenuBar {
     /// The card's volume: the speaker, which mutes, then a slider from `left`
     /// that ends where the progress bar does, centred on `center_y`. The same
     /// output volume as the speaker's capsule; nothing without an output.
-    fn draw_card_volume(
+    pub(super) fn draw_card_volume(
         &mut self,
         gfx: &Gfx,
         layers: &VisualCollection,
@@ -1676,7 +1676,7 @@ impl MenuBar {
 /// Shuffle and repeat as both players draw them: the control, its icon,
 /// whether the source lets it change, and how lit it is (dim when the source
 /// cannot change it, full while on).
-fn play_modes(
+pub(super) fn play_modes(
     gfx: &Gfx,
     track: &Track,
     scale: f32,

@@ -145,6 +145,8 @@
   "menuBarPlayerStyle": "প্লেয়ারের ডিজাইন",
   "menuBarPlayerStyleClassic": "ক্লাসিক",
   "menuBarPlayerStyleCard": "কার্ড",
+  "menuBarNotchPanel": "Notch with tabs",
+  "menuBarNotchPanelHint": "Rest the pointer on it to open music, tools, shortcuts and controls in one panel.",
   "menuBarIslandMerged": "এক খণ্ড হিসেবে প্রসারিত করুন",
   "menuBarIslandMergedHint": "আইল্যান্ড তার প্যানেলের সঙ্গে এক টুকরো হিসেবে বড় হয় এবং Camdok-এর থিম অনুসরণ করে।",
   "menuBarIslandCoverTint": "গানের রং",

@@ -3,7 +3,7 @@
 use std::{env, path::Path};
 
 use anyhow::{Context, Result};
-use camdok_config::{Config, DockGroup, MenuBarIcon};
+use camdok_config::{Config, DockGroup, IslandStyle, MenuBarIcon};
 use camdok_core::roster::{Group, Roster};
 use camdok_shell::{
     pins::{app_exists, taskbar_pins, taskbar_pins_if_readable},
@@ -481,6 +481,10 @@ impl App {
             clock_size: self.config.menu_bar_clock_size.clamp(11, 16),
             claude_notices: self.config.menu_bar_island_ai_notices,
             island_merged: self.config.menu_bar_island_merged,
+            // Apart from the island, the AI usage has capsules of its own.
+            hub: self.config.menu_bar_notch_panel
+                && self.config.menu_bar_island_style == IslandStyle::Notch
+                && !self.config.menu_bar_usage_separate,
             island_cover_tint: self.config.menu_bar_island_cover_tint,
             island_dark_popups: self.config.menu_bar_island_dark_popups,
             shelf: self.config.menu_bar_shelf,

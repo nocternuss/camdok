@@ -145,6 +145,8 @@
   "menuBarPlayerStyle": "播放器样式",
   "menuBarPlayerStyleClassic": "经典",
   "menuBarPlayerStyleCard": "卡片",
+  "menuBarNotchPanel": "Notch with tabs",
+  "menuBarNotchPanelHint": "Rest the pointer on it to open music, tools, shortcuts and controls in one panel.",
   "menuBarIslandMerged": "整体展开",
   "menuBarIslandMergedHint": "灵动岛与面板作为整体一起扩展，并跟随 Camdok 主题样式。",
   "menuBarIslandCoverTint": "歌曲颜色",

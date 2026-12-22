@@ -145,6 +145,8 @@
   "menuBarPlayerStyle": "Oynatıcı tasarımı",
   "menuBarPlayerStyleClassic": "Klasik",
   "menuBarPlayerStyleCard": "Kart",
+  "menuBarNotchPanel": "Sekmeli çentik",
+  "menuBarNotchPanelHint": "Üzerine gelince müzik, araçlar, kısayollar ve kontroller tek panelde açılır.",
   "menuBarIslandMerged": "Tek parça olarak genişlet",
   "menuBarIslandMergedHint": "Ada, Camdok temanıza uygun olarak paneliyle birlikte tek parça hâlinde büyür.",
   "menuBarIslandCoverTint": "Şarkının rengi",

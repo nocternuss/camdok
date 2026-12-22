@@ -301,6 +301,28 @@ impl MenuBar {
                     }
                     return Ok(());
                 }
+                IslandAction::Launch(target) => {
+                    let origin = launcher::Origin {
+                        hwnd: self.hwnd.0 as isize,
+                        x: self.bounds.left + x as i32,
+                        y: self.bounds.top + y as i32,
+                    };
+                    if let Err(error) = launcher::open_from(target, origin) {
+                        camdok_shell::log::line(&format!("çentik: `{target}`: {error}"));
+                    }
+                    return self.dismiss_island(gfx);
+                }
+                IslandAction::Settings => {
+                    let started = std::env::current_exe().and_then(|exe| {
+                        std::process::Command::new(exe.with_file_name("camdok-settings.exe"))
+                            .spawn()
+                    });
+                    if let Err(error) = started {
+                        camdok_shell::log::line(&format!("çentik: ayarlar: {error}"));
+                    }
+                    return self.dismiss_island(gfx);
+                }
+                IslandAction::Show(island) => self.panel = Some(island),
                 IslandAction::Toggle(_) if self.holds_notice() => return Ok(()),
                 IslandAction::Toggle(island) => {
                     self.panel = toggle_panel(self.panel, island);
@@ -694,7 +716,7 @@ impl MenuBar {
         let track = self.current_track();
         self.panel = available_panel(
             self.panel,
-            track.is_some(),
+            track.is_some() || self.widgets.hub,
             active_providers.any(),
             self.status.volume.is_some(),
         );
@@ -725,6 +747,7 @@ impl MenuBar {
                     accessory_readings(&monitor.snapshot())
                 }),
             monitor: self.monitor_lines(),
+            hub_load: self.hub_load(),
             language: strings::language(),
             screen: monitor.screen,
             scale: monitor.scale,
@@ -777,7 +800,9 @@ impl MenuBar {
     /// auto-hidden bar costs nothing (issue #64).
     pub(super) fn sync_monitor(&mut self, shown: bool) {
         // A copy shows the primary bar's readings.
-        let wanted = self.widgets.system_monitor && shown && self.mirror.is_none();
+        let wanted = (self.widgets.system_monitor || self.panel == Some(Island::Tools))
+            && shown
+            && self.mirror.is_none();
         if wanted == self.monitor.is_some() {
             return;
         }
@@ -850,7 +875,14 @@ impl MenuBar {
             return self.refresh(gfx);
         };
         look.monitor = self.monitor_lines();
+        look.hub_load = self.hub_load();
         self.apply_look(gfx, look)
+    }
+
+    /// What the notch's tools page shows of the computer, while it is open.
+    fn hub_load(&self) -> Option<(Option<u8>, Option<u8>)> {
+        (self.panel == Some(Island::Tools))
+            .then_some((self.monitor_reading.cpu, self.monitor_reading.memory))
     }
 
     /// CPU and memory, then upload and download, as the bar shows them.
@@ -957,7 +989,8 @@ impl MenuBar {
         look.usage_enabled &= look.active_providers.any();
         self.panel = available_panel(
             look.panel,
-            look.track.is_some(),
+            // The notch's panel has a player page with nothing playing too.
+            look.track.is_some() || look.widgets.hub,
             look.usage_enabled,
             look.status.volume.is_some(),
         );
@@ -988,7 +1021,11 @@ impl MenuBar {
             .look
             .as_ref()
             .is_some_and(|old| old.screen != look.screen || old.scale != look.scale);
-        if !matches!(look.panel, Some(Island::Music | Island::Volume)) || moved {
+        if !matches!(
+            look.panel,
+            Some(Island::Music | Island::Volume | Island::Controls | Island::Devices)
+        ) || moved
+        {
             self.release_volume(None)?;
             self.release_library_scroll(gfx, None)?;
             self.release_library_search(gfx, None)?;

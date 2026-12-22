@@ -260,6 +260,8 @@ export interface Config {
   menuBarPlayerStyle?: PlayerStyle;
   /** The notch grows as one piece with its panel; off by default. */
   menuBarIslandMerged?: boolean;
+  /** The black notch with a tab per tool; on by default. */
+  menuBarNotchPanel?: boolean;
   menuBarIslandCoverTint?: boolean;
   /** Media and AI usage popups use the island's deep dark surface; on by default. */
   menuBarIslandDarkPopups?: boolean;
