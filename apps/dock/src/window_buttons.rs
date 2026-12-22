@@ -112,6 +112,11 @@ pub fn refresh() {
     with(Buttons::follow_front);
 }
 
+/// The card over the front window is gone: its colour can be read now.
+pub fn uncovered() {
+    with(Buttons::check_colour);
+}
+
 /// `window` moved or changed size.
 pub fn moved(window: HWND) {
     if window.0 as isize == tracker::foreground_window() {
@@ -463,6 +468,9 @@ fn clip(rect: RECT, to: RECT) -> Option<RECT> {
 
 /// The title bar's colour, read just left of the buttons.
 fn colour_beside(spot: &Spot) -> Option<[u8; 3]> {
+    if crate::launch_card::flying() {
+        return None;
+    }
     let width = (14.0 * spot.scale) as i32;
     let y = spot.rect.top + (spot.rect.bottom - spot.rect.top) / 3;
     sample::row_color(spot.rect.left - width - 2, y, width)

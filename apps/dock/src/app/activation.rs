@@ -1051,7 +1051,11 @@ impl App {
     /// Takes down the cards that arrived and waits for the next one.
     pub(super) fn sweep_cards(&mut self) {
         let now = Instant::now();
+        let flying = self.cards.len();
         self.cards.retain(|card| !card.done(now));
+        if self.cards.is_empty() && flying > 0 {
+            crate::window_buttons::uncovered();
+        }
         let next = self.cards.iter().map(|card| card.time_left(now)).min();
         // SAFETY: A timer on our own window; set again, it starts over.
         unsafe {

@@ -1,13 +1,19 @@
-//! The movement of an app opening and closing: a dark card with the app's
-//! icon grows from the dock into the window's place and fades to show it; on
-//! closing, a paler one shrinks back into the dock.
+//! The movement of an app opening and closing: a pane of dark glass with the
+//! app's icon grows from the dock into the window's place and melts into it;
+//! on closing, it shrinks back into the dock.
+//!
+//! The dock hears of a window a few frames after it shows. That is why the
+//! pane is never solid: one covering the window would make it blink.
 //!
 //! Windows cannot move another app's window like this, and copying its picture
 //! would take time and memory at the worst moment. The card is a few shapes on
 //! a transparent overlay. The compositor runs the movement by itself, and the
 //! overlay goes away with the card.
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::atomic::{AtomicUsize, Ordering},
+    time::{Duration, Instant},
+};
 
 use anyhow::Result;
 use camdok_shell::icons::IconImage;
@@ -33,8 +39,7 @@ use crate::{
     gfx::Gfx,
 };
 
-const GROW: Duration = Duration::from_millis(300);
-const REVEAL: Duration = Duration::from_millis(170);
+const GROW: Duration = Duration::from_millis(340);
 const SHRINK: Duration = Duration::from_millis(230);
 /// Composition starts a frame or two after it is told to.
 const SPARE: Duration = Duration::from_millis(80);
@@ -51,6 +56,13 @@ const EDGE: Color = Color {
     G: 255,
     B: 255,
 };
+static FLYING: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether a card is over some window, whose colours then are not its own.
+pub fn flying() -> bool {
+    FLYING.load(Ordering::Relaxed) > 0
+}
+
 /// Side of the icon in the middle of the full card, in DIPs.
 const ICON: f32 = 88.0;
 
@@ -129,9 +141,10 @@ impl Card {
     pub fn start(gfx: &Gfx, hwnd: isize, icon: Option<&IconImage>, trip: &Trip) -> Option<Self> {
         let (overlay, target, root) = create_overlay(gfx, trip.screen)?;
         let time = match trip.way {
-            Way::Open => GROW + REVEAL,
+            Way::Open => GROW,
             Way::Close => SHRINK,
         };
+        FLYING.fetch_add(1, Ordering::Relaxed);
         // From here `Drop` closes the overlay, whatever happens.
         let card = Self {
             hwnd,
@@ -156,6 +169,7 @@ impl Card {
 
 impl Drop for Card {
     fn drop(&mut self) {
+        FLYING.fetch_sub(1, Ordering::Relaxed);
         // SAFETY: Our own overlay, destroyed once.
         unsafe {
             let _ = DestroyWindow(self.overlay);
@@ -238,23 +252,12 @@ fn draw(gfx: &Gfx, root: &ContainerVisual, icon: Option<&IconImage>, trip: &Trip
         }
     }
 
-    // Over the window the card is solid and then lets it through; the window
-    // that closed is already gone, so its card starts half seen.
-    let whole = if open { GROW + REVEAL } else { SHRINK };
     let fade = c.CreateScalarKeyFrameAnimation()?;
-    fade.SetDuration(span(whole))?;
-    if open {
-        let hold = GROW.as_secs_f32() / whole.as_secs_f32();
-        fade.InsertKeyFrame(0.0, 0.0)?;
-        fade.InsertKeyFrame(0.08, 1.0)?;
-        fade.InsertKeyFrame(hold, 1.0)?;
-        fade.InsertKeyFrame(1.0, 0.0)?;
-    } else {
-        fade.InsertKeyFrame(0.0, 0.75)?;
-        fade.InsertKeyFrame(0.6, 0.6)?;
-        fade.InsertKeyFrame(1.0, 0.0)?;
-    }
-    card.SetOpacity(if open { 0.0 } else { 0.75 })?;
+    fade.SetDuration(span(time))?;
+    fade.InsertKeyFrame(0.0, 0.75)?;
+    fade.InsertKeyFrame(0.55, if open { 0.5 } else { 0.6 })?;
+    fade.InsertKeyFrame(1.0, 0.0)?;
+    card.SetOpacity(0.75)?;
     card.StartAnimation(h!("Opacity"), &fade)?;
     root.Children()?.InsertAtTop(&card)?;
     Ok(())
