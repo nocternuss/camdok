@@ -311,7 +311,7 @@ impl Visuals {
 pub fn finder_icon() -> Option<&'static IconImage> {
     static FINDER: std::sync::OnceLock<Option<IconImage>> = std::sync::OnceLock::new();
     FINDER
-        .get_or_init(|| decode_png(include_bytes!("../../../assets/icons/finder.png")))
+        .get_or_init(|| decode_png(include_bytes!("../../../assets/icons/folder.png")))
         .as_ref()
 }
 

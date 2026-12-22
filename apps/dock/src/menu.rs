@@ -74,14 +74,12 @@ use crate::{
     scene::Theme,
 };
 
-/// What a row shows besides its label.
+/// Extras for a menu row.
 #[derive(Clone, Copy, Default)]
 pub struct Detail {
-    /// A symbol of the icon font before the label.
     pub glyph: Option<char>,
-    /// The keys that do the same with the mouse, at the right.
+    /// Shortcut text on the right, e.g. "Shift+Click".
     pub hint: Option<&'static str>,
-    /// Written in red.
     pub danger: bool,
 }
 
@@ -112,7 +110,7 @@ impl MenuItem {
         }
     }
 
-    /// An action with a symbol; its whole menu then has roomier rows.
+    /// One glyph is enough to switch the whole menu to the taller rows.
     pub fn with_glyph(glyph: char, command: u32, label: impl Into<String>) -> Self {
         Self::action(command, label).detailed(|detail| detail.glyph = Some(glyph))
     }
@@ -273,11 +271,10 @@ pub(crate) fn needs_native_menu() -> bool {
 /// Sizes in logical pixels, after the macOS menu.
 const PAD_Y: f32 = 5.0;
 const ROW: f32 = 24.0;
-/// Rows of a menu with symbols, and where their text starts.
+/// Taller rows, used when the menu has glyphs.
 const ROOMY_ROW: f32 = 32.0;
 const ROOMY_TEXT_LEFT: f32 = 42.0;
 const ROOMY_ICON_LEFT: f32 = 9.0;
-/// Room between the longest label and the keys at the right.
 const HINT_GAP: f32 = 28.0;
 const HINT_FONT: f32 = 12.0;
 const HEADER: f32 = 22.0;
@@ -379,7 +376,6 @@ impl Popup {
             selected: LabelBrush,
             hint: Option<LabelBrush>,
         }
-        // A menu with symbols is laid out with more room.
         let roomy = items.iter().any(|item| {
             matches!(item, MenuItem::Action { detail, .. } if detail.glyph.is_some())
         });
@@ -481,7 +477,6 @@ impl Popup {
             .SetCornerRadius(Vector2::new(px(SELECTION_RADIUS), px(SELECTION_RADIUS)))?;
         let fill = c.CreateSpriteShapeWithGeometry(&selection_shape)?;
         fill.SetFillBrush(&c.CreateColorBrushWithColor(if dark {
-            // A quiet light over the black glass, as the notch's buttons.
             rgba(255, 255, 255, 30)
         } else {
             accent()

@@ -5,7 +5,7 @@ import claudeLogo from "./assets/usage/claude.svg";
 import codexLogo from "./assets/usage/codex.svg";
 import downloadsIcon from "./assets/icons/downloads.webp";
 import explorerIcon from "./assets/icons/file-explorer.webp";
-import finderIcon from "./assets/icons/finder.webp";
+import folderIcon from "./assets/icons/folder.webp";
 import trashIcon from "./assets/icons/recycle-bin.webp";
 
 const PATHS = {
@@ -518,7 +518,7 @@ export function DockItemPreview({ item }: { item: "start" | "start-logo" | "expl
     return START_LOGO;
   }
   if (item === "finder") {
-    return <img className="dock-item" src={finderIcon} alt="" />;
+    return <img className="dock-item" src={folderIcon} alt="" />;
   }
   if (item === "start") {
     return <svg className="dock-item" viewBox="0 0 48 48" aria-hidden="true">

@@ -314,7 +314,7 @@ pub struct MenuBarWidgets {
     /// Claude Code notices under the island.
     pub claude_notices: bool,
     pub island_merged: bool,
-    /// The black notch with a tab per tool (`Config::menu_bar_notch_panel`).
+    /// Tabbed notch, see `Config::menu_bar_notch_panel`.
     pub hub: bool,
     /// The grown notch in the cover's colour.
     pub island_cover_tint: bool,
@@ -379,7 +379,7 @@ struct Look {
     accessories: [Option<AccessoryReading>; 3],
     /// The system monitor's lines (see `MenuBar::monitor_lines`) while on.
     monitor: Option<[String; 4]>,
-    /// Processor and memory in use, while the notch's tools page is open.
+    /// (CPU, RAM) in percent, only while the tools tab is open.
     hub_load: Option<(Option<u8>, Option<u8>)>,
     language: Language,
     screen: RECT,
@@ -527,7 +527,6 @@ impl Look {
             Some(Island::Notice) => NOTICE_HEIGHT,
             Some(Island::Usage) => self.usage_content_height(),
             Some(Island::Shelf) => shelf_panel::height(&self.shelf),
-            // Pages of the notch's panel only.
             Some(
                 Island::Sites
                 | Island::Tools
@@ -564,7 +563,7 @@ enum Island {
     Notice,
     /// Copies of files dropped on the bar, to drag into another app.
     Shelf,
-    // The pages below exist only in the notch's panel (see `hub`).
+    // Only used by `hub`.
     Sites,
     Tools,
     Controls,
@@ -637,11 +636,9 @@ struct VolumeTrack {
 #[derive(Clone, Copy)]
 enum IslandAction {
     Toggle(Island),
-    /// Another tab of the notch's open panel.
     Show(Island),
-    /// Opens an app, a page or a Windows setting.
+    /// Exe, URL or ms-settings: page.
     Launch(&'static str),
-    /// Opens Camdok's settings.
     Settings,
     Media(MediaControl),
     Player(u64),

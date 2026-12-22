@@ -133,7 +133,7 @@ fn place_dock_stack_atomically(
     Ok(())
 }
 
-/// The dock's icon of the app whose window is in front, if it has one.
+/// Index of the focused app's icon.
 pub(super) fn front_entry(entries: &[Entry], windows: &[TrackedWindow]) -> Option<usize> {
     let front = tracker::foreground_window();
     let app = &windows.iter().find(|window| window.hwnd == front)?.app_id;

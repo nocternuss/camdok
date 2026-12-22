@@ -45,7 +45,7 @@ pub(super) fn add_item(items: &mut Vec<MenuItem>) {
                 }
             )
         })
-        // Before the separator above "Quit" and what goes with it.
+        // Goes above the block that ends with "Quit".
         .map_or(items.len(), |quit| {
             items[..quit]
                 .iter()

@@ -608,7 +608,6 @@ impl MenuBar {
         {
             self.cancel_progress();
         }
-        // The closed notch hangs a little below the bar.
         let hangs = look.widgets.hub && self.triggers_span.width() > 0.0;
         let closed_height = height + if hangs { px(HUB_DROP) } else { 0.0 };
         let visual_height = visual_height.max(closed_height);

@@ -674,7 +674,7 @@ pub struct SceneInput<'a> {
     pub remove_label: Option<&'a LabelBrush>,
 }
 
-/// How many dots long the line under the app in front is.
+/// Active line length, in dots.
 const ACTIVE_LENGTH: f32 = 4.0;
 
 /// Diameter of the open-app indicator dot, in physical pixels.
@@ -1570,7 +1570,7 @@ pub struct Scene {
     attention_theme: Theme,
     scale: f32,
     indicators: Vec<Option<(ShapeVisual, CompositionRoundedRectangleGeometry)>>,
-    /// The slot of the app in front: a line instead of a dot under it.
+    /// Focused app: gets a line instead of a dot.
     active: Cell<Option<usize>>,
     labels: Vec<Option<Label>>,
     remove_label: Option<Label>,
@@ -1905,7 +1905,7 @@ impl Scene {
         Ok(())
     }
 
-    /// Marks the slot of the app in front, for the next `apply`.
+    /// Takes effect on the next `apply`.
     pub fn set_active(&self, index: Option<usize>) {
         self.active.set(index);
     }

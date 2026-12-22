@@ -1,6 +1,6 @@
 name: Derle
 
-# Builds portable program files only: no installer, signing or release.
+# Portable files + unsigned installer. Releases are made by hand.
 on:
   workflow_dispatch:
   push:
@@ -14,13 +14,12 @@ concurrency:
   group: derle
   cancel-in-progress: true
 
-# The programs and the tests do not wait for each other.
 jobs:
   program:
     runs-on: windows-latest
     timeout-minutes: 60
     env:
-      # Quicker builds; the full LTO of the release profile takes far longer.
+      # full LTO takes ages on the runner
       CARGO_PROFILE_RELEASE_LTO: thin
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
     steps:
@@ -32,22 +31,33 @@ jobs:
         with:
           node-version: 24
       - uses: Swatinem/rust-cache@v2
-      - name: Settings page
+      - name: Dock
+        run: cargo build --release -p camdok -p camdok-hook
+      - name: Panel and installer
         working-directory: apps/settings
         run: |
           pnpm install --frozen-lockfile
           if ($LASTEXITCODE) { exit 1 }
-          pnpm build
-      - name: Programs
-        run: cargo build --release -p camdok -p camdok-hook -p camdok-settings
+          $out = "$env:GITHUB_WORKSPACE/target/release"
+          New-Item -ItemType Directory -Force src-tauri/binaries | Out-Null
+          Copy-Item $out/camdok.exe src-tauri/binaries/camdok-x86_64-pc-windows-msvc.exe
+          Copy-Item $out/camdok_hook.dll src-tauri/binaries/
+          pnpm tauri build --config src-tauri/tauri.bundle.conf.json
       - name: Collect
         run: |
-          New-Item -ItemType Directory paket | Out-Null
+          New-Item -ItemType Directory paket, kurulum | Out-Null
           Copy-Item target/release/camdok.exe, target/release/camdok-settings.exe, target/release/camdok_hook.dll, LICENSE paket
+          Copy-Item target/release/bundle/nsis/*-setup.exe kurulum/Camdok-kurulum.exe
       - uses: actions/upload-artifact@v4
         with:
           name: camdok
           path: paket
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kurulum
+          path: kurulum
           if-no-files-found: error
           retention-days: 7
 

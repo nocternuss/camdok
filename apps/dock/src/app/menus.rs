@@ -585,7 +585,6 @@ impl App {
                     Vec::new()
                 };
                 for group in groups {
-                    // An app's own tasks need no title over them.
                     if !matches!(group.section, jumplist::Section::Tasks) {
                     items.push(MenuItem::Header(match group.section {
                         jumplist::Section::Pinned => t.jump_pinned.to_owned(),
@@ -620,7 +619,7 @@ impl App {
                     items.push(MenuItem::Separator);
                 }
                 let jump_rows = items.len();
-                // One window needs no list: its icon already brings it up.
+                // No point listing a single window.
                 let listed = if windows.len() > 1 { windows } else { &[] };
                 for (index, &hwnd) in listed.iter().take(MENU_WINDOWS).enumerate() {
                     let title = tracker::title(hwnd);

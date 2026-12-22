@@ -6,9 +6,10 @@
 
 import type { ReactNode } from "react";
 
-export type SectionId = "appearance" | "dock" | "windows" | "menubar" | "island" | "search" | "system";
+export type SectionId = "overview" | "appearance" | "dock" | "windows" | "menubar" | "island" | "search" | "system";
 
 const TILES: Record<SectionId, [string, string]> = {
+  overview: ["#3b82f6", "#1d4ed8"],
   appearance: ["#5c5c62", "#1c1c1e"],
   dock: ["#4aa3ff", "#0a6cf0"],
   windows: ["#b57bff", "#7d3ff0"],
@@ -19,6 +20,12 @@ const TILES: Record<SectionId, [string, string]> = {
 };
 
 const GLYPHS: Record<SectionId, ReactNode> = {
+  overview: (
+    <g fill="none" stroke="#fff" strokeWidth="1.9" strokeLinecap="round">
+      <path d="M6.2 16.4a7 7 0 1 1 11.6 0" />
+      <path d="m12 13 3-3.6" />
+    </g>
+  ),
   // A circle half light, half dark, as macOS draws Appearance.
   appearance: (
     <>

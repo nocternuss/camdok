@@ -481,7 +481,6 @@ impl App {
             clock_size: self.config.menu_bar_clock_size.clamp(11, 16),
             claude_notices: self.config.menu_bar_island_ai_notices,
             island_merged: self.config.menu_bar_island_merged,
-            // Apart from the island, the AI usage has capsules of its own.
             hub: self.config.menu_bar_notch_panel
                 && self.config.menu_bar_island_style == IslandStyle::Notch
                 && !self.config.menu_bar_usage_separate,

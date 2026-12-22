@@ -224,7 +224,7 @@ pub struct Config {
     pub menu_bar_clock_size: u8,
     /// The notch grows into its popup, as one piece.
     pub menu_bar_island_merged: bool,
-    /// Camdok's black notch, which opens one panel with a tab per tool.
+    /// Black notch with the tabbed panel.
     pub menu_bar_notch_panel: bool,
     /// The grown notch takes the colour of what is playing, as a solid shape,
     /// instead of the theme's material.

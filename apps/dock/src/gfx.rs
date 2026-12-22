@@ -2217,7 +2217,7 @@ pub enum Ink {
     Dark,
     /// Light content for a dark bar.
     Light,
-    /// Red content for what cannot be undone, such as ending a task.
+    /// Red, for things like "End task".
     Danger,
 }
 

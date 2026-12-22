@@ -15,8 +15,8 @@ use windows::{
 const CAMDOK_KEY: PCWSTR = w!(r"Software\Camdok");
 const LAST_CHECK: PCWSTR = w!("LastUpdateCheck");
 
-/// Camdok is a private fork of Muelle: it must never install Muelle's own
-/// releases over itself, so it does not look for updates.
+/// Off until we have signed releases of our own. Otherwise it would pull
+/// Muelle's installer over this one.
 pub const ENABLED: bool = false;
 
 /// How long until the next look is due, `every` after the last one: zero if

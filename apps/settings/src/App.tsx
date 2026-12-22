@@ -60,6 +60,7 @@ import {
 } from "./visuals";
 import { type SectionId, SectionIcon } from "./icons";
 import { SearchSection } from "./SearchSection";
+import { Overview } from "./Overview";
 import { UpdateBanner } from "./UpdateBanner";
 import { WallpaperGallery } from "./WallpaperGallery";
 import { WeatherSettings } from "./WeatherSettings";
@@ -99,7 +100,7 @@ export function App() {
   const [windowsPreferences, setWindowsPreferences] = useState<WindowsPreferences | null>(null);
   // Keep the animation notice from flashing while the initial system read is pending.
   const animations = windowsPreferences?.animations ?? true;
-  const [section, setSection] = useState<SectionId>("dock");
+  const [section, setSection] = useState<SectionId>("overview");
   const [weatherTarget, setWeatherTarget] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
   const [version, setVersion] = useState("");
@@ -553,7 +554,9 @@ export function App() {
           />
         ) : null}
         <div className="content-body" key={section}>
-          {section === "appearance" ? (
+          {section === "overview" ? (
+            <Overview t={t} config={config} version={version} update={update} />
+          ) : section === "appearance" ? (
             <>
               <Card>
                 <VisualChoices<Appearance>
@@ -1606,7 +1609,7 @@ function updateHint(t: Texts, state: UpdateState, version: string): string {
   }
 }
 
-const SECTIONS: readonly SectionId[] = ["appearance", "dock", "windows", "menubar", "island", "search", "system"];
+const SECTIONS: readonly SectionId[] = ["overview", "appearance", "dock", "windows", "menubar", "island", "search", "system"];
 
 const ICON_PROBLEMS: readonly IconProblem[] = ["format", "size", "square", "dimensions", "save"];
 /** What each refusal says. */
@@ -1680,6 +1683,8 @@ const windowTheme = (theme: Appearance) =>
 
 function sectionTitle(t: Texts, section: SectionId): string {
   switch (section) {
+    case "overview":
+      return t.overview;
     case "appearance":
       return t.appearance;
     case "dock":

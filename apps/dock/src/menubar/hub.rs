@@ -1,7 +1,7 @@
-//! Camdok's own notch: a black shape that hangs below the bar with what is
-//! playing and the AI usage, and grows into one panel with a tab per tool.
-//! The player, the AI usage and the shelf are the island's panels, drawn as
-//! pages here; the other pages only exist in this panel.
+//! The black notch and its tabbed panel.
+//!
+//! Player, AI usage and shelf reuse the island's drawing code. The other tabs
+//! only live here.
 
 use anyhow::Result;
 use camdok_shell::system;
@@ -30,13 +30,13 @@ use super::{
     panels::play_modes,
 };
 
-/// How far the closed notch hangs below the bar, in logical pixels.
+/// Closed notch sticks out this much below the bar (logical px).
 pub(super) const HUB_DROP: f32 = 8.0;
-/// The open panel below the bar: the tabs, a page and the room under it.
+/// Tabs + page + bottom padding.
 pub(super) const HUB_BODY: f32 = 276.0;
 const CLOSED_WIDTH: f32 = 360.0;
 const OPEN_WIDTH: f32 = 600.0;
-/// The curved shoulder at each side of the notch, which content stays out of.
+/// Rounded corners at both ends, keep content out of them.
 const SHOULDER: f32 = 12.0;
 const USAGE_WIDTH: f32 = 145.0;
 const TABS: f32 = 48.0;
@@ -48,17 +48,16 @@ const PILL: Color = rgba(29, 30, 34, 255);
 const SELECTED: Color = rgba(36, 37, 42, 255);
 const TRACK: Color = rgba(52, 53, 59, 255);
 
-/// A button of a page: its symbol, its name and what it opens.
+/// (glyph, label, what it opens)
 type Pill = (char, &'static str, &'static str);
 
 impl Island {
-    /// Whether it is a page of the notch's panel.
     pub(super) fn is_tab(self) -> bool {
         !matches!(self, Island::Volume | Island::Notice)
     }
 }
 
-/// The tabs that have something behind them now, in order.
+/// Tabs in order. AI usage and shelf only show up when enabled.
 fn tabs(look: &Look) -> Vec<(Island, char)> {
     let mut tabs = vec![(Island::Music, '\u{E8D6}')];
     if look.usage_enabled {
@@ -172,8 +171,8 @@ fn devices() -> [Pill; 6] {
     ]
 }
 
-/// Where the closed notch goes: in the middle of the bar, or as near as the
-/// free `room` lets it. `None` when it does not fit.
+/// Centred on the bar, pushed aside if the icons need the space.
+/// `None` when it doesn't fit at all.
 fn closed_span(room: Span, width: f32, scale: f32) -> Option<Span> {
     let wide = (CLOSED_WIDTH * scale).round().min(room.width());
     if wide < 120.0 * scale {
@@ -212,7 +211,7 @@ impl MenuBar {
         self.triggers_span = span;
         self.closed_island = span;
 
-        // Black in every theme, like the notch it stands for.
+        // Always black, whatever the theme.
         let mask = gfx.island_mask(span.width(), closed_height, look.scale)?;
         let black = c.CreateMaskBrush()?;
         black.SetSource(&c.CreateColorBrushWithColor(rgba(0, 0, 0, 255))?)?;
@@ -245,7 +244,7 @@ impl MenuBar {
         }
     }
 
-    /// What is playing at the left and the AI usage at the right.
+    /// Song on the left, AI usage on the right.
     fn draw_hub_closed(
         &mut self,
         gfx: &Gfx,
@@ -379,12 +378,11 @@ impl MenuBar {
         self.animate_merged(gfx, look, &shape, &clip, closed)?;
         self.merged_clip = Some(clip);
         self.panel_visual = Some(group);
-        // The whole grown shape keeps the panel open and takes the clicks.
+        // Hovering anywhere on the open panel keeps it open.
         self.triggers_span = self.panel_span;
         Ok(())
     }
 
-    /// The row of tabs, and the settings at its end.
     fn draw_hub_tabs(
         &mut self,
         gfx: &Gfx,
@@ -556,7 +554,7 @@ impl MenuBar {
             }
             x += size + px(6.0);
         }
-        // The other players, when several have something open.
+        // Arrows to switch players, only if more than one is running.
         for (direction, symbol) in [(-1, '\u{E76B}'), (1, '\u{E76C}')] {
             if let Some(id) = track.adjacent_player(direction) {
                 let label = gfx.glyph_brush(&[(symbol, 0.75)], scale, ink)?;
@@ -577,7 +575,6 @@ impl MenuBar {
         Ok(())
     }
 
-    /// The volume in a card of its own at the top of the page.
     fn draw_hub_volume(
         &mut self,
         gfx: &Gfx,
@@ -607,7 +604,7 @@ impl MenuBar {
         )
     }
 
-    /// The time and the date, the AI usage, and what the computer is using.
+    /// Clock, AI usage, CPU and RAM.
     fn draw_hub_tools(
         &mut self,
         gfx: &Gfx,
@@ -676,7 +673,7 @@ impl MenuBar {
         Ok(())
     }
 
-    /// Buttons in three columns, from `top` down.
+    /// Three-column button grid.
     fn draw_pills(
         &mut self,
         gfx: &Gfx,

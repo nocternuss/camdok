@@ -879,7 +879,6 @@ impl MenuBar {
         self.apply_look(gfx, look)
     }
 
-    /// What the notch's tools page shows of the computer, while it is open.
     fn hub_load(&self) -> Option<(Option<u8>, Option<u8>)> {
         (self.panel == Some(Island::Tools))
             .then_some((self.monitor_reading.cpu, self.monitor_reading.memory))
@@ -989,7 +988,7 @@ impl MenuBar {
         look.usage_enabled &= look.active_providers.any();
         self.panel = available_panel(
             look.panel,
-            // The notch's panel has a player page with nothing playing too.
+            // The hub shows its music tab even when nothing plays.
             look.track.is_some() || look.widgets.hub,
             look.usage_enabled,
             look.status.volume.is_some(),

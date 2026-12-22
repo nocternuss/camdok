@@ -6,9 +6,9 @@
       "nsis"
     ],
     "publisher": "Camdok",
-    "copyright": "Copyright (c) 2026 Muelle contributors",
-    "homepage": "https://github.com/crafter-station/Muelle",
-    "shortDescription": "Dock estilo macOS para Windows",
+    "copyright": "Copyright (c) 2026 Muelle contributors, nocternuss",
+    "homepage": "https://github.com/nocternuss/camdok",
+    "shortDescription": "Black glass dock, menu bar and notch for Windows",
     "category": "Utility",
     "externalBin": [
       "binaries/camdok"
@@ -23,6 +23,7 @@
         "installMode": "currentUser",
         "languages": [
           "English",
+          "Turkish",
           "Spanish",
           "French"
         ],
@@ -30,6 +31,6 @@
         "installerIcon": "icons/icon.ico"
       }
     },
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": false
   }
 }

@@ -25,10 +25,10 @@
   :root {
     --text: rgba(255, 255, 255, 0.92);
     --text-dim: rgba(255, 255, 255, 0.55);
-    --sidebar: rgba(40, 40, 44, 0.5);
-    --content: rgba(30, 30, 32, 0.88);
-    --card: rgba(255, 255, 255, 0.06);
-    --line: rgba(255, 255, 255, 0.09);
+    --sidebar: rgba(10, 11, 14, 0.62);
+    --content: rgba(17, 18, 22, 0.86);
+    --card: rgba(255, 255, 255, 0.055);
+    --line: rgba(255, 255, 255, 0.1);
     --track: rgba(255, 255, 255, 0.2);
     --slider-bg: rgba(255, 255, 255, 0.06);
     --slider-fill: rgba(255, 255, 255, 0.18);
@@ -224,8 +224,8 @@ input:focus-visible {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 6px 8px;
-  border-radius: 7px;
+  padding: 7px 9px;
+  border-radius: 9px;
   text-align: start;
 }
 
@@ -403,8 +403,40 @@ input:focus-visible {
 .card {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 14px;
   margin-bottom: 16px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.stat {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.stat span {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.stat strong {
+  font-size: 21px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-note {
+  margin: 8px 4px 18px;
+  font-size: 12px;
+  color: var(--text-dim);
 }
 
 .row {

@@ -204,7 +204,7 @@ impl MenuBar {
                 self.shelf_span = span;
             }
         }
-        // The notch's panel shows the shelf as one of its pages.
+        // The hub draws the shelf itself.
         if look.panel != Some(Island::Shelf) || look.widgets.hub {
             return Ok(());
         }
