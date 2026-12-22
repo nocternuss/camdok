@@ -939,6 +939,9 @@ pub(super) unsafe extern "system" fn wndproc(
         WM_MOUSEMOVE => with_app("movimiento del ratón", App::on_mouse_move),
         WM_MOUSELEAVE => with_app("salida del ratón", App::on_tracked_mouse_leave),
         MENU_BAR_START => with_app("barra superior", App::start_menu_bar),
+        camdok_shell::search_link::LAUNCHER_LEAVES => {
+            with_app("Launchpad", App::leave_with_launcher);
+        }
         START_FROM_KEY => with_app_then("tecla Windows", |app| {
             Ok(Some(app.open_start(app.pointer_start_anchor())))
         }),

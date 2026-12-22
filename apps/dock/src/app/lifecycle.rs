@@ -311,6 +311,7 @@ pub fn run() -> Result<()> {
             behind_lock_screen: false,
             smart_hidden: false,
             peek_until: None,
+            bows_out: None,
             moving_since: None,
             roster,
             tracker: WindowTracker::default(),

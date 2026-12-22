@@ -33,6 +33,19 @@ pub const SHOW_LAUNCHPAD: u32 = WM_APP + 25;
 /// Toggle the search window from its keyboard shortcut (`Win+S`).
 pub const HOTKEY: u32 = WM_APP + 26;
 
+/// Sent the other way, to the dock: the launcher starts to go.
+pub const LAUNCHER_LEAVES: u32 = WM_APP + 60;
+
+/// Tells the dock that the launcher starts to go, so both go together.
+pub fn tell_dock_leaving() {
+    // SAFETY: A window lookup and a message without pointers.
+    unsafe {
+        if let Ok(dock) = FindWindowW(crate::dock_link::DOCK_WINDOW_CLASS, PCWSTR::null()) {
+            let _ = PostMessageW(Some(dock), LAUNCHER_LEAVES, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
 /// The running search process's window, if any.
 fn window() -> Option<HWND> {
     // SAFETY: Read-only window lookup.

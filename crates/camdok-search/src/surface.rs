@@ -27,8 +27,8 @@ use windows::core::{Interface, Result, h};
 use windows_numerics::{Matrix3x2, Vector2, Vector3};
 
 /// How long the launcher takes to come and go, in milliseconds.
-pub const APPEAR_MS: u32 = 220;
-pub const LEAVE_MS: u32 = 150;
+pub const APPEAR_MS: u32 = 260;
+pub const LEAVE_MS: u32 = 200;
 /// How much larger the launcher is when it starts to appear.
 const ZOOM: f32 = 1.07;
 /// How long one of the launcher's pages takes to slide into place.

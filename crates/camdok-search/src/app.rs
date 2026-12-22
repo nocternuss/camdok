@@ -541,10 +541,11 @@ fn look(config: &SearchConfig, appearance: Appearance, tiles: Option<tiles::Styl
     }
 }
 
-/// What the dock's icons are on, which the launcher's follow. `None` keeps
-/// each app's own icon.
+/// What the launcher's icons are on: the material chosen for the dock's. A
+/// grid of this many apps looks untidy with each icon in a shape of its own,
+/// so here they get a tile even while the dock's have none.
 fn chosen_tiles(config: &Config) -> Option<tiles::Style> {
-    config.icon_tiles.then(|| tiles::Style::of(config))
+    Some(tiles::Style::of(config))
 }
 
 /// Leaves the window's shape to the renderer and enables host backdrop once
@@ -1490,6 +1491,7 @@ fn hide(window: HWND) {
         }
         app.leaving = visible && app.launch.is_some() && animations_on();
         if app.leaving {
+            camdok_shell::search_link::tell_dock_leaving();
             app.renderer.animate(false);
             if let Some(mirror) = &mut app.mirror {
                 mirror.fade(surface::LEAVE_MS, false);

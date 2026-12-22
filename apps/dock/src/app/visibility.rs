@@ -1,6 +1,6 @@
 //! Monitor edges, intelligent hiding, fullscreen and reveal behavior.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use camdok_config::DockPosition;
@@ -29,7 +29,7 @@ use crate::{
 };
 
 use super::{
-    App, DOCK_MOVED, EDGE_TIMER, FULLSCREEN_RECHECK_MS, FULLSCREEN_TIMER, HIDE_DELAY_MS,
+    App, BOW_OUT_MS, DOCK_MOVED, EDGE_TIMER, FULLSCREEN_RECHECK_MS, FULLSCREEN_TIMER, HIDE_DELAY_MS,
     HIDE_TIMER, HOVER_OMEGA, millis,
 };
 
@@ -696,6 +696,25 @@ impl App {
         Ok(())
     }
 
+    /// The launcher starts to go. Over a full screen app the dock was only out
+    /// for it, so it slides away now instead of vanishing once that app is in
+    /// front again.
+    pub(super) fn leave_with_launcher(&mut self) -> Result<()> {
+        let covered = self
+            .dock_monitor()
+            .is_some_and(|dock| tracker::display_is_fullscreen(dock.screen));
+        if self.fullscreen || !covered || self.config.hides_automatically() {
+            return Ok(());
+        }
+        self.bows_out = Some(Instant::now());
+        self.slide.target = 1.0;
+        self.last_frame = Instant::now();
+        // Looks again in case that app does not come back.
+        // SAFETY: Existing timer on the dock input window.
+        unsafe { SetTimer(Some(self.input), FULLSCREEN_TIMER, BOW_OUT_MS, None) };
+        self.place_windows()
+    }
+
     pub(super) fn update_fullscreen(&mut self) -> Result<()> {
         if self.flush_display_apps() {
             self.refresh()?;
@@ -792,6 +811,17 @@ impl App {
                 );
             }
         }
+        if let Some(since) = self.bows_out
+            && (fullscreen || since.elapsed() >= Duration::from_millis(BOW_OUT_MS.into()))
+        {
+            self.bows_out = None;
+            if !fullscreen {
+                // The app is gone or the launcher came back: out again.
+                self.slide.target = 0.0;
+                self.last_frame = Instant::now();
+                self.place_windows()?;
+            }
+        }
         if fullscreen != self.fullscreen {
             camdok_shell::log::line(&format!(
                 "{} por pantalla completa (al frente: {})",
@@ -800,6 +830,14 @@ impl App {
             ));
             let previous = self.fullscreen;
             self.fullscreen = fullscreen;
+            let launcher = tracker::is_launcher(HWND(front as *mut _));
+            let away = launcher || self.slide.target == 1.0;
+            if !fullscreen && away && !self.config.hides_automatically() {
+                // Slides in, as the launcher fades in, rather than jumps.
+                self.slide = Spring::at(1.0, self.config.dock_auto_hide_speed.omega());
+                self.slide.target = 0.0;
+                self.last_frame = Instant::now();
+            }
             if fullscreen {
                 // Nothing of the dock's stays over a full-screen app.
                 crate::flight::stand_in::stand_down();
@@ -834,6 +872,7 @@ impl App {
             }
         }
         if !fullscreen
+            && self.bows_out.is_none()
             && (!bar_display_fullscreen || self.desktop_corner.is_none())
             && (!bar_fullscreen || self.menubar.is_none())
         {
