@@ -12,7 +12,10 @@ use windows::{
         CompositionSpriteShape, CompositionSurfaceBrush, ContainerVisual, SpriteVisual,
         VisualCollection,
     },
-    Win32::Foundation::RECT,
+    Win32::{
+        Foundation::RECT,
+        Graphics::Gdi::{CreateRectRgnIndirect, SetWindowRgn},
+    },
     core::{Interface, h},
 };
 use windows_numerics::{Vector2, Vector3};
@@ -30,7 +33,6 @@ use super::{
     PLAYER_CARD_WIDTH, SIDE_MARGIN, SQUARES_GAP, Span, animate_scale,
     controls::{volume_popover_layout, volume_span_under},
     glyph,
-    hub::HUB_DROP,
     icon_side, icon_time,
     island::{
         IslandGeometry, bubble_panel_span, bubble_surface, bubble_trigger_layout,
@@ -160,7 +162,7 @@ impl MenuBar {
         let px = |logical: f32| (logical * scale).round();
         let screen = look.screen;
         let (width, height) = ((screen.right - screen.left) as f32, px(f32::from(look.widgets.bar_height)));
-        let panel_bottom = height + px(PANEL_GAP) + px(look.panel_height());
+        let panel_bottom = look.panel_top(height) + px(PANEL_GAP) + px(look.panel_height());
         let visual_height = if look.panel.is_some() {
             panel_bottom + px(PANEL_SHADOW_MARGIN)
         } else {
@@ -185,7 +187,7 @@ impl MenuBar {
             .tint
             .map_or(theme, |color| theme.tinted(color))
             .fills(gfx)?;
-        for brush in &fills {
+        for brush in fills.iter().filter(|_| !look.widgets.notch_only) {
             let fill = c.CreateSpriteVisual()?;
             fill.SetSize(Vector2 {
                 X: width,
@@ -473,6 +475,9 @@ impl MenuBar {
         if status.buttons.widgets && has(BarItem::Widgets) {
             items.push((symbol(&[(glyph::WIDGETS, 1.0)])?, Action::Widgets));
         }
+        if look.widgets.notch_only {
+            items.clear();
+        }
         let mut speaker = None;
         for (index, (item, action)) in items.iter().enumerate() {
             let zone_right = right;
@@ -510,6 +515,7 @@ impl MenuBar {
 
         self.island_hits.clear();
         self.volume_controls = None;
+        self.light_controls = None;
         self.progress_controls = None;
         self.usage_viewport = None;
         self.library_viewport = None;
@@ -553,7 +559,7 @@ impl MenuBar {
                 right: to - clear,
             })
             .max_by(|a, b| a.width().total_cmp(&b.width()))
-            .filter(|span| span.width() >= px(120.0))
+            .filter(|span| span.width() >= px(120.0) && !look.widgets.notch_only)
             .unwrap_or_default();
         // The icon the open panel hangs from, if it is one of the icons'.
         let icon_zone = match look.panel {
@@ -601,14 +607,13 @@ impl MenuBar {
         // While the slider is open, a click on the speaker reaches the bar
         // (to close it) instead of dismissing it first from the hook.
         let (speaker_left, speaker_right) = icon_zone.unwrap_or_default();
-        if let Some(drag) = self.volume_drag {
-            let new_span = self.island_hits.iter().find_map(|hit| match hit.action {
-                IslandAction::Volume(span) => Some(span),
-                _ => None,
-            });
-            if new_span != Some(drag) {
-                self.release_volume(None)?;
-            }
+        if let Some(drag) = self.volume_drag
+            && !self
+                .island_hits
+                .iter()
+                .any(|hit| matches!(hit.action, IslandAction::Volume(span) if span == drag))
+        {
+            self.release_volume(None)?;
         }
         if let Some(gesture) = &self.seek_gesture
             && !self
@@ -619,7 +624,7 @@ impl MenuBar {
             self.cancel_progress();
         }
         let hangs = look.widgets.hub && self.triggers_span.width() > 0.0;
-        let closed_height = height + if hangs { px(HUB_DROP) } else { 0.0 };
+        let closed_height = height + if hangs { px(look.widgets.drop()) } else { 0.0 };
         let visual_height = visual_height.max(closed_height);
         root.SetSize(Vector2::new(width, visual_height))?;
         self.surface.SetSize(Vector2 {
@@ -649,7 +654,10 @@ impl MenuBar {
             self.hwnd.0 as isize,
             Some(HitZones {
                 bar_top: screen.top,
-                bar_bottom: screen.top + height as i32,
+                // With only the notch all of it counts as the panel, as there
+                // is no bar beside it to click on.
+                bar_bottom: screen.top
+                    + if look.widgets.notch_only { 0 } else { height as i32 },
                 triggers: span(self.triggers_span.left, self.triggers_span.right),
                 usage: span(self.usage_span.left, self.usage_span.right),
                 panel: if self.panel_span.width() > 0.0 || !hangs {
@@ -662,7 +670,36 @@ impl MenuBar {
                 shelf: span(self.shelf_span.left, self.shelf_span.right),
             }),
         );
+        self.shape_window(width, clickable_height, px(PANEL_SHADOW_MARGIN));
         self.place()
+    }
+
+    /// With only the notch, the rest of the window's width does not exist:
+    /// clicks beside the notch belong to the windows below.
+    fn shape_window(&mut self, width: f32, height: f32, margin: f32) {
+        let open = self.panel_span.width() > 0.0;
+        let region = self.widgets.notch_only.then(|| {
+            let (span, margin) = if open {
+                (self.panel_span, margin)
+            } else {
+                (self.triggers_span, 0.0)
+            };
+            RECT {
+                left: (span.left - margin).max(0.0) as i32,
+                top: 0,
+                right: (span.right + margin).min(width) as i32,
+                bottom: (height + margin) as i32,
+            }
+        });
+        if self.region == region {
+            return;
+        }
+        self.region = region;
+        // SAFETY: Our own window; Windows owns the region once it is set.
+        unsafe {
+            let shape = region.map(|area| CreateRectRgnIndirect(&area));
+            SetWindowRgn(self.hwnd, shape, false);
+        }
     }
 
     #[expect(

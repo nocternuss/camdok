@@ -163,6 +163,13 @@ impl MenuBar {
         self.apply_look(gfx, look)
     }
 
+    pub fn switches_changed(&mut self, gfx: &Gfx) -> Result<()> {
+        match self.look.clone() {
+            Some(look) if look.panel == Some(Island::Controls) => self.apply_look(gfx, look),
+            _ => Ok(()),
+        }
+    }
+
     pub(super) fn update_status(&mut self) {
         self.status = Status {
             bluetooth_on: self
@@ -330,6 +337,11 @@ impl MenuBar {
                     return self.dismiss_island(gfx);
                 }
                 IslandAction::ClipsClear => crate::clips::clear(),
+                // The tab hears of the change once it is made.
+                IslandAction::Switch(switch) => {
+                    crate::switches::turn(switch);
+                    return Ok(());
+                }
                 IslandAction::Settings => {
                     let started = std::env::current_exe().and_then(|exe| {
                         std::process::Command::new(exe.with_file_name("camdok-settings.exe"))
@@ -461,7 +473,9 @@ impl MenuBar {
                 }
             }
         }
-        if y >= (self.bounds.bottom - self.bounds.top) as f32 {
+        if y >= (self.bounds.bottom - self.bounds.top) as f32
+            || (self.widgets.notch_only && self.panel.is_some())
+        {
             return Ok(());
         }
         // A second click on the speaker closes its panel, as macOS does.
@@ -766,6 +780,7 @@ impl MenuBar {
                 }),
             monitor: self.monitor_lines(),
             hub_load: self.hub_load(),
+            switches: None,
             toasts: Vec::new(),
             clips: Vec::new(),
             language: strings::language(),
@@ -1019,6 +1034,13 @@ impl MenuBar {
         }
         look.notice = self.notice.clone();
         look.panel = self.panel;
+        look.switches = if look.panel == Some(Island::Controls) {
+            crate::switches::open(self.hwnd, super::SWITCHES_CHANGED);
+            crate::switches::state()
+        } else {
+            crate::switches::close(self.hwnd);
+            None
+        };
         look.toasts = if look.panel == Some(Island::Notifications) {
             camdok_shell::app_badges::recent(super::hub::ROWS)
         } else {

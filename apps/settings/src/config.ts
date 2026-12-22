@@ -293,6 +293,8 @@ export interface Config {
   menuBarIslandMerged?: boolean;
   /** On by default. */
   menuBarNotchPanel?: boolean;
+  /** Only the notch, without the bar around it. On by default. */
+  menuBarNotchOnly?: boolean;
   /** Notifications and clipboard are off by default. */
   menuBarHiddenTabs?: NotchTab[];
   /** Everything shows by default. */

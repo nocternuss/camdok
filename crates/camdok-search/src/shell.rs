@@ -1,6 +1,7 @@
 //! Thin wrappers over the Windows shell and clipboard.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
 use windows::Win32::Storage::EnhancedStorage::{PKEY_Link_Arguments, PKEY_Link_TargetParsingPath};
@@ -47,10 +48,35 @@ pub fn known_folder(id: &GUID) -> Option<PathBuf> {
 /// Runs `action` on a new thread with COM ready, so a slow shell call (a
 /// network path, say) never freezes the search window.
 fn on_shell_thread(action: impl FnOnce() + Send + 'static) {
+    let work = Work::start();
     std::thread::spawn(move || unsafe {
+        let _work = work;
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         action();
     });
+}
+
+static WORKING: AtomicUsize = AtomicUsize::new(0);
+
+/// Counts one shell call from before its thread starts until it ends.
+struct Work;
+
+impl Work {
+    fn start() -> Self {
+        WORKING.fetch_add(1, Ordering::AcqRel);
+        Self
+    }
+}
+
+impl Drop for Work {
+    fn drop(&mut self) {
+        WORKING.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// Whether a shell call is still running, which the process must outlive.
+pub fn busy() -> bool {
+    WORKING.load(Ordering::Acquire) > 0
 }
 
 /// Opens a file, folder, app or URL the same way Explorer would.

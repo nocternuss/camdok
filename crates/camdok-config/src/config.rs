@@ -232,6 +232,9 @@ pub struct Config {
     pub menu_bar_island_merged: bool,
     /// Black notch with the tabbed panel.
     pub menu_bar_notch_panel: bool,
+    /// Only the notch at the top, without the bar around it: windows reach the
+    /// edge of the screen and the bar's items are not drawn.
+    pub menu_bar_notch_only: bool,
     /// Tabs left out of the notch panel. Nothing is copied or read for a
     /// hidden tab.
     pub menu_bar_hidden_tabs: Vec<NotchTab>,
@@ -522,6 +525,17 @@ impl Config {
         self.icon_tiles
     }
 
+    /// Whether only the notch shows at the top. It takes the notch with its
+    /// panel: the other islands need the bar they sit on.
+    #[must_use]
+    pub fn notch_only(&self) -> bool {
+        self.menu_bar_notch_only
+            && self.menu_bar_island
+            && self.menu_bar_notch_panel
+            && self.menu_bar_island_style == IslandStyle::Notch
+            && !self.menu_bar_usage_separate
+    }
+
     /// Resting Dock icon slot side in logical pixels. Controlled exclusively by
     /// `icon_size`; `icon_tile_scale` adjusts the squircle tile and inner art
     /// inside this slot without changing Dock height.
@@ -615,10 +629,11 @@ impl Default for Config {
             menu_bar_clock_format: ClockFormat::Full,
             menu_bar_clock_size: 13,
             menu_bar_height: 28,
-            menu_bar_notch_width: 330,
+            menu_bar_notch_width: 260,
             menu_bar_panel_size: 100,
             menu_bar_island_merged: false,
             menu_bar_notch_panel: true,
+            menu_bar_notch_only: true,
             menu_bar_hidden_tabs: vec![NotchTab::Notifications, NotchTab::Clipboard],
             menu_bar_hidden_items: Vec::new(),
             window_buttons: false,

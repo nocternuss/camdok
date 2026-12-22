@@ -150,6 +150,11 @@ fn release_masked(key: u16) -> bool {
     sent == inputs.len() as u32
 }
 
+/// Counts as input from this process, which may then take the foreground.
+pub fn touch() {
+    let _ = mask_chord();
+}
+
 /// Sends a mask keystroke so releasing the Windows key after `Win+S` does not
 /// open Start, and grants this process permission to take the foreground.
 fn mask_chord() -> bool {

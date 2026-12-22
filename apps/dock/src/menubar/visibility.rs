@@ -39,7 +39,6 @@ use super::{
     PANEL_CLOSE_FALLBACK_MS, PANEL_CLOSE_MS, PANEL_CLOSE_TIMER, POINTER_CHECK_MS, POINTER_TIMER,
     REVEAL_MS, SHRINK_WINDOW,
     controls::primary_button_pressed,
-    hub::HUB_DROP,
     merged::Reveal,
     status_tip::{StatusTip, Tip},
     window::{ISLAND_HOOK_WINDOW, hit_zones, outside_click_proc},
@@ -278,7 +277,10 @@ impl MenuBar {
         let within_bar = point.x >= self.bounds.left
             && point.x < self.bounds.right
             && point.y >= self.bounds.top
-            && point.y < self.bounds.bottom;
+            && point.y < self.bounds.bottom
+            // With no bar around the notch, beside it is outside.
+            && (!self.widgets.notch_only
+                || (x >= self.triggers_span.left && x < self.triggers_span.right));
         // Include the gap between the island and its popup so crossing it
         // does not close the popup before the pointer reaches its controls.
         let within_panel = self.panel.is_some()
@@ -627,7 +629,7 @@ impl MenuBar {
                         width: self.closed_island.width(),
                         height: (self.bounds.bottom - self.bounds.top) as f32
                             + if self.widgets.hub {
-                                (HUB_DROP * scale_f).round()
+                                (self.widgets.drop() * scale_f).round()
                             } else {
                                 0.0
                             },

@@ -179,6 +179,8 @@
   "menuBarPlayerStyleCard": "Kart",
   "menuBarNotchPanel": "Sekmeli çentik",
   "menuBarNotchPanelHint": "Üzerine gelince müzik, araçlar, kısayollar ve kontroller tek panelde açılır.",
+  "menuBarNotchOnly": "Sadece çentik",
+  "menuBarNotchOnlyHint": "Üstte çubuk yerine yalnızca küçük siyah çentik durur; pencereler ekranın en üstüne kadar çıkar.",
   "notchTabSites": "Siteler sekmesi",
   "notchTabNotifications": "Bildirimler sekmesi",
   "notchTabNotificationsHint": "Sekme açıkken son Windows bildirimlerini okur. Hiçbir şey kaydedilmez.",

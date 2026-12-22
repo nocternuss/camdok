@@ -185,11 +185,7 @@ impl MenuBar {
 
     pub fn press_volume(&mut self, gfx: &Gfx, x: f32, y: f32) -> Result<()> {
         self.suppress_volume_release = false;
-        let Some(hit) = self
-            .island_hits
-            .iter()
-            .find(|hit| hit.at(x, y) && matches!(hit.action, IslandAction::Volume(_)))
-        else {
+        let Some(hit) = self.island_hits.iter().find(|hit| hit.at(x, y)) else {
             return Ok(());
         };
         let IslandAction::Volume(span) = hit.action else {
@@ -212,7 +208,7 @@ impl MenuBar {
             (point.x - self.bounds.left) as f32,
             (point.y - self.bounds.top) as f32,
         );
-        if self.scroll_volume_at(gfx, x, y, delta)? {
+        if self.scroll_light_at(gfx, x, y, delta)? || self.scroll_volume_at(gfx, x, y, delta)? {
             return Ok(true);
         }
         if let Some(viewport) = &self.library_viewport {
@@ -229,6 +225,25 @@ impl MenuBar {
             return Ok(false);
         }
         self.scroll_usage(-f32::from(delta) / 120.0 * 48.0)
+    }
+
+    fn scroll_light_at(&mut self, gfx: &Gfx, x: f32, y: f32, delta: i16) -> Result<bool> {
+        let over = self.island_hits.iter().any(|hit| {
+            matches!(hit.action, IslandAction::Volume(track) if track.light) && hit.at(x, y)
+        });
+        let now = crate::switches::state().and_then(|state| state.brightness);
+        let Some(now) = now.filter(|_| over) else {
+            return Ok(false);
+        };
+        let change = wheel_percent(&mut self.wheel_remainder, delta);
+        if change != 0 {
+            let level = (i32::from(now) + change).clamp(0, 100) as u8;
+            crate::switches::set_brightness(level);
+            if let Some(controls) = &mut self.light_controls {
+                controls.paint(gfx, level)?;
+            }
+        }
+        Ok(true)
     }
 
     /// The wheel, or two fingers on a touchpad, over the speaker icon, the
@@ -557,11 +572,22 @@ impl MenuBar {
         {
             controls.paint(gfx, percent)?;
         }
+        if let Some(percent) = self.light_target
+            && let Some(controls) = &mut self.light_controls
+        {
+            controls.paint(gfx, percent)?;
+        }
         Ok(())
     }
 
     pub(super) fn queue_volume(&mut self, span: VolumeTrack, x: f32, y: f32) {
         let percent = volume_percent(span, x, y);
+        if span.light {
+            if self.light_target.replace(percent) != Some(percent) {
+                crate::switches::set_brightness(percent);
+            }
+            return;
+        }
         self.volume_target = Some(percent);
         if let Some(controls) = &mut self.volume_controls {
             // Optimistic GPU-only feedback is independent of endpoint latency.
@@ -619,6 +645,7 @@ impl MenuBar {
             camdok_shell::log::line(&format!("ajustar volumen: {error:#}"));
         }
         self.volume_target = None;
+        self.light_target = None;
         Ok(true)
     }
 }

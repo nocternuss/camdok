@@ -26,6 +26,7 @@ use super::{
     MEDIA_CHANGED, MONITOR_TIMER, MUSIC_FOCUS_LOST, MUSIC_LEVELS_CHANGED, MirrorEvent,
     NOTICE_TIMER, PANEL_CLOSE_DONE, PANEL_CLOSE_TIMER, POINTER_TIMER, PROGRESS_TIMER,
     REGISTRY_CHANGED, SECONDS_TIMER, SHELF_DRAG, SHRINK_WINDOW, SPI_SETWORKAREA, STATUS_CHANGED,
+    SWITCHES_CHANGED,
     TICK, TICK_PENDING, TRACK_GAP_TIMER, TRAY_CHANGED, TRAY_REGISTRY_CHANGED, USAGE_CHANGED,
     VOLUME_CAPTURE_LOST, VOLUME_TIMER, WM_MOUSELEAVE, WM_POWERBROADCAST,
 };
@@ -160,6 +161,7 @@ pub(super) unsafe extern "system" fn mirror_proc(
         PANEL_CLOSE_DONE => MirrorEvent::FinishPanelClose(Some(w.0)),
         SHRINK_WINDOW => MirrorEvent::FinishWindowShrink,
         DISMISS_ISLAND => MirrorEvent::Dismiss,
+        SWITCHES_CHANGED => MirrorEvent::SwitchesChanged,
         WM_DPICHANGED => MirrorEvent::DpiChanged,
         // Outside the dock's borrow: the drag runs its own message loop.
         SHELF_DRAG => {
@@ -292,6 +294,7 @@ pub(super) unsafe extern "system" fn bar_proc(
         ACCESSORIES_CHANGED => app::menu_bar_accessories_changed(),
         MEDIA_CHANGED => app::menu_bar_media_changed(),
         BLUETOOTH_CHANGED => app::menu_bar_bluetooth_changed(),
+        SWITCHES_CHANGED => app::menu_bar_switches_changed(),
         AUDIO_CHANGED => {
             if !AUDIO_TICK_PENDING.swap(true, Ordering::Relaxed) {
                 unsafe {

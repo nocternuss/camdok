@@ -387,11 +387,18 @@ impl App {
         rested_start_anchor(stage, self.hovered?)
     }
 
-    /// Takes a tap of the Windows key from Start, to open it on the display
-    /// with the pointer, while Settings asks for that. Launchpad's own claim
-    /// on the key (Settings → Search) comes first; off, the key is Windows'.
+    /// Takes a tap of the Windows key from Start: for Launchpad while it takes
+    /// Start's place, or to open Start on the display with the pointer. The
+    /// search process takes the key for Launchpad itself, but only while it
+    /// keeps running; on demand there is nobody else to hear the key.
     pub(super) fn watch_win_key(&mut self) {
-        if !self.config.start_on_pointer_display || self.config.search.launchpad() {
+        let search = &self.config.search;
+        let wanted = if search.launchpad() {
+            search.on_demand
+        } else {
+            self.config.start_on_pointer_display
+        };
+        if !wanted {
             self.win_key = None;
         } else if self.win_key.is_none() {
             self.win_key = camdok_shell::winkey::WinKey::watch(self.input, super::START_FROM_KEY);

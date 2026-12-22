@@ -128,6 +128,8 @@ impl Fixture {
             minimized: Vec::new(),
             thumbnails: Thumbnails::new(visual),
             flights: Vec::new(),
+            cards: Vec::new(),
+            awaited: Vec::new(),
             snapshots: Vec::new(),
             menubar: None,
             edge_watch: None,

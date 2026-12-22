@@ -179,6 +179,8 @@
   "menuBarPlayerStyleCard": "Карточка",
   "menuBarNotchPanel": "Notch with tabs",
   "menuBarNotchPanelHint": "Rest the pointer on it to open music, tools, shortcuts and controls in one panel.",
+  "menuBarNotchOnly": "Only the notch",
+  "menuBarNotchOnlyHint": "A small black notch instead of the whole bar, so windows reach the top of the screen.",
   "notchTabSites": "Sites tab",
   "notchTabNotifications": "Notifications tab",
   "notchTabNotificationsHint": "Reads the latest Windows notifications while the tab is open. Nothing is saved.",

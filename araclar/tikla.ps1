@@ -26,6 +26,12 @@ public static class Fare {
     try { n = Process.GetProcessById((int)p).ProcessName; } catch { }
     var t = new StringBuilder(60); GetWindowText(h, t, 60); return n + "'" + t + "'";
   }
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(long p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static string At(int x, int y) { return Name(GetAncestor(WindowFromPoint(((long)y << 32) | (uint)x), 2)); }
+  public static string Send(string c, uint m) { var h = FindWindow(c, null); return h + " " + PostMessage(h, m, IntPtr.Zero, IntPtr.Zero); }
   public static string Front() { return Name(GetForegroundWindow()); }
   public static string[] All() {
     var o = new System.Collections.Generic.List<string>();
@@ -94,9 +100,26 @@ foreach ($x in 720, 780, 840, 900) { Test-Click "b-dock-$x" $x $y; Move-To $orta
 Test-Click 'c-dock-tekrar' 840 $y; Move-To $orta 600
 # The notch: the page of shortcuts holds the calculator.
 Move-To $orta 14; Start-Sleep 2
-Invoke-Click ([int]($orta - (10 * 21 + 9) / 2 + 7 * 21 + 10)) 42; Start-Sleep 1
-Test-Click 'd-centik-not' ($orta - 88) 130 6
+Invoke-Click ([int]($orta - (10 * 21 + 9) / 2 + 7 * 21 + 10)) 20; Start-Sleep 1
+Test-Click 'd-centik-not' ($orta - 88) 108 6
 Move-To $orta 600; Start-Sleep 1
+# Beside the notch the pointer reaches the window below; on it, the notch.
+$tam = Start-Process notepad -PassThru -WindowStyle Maximized; Start-Sleep 4
+"UST sol=$([Fare]::At(300, 8)) sag=$([Fare]::At(1600, 8)) orta=$([Fare]::At($orta, 8))"
+Save-Shot 'd-tam-ekran'
+# The switches: before, then after the second tile and the third power mode.
+Move-To $orta 14; Start-Sleep 2
+Invoke-Click ([int]($orta - (10 * 21 + 9) / 2 + 6 * 21 + 10)) 20; Start-Sleep 3; Save-Shot 'd-kontrol-once'
+Invoke-Click $orta 60; Start-Sleep 2; Save-Shot 'd-kontrol-odak'
+Invoke-Click ($orta + 110) 180; Start-Sleep 2; Save-Shot 'd-kontrol-guc'
+powercfg /getactivescheme
+Move-To $orta 600; Start-Sleep 2; Stop-Process -Id $tam.Id -ErrorAction SilentlyContinue
+# The Windows key: the hook leaves injected ones to Windows, so what it sends
+# to the dock is sent here. Twice: it opens and closes.
+foreach ($kez in 1, 2) {
+    "WIN $kez : $([Fare]::Send('CamdokWindow', 0x8000 + 16))"; Start-Sleep 5
+    "  onde=$([Fare]::Front())"; Save-Shot "d-win-$kez"
+}
 # Launchpad, from the dock's Start button: its first icon, then a typed name.
 foreach ($deneme in 1, 2) {
     Start-Process "$Program\camdok.exe" "--search-worker $((Get-Process camdok)[0].Id) --open"

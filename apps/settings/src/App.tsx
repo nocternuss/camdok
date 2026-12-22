@@ -1386,11 +1386,22 @@ export function App() {
                       onChange={(menuBarNotchPanel) => update({ menuBarNotchPanel })}
                     />
                   </SubRow>
+                  <SubRow
+                    label={t.menuBarNotchOnly}
+                    hint={t.menuBarNotchOnlyHint}
+                    open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true)}
+                  >
+                    <Toggle
+                      label={t.menuBarNotchOnly}
+                      checked={config.menuBarNotchOnly ?? true}
+                      onChange={(menuBarNotchOnly) => update({ menuBarNotchOnly })}
+                    />
+                  </SubRow>
                   <SubRow label={t.menuBarNotchWidth} open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true)}>
                     <Slider
                       label={t.menuBarNotchWidth}
-                      value={config.menuBarNotchWidth ?? 330}
-                      min={240}
+                      value={config.menuBarNotchWidth ?? 260}
+                      min={160}
                       max={520}
                       onChange={(menuBarNotchWidth) => update({ menuBarNotchWidth })}
                     />

@@ -489,7 +489,8 @@ impl App {
             clock_format: self.config.menu_bar_clock_format,
             clock_size: self.config.menu_bar_clock_size.clamp(11, 16),
             bar_height: self.config.menu_bar_height.clamp(24, 40),
-            notch_width: self.config.menu_bar_notch_width.clamp(240, 520),
+            notch_only: false,
+            notch_width: self.config.menu_bar_notch_width.clamp(160, 520),
             panel_size: self.config.menu_bar_panel_size.clamp(80, 130),
             claude_notices: self.config.menu_bar_island_ai_notices,
             island_merged: self.config.menu_bar_island_merged,
@@ -524,6 +525,11 @@ impl App {
             usage_weekly: self.config.menu_bar_usage_weekly,
             usage_percent: self.config.menu_bar_usage_percent,
         };
+        let notch_only = self.config.notch_only();
+        let widgets = if notch_only { widgets.alone() } else { widgets };
+        // The notch stays: it is what the pointer looks for.
+        let hides = self.config.menu_bar_auto_hide && !notch_only;
+        let smart = self.config.menu_bar_smart_hide && !notch_only;
         crate::clips::watch(
             self.input,
             self.config.menu_bar && widgets.hub && widgets.shows(NotchTab::Clipboard),
@@ -539,7 +545,7 @@ impl App {
                 &self.gfx,
                 self.config.ai_usage,
                 self.config.menu_bar_music,
-                self.config.menu_bar_auto_hide,
+                hides,
                 widgets,
             )
             .inspect_err(|error| eprintln!("camdok: barra superior: {error:#}"))
@@ -548,8 +554,8 @@ impl App {
         if let Some(bar) = &mut self.menubar {
             bar.set_clock_target(self.config.menu_bar_clock_target.as_deref());
             let applied = bar
-                .set_auto_hide(self.config.menu_bar_auto_hide)
-                .and_then(|()| bar.set_smart_hide(self.config.menu_bar_smart_hide))
+                .set_auto_hide(hides)
+                .and_then(|()| bar.set_smart_hide(smart))
                 .and_then(|()| bar.set_usage_enabled(&self.gfx, self.config.ai_usage))
                 .and_then(|()| bar.set_media_enabled(&self.gfx, self.config.menu_bar_music))
                 .and_then(|()| {

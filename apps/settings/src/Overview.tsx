@@ -94,6 +94,10 @@ export function Overview({ t, config, version, update }: OverviewProps) {
         </Row>
       </Card>
       <Card title={t.overviewQuick}>
+        <Row label={t.menuBarNotchOnly} hint={t.menuBarNotchOnlyHint}>
+          <Toggle label={t.menuBarNotchOnly} checked={config.menuBarNotchOnly ?? true}
+            onChange={(menuBarNotchOnly) => update({ menuBarNotchOnly })} />
+        </Row>
         <Row label={t.menuBarNotchPanel} hint={t.menuBarNotchPanelHint}>
           <Toggle label={t.menuBarNotchPanel} checked={config.menuBarNotchPanel ?? true}
             onChange={(menuBarNotchPanel) => update({ menuBarNotchPanel })} />

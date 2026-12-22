@@ -29,7 +29,7 @@ use crate::{edge_watch, folder_menu, multi_window_view::MultiWindowAction};
 
 use super::{
     APP_BADGES_CHANGED, APPBAR_CALLBACK, ASSETS_DELAY_MS, ASSETS_READY, ASSETS_TIMER, App,
-    BIN_CHANGED, BIN_DELAY_MS, BIN_STATE, BIN_TIMER, BREAK_TIMER, CONFIG_CHANGED, DOCK_MOVED,
+    BIN_CHANGED, BIN_DELAY_MS, BIN_STATE, BIN_TIMER, BREAK_TIMER, CARD_TIMER, CONFIG_CHANGED, DOCK_MOVED,
     DRAG_CANCELLED, DRAG_TIMER, DROP_RUN, EDGE_TIMER, FULLSCREEN_TIMER, HEALTH_CHECK, HIDE_TIMER,
     HSHELL_FLASH, HSHELL_LANGUAGE, HSHELL_REDRAW, HSHELL_RUDEAPPACTIVATED, HSHELL_WINDOWACTIVATED,
     HSHELL_WINDOWCREATED, HSHELL_WINDOWDESTROYED, LAST_FRONT, LEAVE_TIMER, MASCOT_TIMER,
@@ -184,6 +184,12 @@ pub(super) unsafe extern "system" fn on_win_event(
         }
         if child == 0 && event == EVENT_OBJECT_CLOAKED {
             launcher::search_hidden(hwnd);
+        }
+        if child == 0 && event == EVENT_OBJECT_UNCLOAKED && !app_busy() {
+            with_app("tarjeta", |app| {
+                app.card_opened(hwnd.0 as isize);
+                Ok(())
+            });
         }
         // Shows the windows of the virtual desktop in front, as the Windows
         // taskbar does. A desktop switch cloaks many windows at once; the
@@ -400,6 +406,7 @@ pub fn menu_bar_mirror_event(hwnd: HWND, event: crate::menubar::MirrorEvent) -> 
                 }
                 MirrorEvent::VolumeFlush => bar.flush_volume()?,
                 MirrorEvent::ProgressTick => bar.progress_tick(&gfx)?,
+                MirrorEvent::SwitchesChanged => bar.switches_changed(&gfx)?,
                 MirrorEvent::Dismiss => bar.dismiss_island(&gfx)?,
             }
             Ok(())
@@ -532,6 +539,13 @@ pub fn menu_bar_audio_changed() {
 pub fn menu_bar_bluetooth_changed() {
     with_app("Bluetooth", |app| match &mut app.menubar {
         Some(bar) => bar.bluetooth_changed(&app.gfx),
+        None => Ok(()),
+    });
+}
+
+pub fn menu_bar_switches_changed() {
+    with_app("kontroller", |app| match &mut app.menubar {
+        Some(bar) => bar.switches_changed(&app.gfx),
         None => Ok(()),
     });
 }
@@ -926,7 +940,7 @@ pub(super) unsafe extern "system" fn wndproc(
         WM_MOUSELEAVE => with_app("salida del ratón", App::on_tracked_mouse_leave),
         MENU_BAR_START => with_app("barra superior", App::start_menu_bar),
         START_FROM_KEY => with_app_then("tecla Windows", |app| {
-            Ok(Some(Outside::OpenStart(app.pointer_start_anchor())))
+            Ok(Some(app.open_start(app.pointer_start_anchor())))
         }),
         crate::claude::CHANGED => menu_bar_claude_changed(),
         DOCK_MOVED => with_app("cambio de pantalla", |app| {
@@ -1069,6 +1083,12 @@ pub(super) unsafe extern "system" fn wndproc(
         }
         WM_TIMER if w.0 == FULLSCREEN_TIMER => {
             with_app("pantalla completa", App::update_fullscreen);
+        }
+        WM_TIMER if w.0 == CARD_TIMER => {
+            with_app("tarjeta", |app| {
+                app.sweep_cards();
+                Ok(())
+            });
         }
         WM_TIMER if w.0 == STAND_IN_TIMER => {
             // SAFETY: `hwnd` is this live window on its owning UI thread.
@@ -1329,6 +1349,7 @@ pub(super) unsafe extern "system" fn wndproc(
                 } else if code == HSHELL_WINDOWDESTROYED {
                     with_app("ventana cerrada", |app| {
                         app.note_window_destroyed(l.0);
+                        app.card_closed(l.0);
                         app.forget_attention(l.0)
                     });
                 }

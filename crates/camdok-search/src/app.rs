@@ -600,13 +600,16 @@ fn style_window(window: HWND, look: Look, host_backdrop: bool, auto_theme: bool)
 }
 
 impl App {
+    /// The message for a tap of the Windows key. On demand the dock hears the
+    /// key, as this process is mostly not there: both would open and close it.
+    fn launchpad_tap(&self) -> Option<u32> {
+        (self.config.launchpad() && !self.config.on_demand).then_some(search_link::SHOW_LAUNCHPAD)
+    }
+
     /// Takes the Windows key (for Launchpad) and/or `Win+S` (for Spotlight),
     /// or gives them back.
     fn watch_win_key(&mut self, search: bool) {
-        let tap = self
-            .config
-            .launchpad()
-            .then_some(search_link::SHOW_LAUNCHPAD);
+        let tap = self.launchpad_tap();
         let search_msg = search.then_some(search_link::HOTKEY);
         if tap.is_none() && search_msg.is_none() {
             self.win_key = None;
@@ -635,10 +638,7 @@ impl App {
             self.hotkey = None;
         } else if search {
             hotkey::unregister(self.window);
-            let tap = self
-                .config
-                .launchpad()
-                .then_some(search_link::SHOW_LAUNCHPAD);
+            let tap = self.launchpad_tap();
             self.hotkey = if self
                 .win_key
                 .as_ref()
@@ -1409,6 +1409,12 @@ fn show(window: HWND, launcher: bool) {
     unsafe {
         let _ = ShowWindow(window, SW_SHOW);
         let _ = SetForegroundWindow(window);
+        if GetForegroundWindow() != window {
+            // Windows gives the foreground to whoever had the last input.
+            // Opened by a key the dock heard, that may not be us yet.
+            camdok_shell::winkey::touch();
+            let _ = SetForegroundWindow(window);
+        }
         let _ = SetFocus(Some(window));
         // A blink time of u32::MAX means blinking is turned off. The launcher
         // keeps its caret still, as each blink would draw the whole screen.
@@ -1542,6 +1548,11 @@ fn rest(window: HWND) {
         let _ = KillTimer(Some(window), REST_TIMER);
         IsWindowVisible(window).as_bool()
     };
+    if !visible && shell::busy() {
+        // An app is still being opened: leaving now would stop it.
+        rest_later(window);
+        return;
+    }
     if !visible && with_app(|app| app.config.on_demand) == Some(true) {
         // SAFETY: Our own window, with the state not borrowed.
         unsafe {

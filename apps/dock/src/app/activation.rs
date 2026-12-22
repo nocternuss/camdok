@@ -1,6 +1,10 @@
 //! Window tracking, restore/minimize flights and Alt+Tab following.
 
-use std::{collections::HashMap, sync::atomic::Ordering, time::Instant};
+use std::{
+    collections::HashMap,
+    sync::atomic::Ordering,
+    time::{Duration, Instant},
+};
 
 use anyhow::Result;
 use camdok_core::{bounce, frame::DockEdge, layout::Rect, roster::Roster};
@@ -20,10 +24,13 @@ use windows::Win32::{
     },
 };
 
-use crate::flight::{Flight, Placement as FlightPlacement, stand_in};
+use crate::{
+    flight::{Flight, Placement as FlightPlacement, stand_in},
+    launch_card::{Card, Trip, Way},
+};
 
 use super::{
-    App, Bounce, EXTERNAL_LAUNCH_HOPS, Entry, HIDE_DELAY_MS, HIDE_TIMER, LAST_FRONT,
+    App, Bounce, CARD_TIMER, EXTERNAL_LAUNCH_HOPS, Entry, HIDE_DELAY_MS, HIDE_TIMER, LAST_FRONT,
     MAX_PENDING_CREATED, Outside, Role, STAND_IN_DELAY_MS, STAND_IN_TIMER, SWITCHER_APPEAR,
     SWITCHER_ECHO, SWITCHER_POLL_MS, SWITCHER_TIMER, SwitcherFollow,
     feedback::active_attention_window,
@@ -35,6 +42,9 @@ use super::{
 /// How long a dock that came out for a minimize stays after the genie has
 /// landed, so the window is seen arriving in it.
 const MINIMIZE_PEEK_HOLD: f32 = 0.8;
+
+/// How long a new window may take to come on screen and still get its card.
+const CARD_WAIT: Duration = Duration::from_millis(1500);
 
 fn record_created_window(pending: &mut Vec<isize>, hwnd: isize) {
     if hwnd == 0 || pending.len() >= MAX_PENDING_CREATED || pending.contains(&hwnd) {
@@ -926,6 +936,134 @@ impl App {
     pub(super) fn note_window_created(&mut self, hwnd: isize) {
         if self.started && self.config.bounce_on_open {
             record_created_window(&mut self.pending_created, hwnd);
+            let now = Instant::now();
+            self.awaited
+                .retain(|(_, since)| now.duration_since(*since) < CARD_WAIT);
+            self.awaited.push((hwnd, now));
+            self.card_opened(hwnd);
+        }
+    }
+
+    /// The card of a window that has just come on screen.
+    pub(super) fn card_opened(&mut self, hwnd: isize) {
+        let Some(index) = self
+            .awaited
+            .iter()
+            .position(|(awaited, since)| *awaited == hwnd && since.elapsed() < CARD_WAIT)
+        else {
+            return;
+        };
+        let Some(app) = self.tracker.app_window(hwnd) else {
+            return;
+        };
+        self.awaited.remove(index);
+        if let (Some(window), Some((_, maximized))) =
+            (tracker::visible_rect(hwnd), tracker::screen_rect(hwnd))
+        {
+            self.fly_card(hwnd, &app, window, maximized, Way::Open);
+        }
+    }
+
+    /// The card of a window that has just gone.
+    pub(super) fn card_closed(&mut self, hwnd: isize) {
+        self.awaited.retain(|(awaited, _)| *awaited != hwnd);
+        if !self.started || !self.config.bounce_on_open || self.minimized.contains(&hwnd) {
+            return;
+        }
+        let Some(app) = self
+            .windows
+            .iter()
+            .find(|window| window.hwnd == hwnd && !window.minimized)
+            .map(|window| window.app_id.clone())
+        else {
+            return;
+        };
+        // Only a maximized window has no rectangle of its own.
+        let seen = self.last_rects.get(&hwnd).copied();
+        let Some(window) = seen.or_else(|| self.stage.as_ref().map(|stage| stage.key.screen))
+        else {
+            return;
+        };
+        self.fly_card(hwnd, &app, window, seen.is_none(), Way::Close);
+    }
+
+    fn fly_card(&mut self, hwnd: isize, app: &str, window: RECT, maximized: bool, way: Way) {
+        let (wide, high) = (window.right - window.left, window.bottom - window.top);
+        if !animations_enabled()
+            || wide < 80
+            || high < 60
+            || self
+                .cards
+                .iter()
+                .any(|card| card.hwnd == hwnd && card.way == way)
+        {
+            return;
+        }
+        let Some(monitor) = monitor_at(rect_center(window)) else {
+            return;
+        };
+        let screen = monitor.screen;
+        // A game taking the whole screen is left alone.
+        let whole = window.left <= screen.left
+            && window.top <= screen.top
+            && window.right >= screen.right
+            && window.bottom >= screen.bottom;
+        if (whole && !maximized) || self.screen_is_fullscreen(screen) {
+            return;
+        }
+        let mirror = self
+            .dock_mirrors
+            .iter()
+            .find(|mirror| mirror.screen == screen);
+        let own = self
+            .stage
+            .as_ref()
+            .filter(|stage| stage.key.screen == screen);
+        let slot = own
+            .and_then(|stage| Self::stage_slot_for(stage, &self.entries, app, 1.0))
+            .or_else(|| {
+                let stage = mirror?.stage.as_ref()?;
+                Self::stage_slot_for(stage, &stage.key.entries, app, 1.0)
+            })
+            .unwrap_or_else(|| {
+                let side = self.config.effective_icon_size() as f32 * monitor.scale;
+                edge_fallback_slot(screen, self.position_on(screen), side, 1.0)
+            });
+        let dock = own
+            .map(|_| self.visual)
+            .or_else(|| mirror.map(|mirror| mirror.visual));
+        let trip = Trip {
+            way,
+            screen,
+            behind: lowest_z_order(dock, self.menubar_hwnd_for(screen)),
+            slot,
+            window,
+            scale: monitor.scale,
+            maximized,
+        };
+        let icon = self.icons.peek(app, "").map(|visual| &visual.icon);
+        if let Some(card) = Card::start(&self.gfx, hwnd, icon, &trip) {
+            self.cards.push(card);
+            self.sweep_cards();
+        }
+    }
+
+    /// Takes down the cards that arrived and waits for the next one.
+    pub(super) fn sweep_cards(&mut self) {
+        let now = Instant::now();
+        self.cards.retain(|card| !card.done(now));
+        let next = self.cards.iter().map(|card| card.time_left(now)).min();
+        // SAFETY: A timer on our own window; set again, it starts over.
+        unsafe {
+            match next {
+                Some(wait) => {
+                    let wait = wait.as_millis() as u32 + 1;
+                    SetTimer(Some(self.input), CARD_TIMER, wait, None);
+                }
+                None => {
+                    let _ = KillTimer(Some(self.input), CARD_TIMER);
+                }
+            }
         }
     }
 

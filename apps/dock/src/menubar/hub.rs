@@ -5,7 +5,7 @@
 
 use anyhow::Result;
 use camdok_config::NotchTab;
-use camdok_shell::system;
+use camdok_shell::{power_mode::PowerMode, system};
 use windows::{
     Win32::System::SystemInformation::GetLocalTime,
     UI::{
@@ -20,6 +20,7 @@ use crate::{
     gfx::{Gfx, Ink, TransportGlyph},
     media::{self, Control as MediaControl, Track},
     strings::own as say,
+    switches::{State, Switch},
 };
 
 use super::{
@@ -41,6 +42,8 @@ use super::{
 pub(super) const HUB_DROP: f32 = 8.0;
 /// Tabs + page + bottom padding.
 const HUB_BODY: f32 = 172.0;
+/// Height of the controls page.
+const CONTROLS: f32 = 160.0;
 const OPEN_WIDTH: f32 = 384.0;
 /// Rounded corners at both ends, keep content out of them.
 const SHOULDER: f32 = 12.0;
@@ -59,6 +62,8 @@ const TIMES: f32 = 101.0;
 const CARD: Color = rgba(21, 22, 25, 255);
 const PILL: Color = rgba(29, 30, 34, 255);
 const TILE: Color = rgba(44, 45, 50, 255);
+/// The filled part of a slider and whatever is on.
+const LIT: Color = rgba(240, 240, 236, 255);
 const AMBER: Color = rgba(255, 159, 10, 255);
 const MUSIC_NOTE: char = '\u{EC4F}';
 const TRACK: Color = rgba(52, 53, 59, 255);
@@ -72,6 +77,7 @@ pub(super) fn body(look: &Look) -> f32 {
     match look.panel {
         Some(Island::Usage) => TABS + look.usage_content_height().min(300.0),
         Some(Island::Shelf) => TABS + shelf_panel::height(&look.shelf),
+        Some(Island::Controls) => TABS + CONTROLS + 10.0,
         _ => 0.0,
     }
     .max(HUB_BODY)
@@ -122,22 +128,96 @@ fn sites() -> [Site; 6] {
     ]
 }
 
-fn controls() -> [Pill; 6] {
+/// A switch of the controls tab.
+struct Tile {
+    symbol: char,
+    name: &'static str,
+    state: String,
+    on: bool,
+    action: IslandAction,
+}
+
+/// What cannot be read or changed from here opens its page in Settings.
+fn tiles(state: &State, muted: Option<bool>) -> [Tile; 6] {
+    let switch = |known: Option<bool>, action, page| match known {
+        Some(_) => IslandAction::Switch(action),
+        None => IslandAction::Launch(page),
+    };
+    let on_off = |known: Option<bool>| {
+        match known {
+            Some(true) => say("Açık", "On"),
+            Some(false) => say("Kapalı", "Off"),
+            None => say("Ayarlar", "Settings"),
+        }
+        .to_owned()
+    };
+    let missing = || say("Yok", "None").to_owned();
+    let microphone = state.microphone_muted.map(|muted| !muted);
     [
-        ('\u{E701}', say("Ağ", "Network"), "ms-settings:network"),
-        (glyph::BLUETOOTH, "Bluetooth", "ms-settings:bluetooth"),
-        (
-            '\u{E708}',
-            say("Gece ışığı", "Night light"),
-            "ms-settings:nightlight",
-        ),
-        (
-            glyph::NOTIFICATIONS,
-            say("Bildirimler", "Notifications"),
-            "ms-settings:notifications",
-        ),
-        ('\u{E7F4}', say("Ekran", "Display"), "ms-settings:display"),
-        ('\u{E7E8}', say("Güç", "Power"), "ms-settings:powersleep"),
+        Tile {
+            symbol: '\u{E708}',
+            name: say("Gece ışığı", "Night light"),
+            state: on_off(state.night_light),
+            on: state.night_light == Some(true),
+            action: switch(state.night_light, Switch::NightLight, "ms-settings:nightlight"),
+        },
+        Tile {
+            symbol: '\u{E7ED}',
+            name: say("Odaklan", "Focus"),
+            state: on_off(state.do_not_disturb),
+            on: state.do_not_disturb == Some(true),
+            action: switch(
+                state.do_not_disturb,
+                Switch::DoNotDisturb,
+                "ms-settings:notifications",
+            ),
+        },
+        Tile {
+            symbol: if muted == Some(true) { glyph::MUTE } else { glyph::VOLUME[3] },
+            name: say("Sustur", "Mute"),
+            state: match muted {
+                Some(true) => say("Sessiz", "Muted"),
+                Some(false) => say("Ses açık", "Sound on"),
+                None => say("Yok", "None"),
+            }
+            .to_owned(),
+            on: muted == Some(true),
+            action: if muted.is_some() {
+                IslandAction::Mute
+            } else {
+                IslandAction::Launch("ms-settings:sound")
+            },
+        },
+        Tile {
+            symbol: '\u{E7F6}',
+            name: say("Ses çıkışı", "Output"),
+            state: state.output.clone().unwrap_or_else(missing),
+            on: false,
+            action: match &state.output {
+                Some(_) => IslandAction::Switch(Switch::NextOutput),
+                None => IslandAction::Launch("ms-settings:sound"),
+            },
+        },
+        Tile {
+            symbol: glyph::MICROPHONE,
+            name: say("Mikrofon", "Microphone"),
+            state: match microphone {
+                Some(_) => on_off(microphone),
+                None => missing(),
+            },
+            on: microphone == Some(true),
+            action: switch(microphone, Switch::Microphone, "ms-settings:sound"),
+        },
+        Tile {
+            symbol: '\u{E9E9}',
+            name: say("Ses girişi", "Input"),
+            state: state.input.clone().unwrap_or_else(missing),
+            on: false,
+            action: match &state.input {
+                Some(_) => IslandAction::Switch(Switch::NextInput),
+                None => IslandAction::Launch("ms-settings:sound"),
+            },
+        },
     ]
 }
 
@@ -365,7 +445,7 @@ impl MenuBar {
         ) else {
             return Ok(());
         };
-        let closed_height = bar_height + px(HUB_DROP);
+        let closed_height = bar_height + px(look.widgets.drop());
         self.triggers_span = span;
         self.closed_island = span;
 
@@ -396,7 +476,8 @@ impl MenuBar {
                     width: span.width(),
                     height: closed_height,
                 };
-                self.draw_hub_panel(gfx, look, layers, width, bar_height, closed, tab)
+                let top = look.panel_top(bar_height);
+                self.draw_hub_panel(gfx, look, layers, width, top, closed, tab)
             }
             None => self.draw_hub_closed(gfx, look, layers, span, closed_height, cover),
         }
@@ -543,7 +624,7 @@ impl MenuBar {
             Island::Notifications => self.draw_hub_toasts(gfx, look, &page, geometry)?,
             Island::Clipboard => self.draw_hub_clips(gfx, look, &page, geometry)?,
             Island::Tools => self.draw_hub_tools(gfx, look, &page, geometry)?,
-            Island::Controls => self.draw_hub_controls(gfx, &page, geometry)?,
+            Island::Controls => self.draw_hub_controls(gfx, look, &page, geometry)?,
             Island::Shortcuts => self.draw_hub_shortcuts(gfx, &page, geometry)?,
             Island::Devices => self.draw_hub_devices(gfx, look, &page, geometry)?,
             Island::Volume | Island::Notice => {}
@@ -926,90 +1007,165 @@ impl MenuBar {
         Ok(())
     }
 
-    /// A tall volume slider and six tiles.
+    /// Brightness and volume, six switches and the power modes.
     fn draw_hub_controls(
         &mut self,
         gfx: &Gfx,
+        look: &Look,
         layers: &VisualCollection,
         geometry: IslandGeometry,
     ) -> Result<()> {
         let px = |v| geometry.px(v);
-        let high = px(128.0);
-        let mut left = px(INSET);
-        if let Some(volume) = self.status.volume {
-            let wide = px(50.0);
-            self.draw_tall_volume(gfx, layers, geometry, (left, wide, high), volume.muted)?;
-            left += wide + px(GAP);
-        }
+        let state = look.switches.clone().unwrap_or_default();
         let gap = px(GAP);
-        let wide = ((geometry.width - px(INSET) - left - 2.0 * gap) / 3.0).floor();
-        let tall = (high - gap) / 2.0;
-        for (index, (symbol, name, target)) in controls().into_iter().enumerate() {
-            let x = left + (index % 3) as f32 * (wide + gap);
+        let bar = px(26.0);
+        let has_power = state.power.is_some();
+        let high = px(CONTROLS) - if has_power { bar + gap } else { 0.0 };
+        let wide = px(48.0);
+        let mut left = px(INSET);
+        if let Some(percent) = self.light_target.or(state.brightness) {
+            let slider = (left, wide, high);
+            let controls = self.draw_tall(gfx, layers, geometry, slider, percent, '\u{E706}', true)?;
+            self.light_controls = Some(controls);
+            left += wide + gap;
+        }
+        if let Some(volume) = self.status.volume {
+            let symbol = if volume.muted { glyph::MUTE } else { glyph::VOLUME[3] };
+            let percent = self.volume_target.unwrap_or(volume.percent);
+            let slider = (left, wide, high);
+            // Before the slider's own area, so that it is the one clicked.
+            let button = px(26.0);
+            self.island_hits.push(geometry.hit(
+                left + (wide - button) / 2.0,
+                high - button - px(3.0),
+                button,
+                button,
+                IslandAction::Mute,
+            ));
+            let controls = self.draw_tall(gfx, layers, geometry, slider, percent, symbol, false)?;
+            self.volume_controls = Some(controls);
+            left += wide + gap;
+        }
+        let tiles = tiles(&state, self.status.volume.map(|volume| volume.muted));
+        let tile = ((geometry.width - px(INSET) - left - 2.0 * gap) / 3.0).floor();
+        let tall = ((high - gap) / 2.0).floor();
+        for (index, item) in tiles.iter().enumerate() {
+            let x = left + (index % 3) as f32 * (tile + gap);
             let y = (index / 3) as f32 * (tall + gap);
-            self.draw_tile(gfx, layers, geometry, (x, y, wide, tall), symbol, name, target)?;
+            self.draw_tile(gfx, layers, geometry, (x, y, tile, tall), item)?;
+        }
+        if let Some(mode) = state.power {
+            self.draw_power(gfx, layers, geometry, (high + gap, bar), mode)?;
         }
         Ok(())
     }
 
-    fn draw_tall_volume(
+    /// Battery, balanced or performance, side by side.
+    fn draw_power(
+        &mut self,
+        gfx: &Gfx,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+        (top, high): (f32, f32),
+        chosen: Option<PowerMode>,
+    ) -> Result<()> {
+        let px = |v| geometry.px(v);
+        let c = &gfx.compositor;
+        let (left, inset) = (px(INSET), px(2.0));
+        let wide = geometry.width - 2.0 * left;
+        add_rounded_box(c, layers, left, top, wide, high, px(10.0), PILL, None)?;
+        let part = ((wide - 2.0 * inset) / 3.0).floor();
+        for (index, (mode, name)) in [
+            (PowerMode::Efficiency, say("Pil", "Battery")),
+            (PowerMode::Balanced, say("Dengeli", "Balanced")),
+            (PowerMode::Performance, say("Performans", "Performance")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let x = left + inset + index as f32 * part;
+            let lit = chosen == Some(mode);
+            if lit {
+                let (y, tall) = (top + inset, high - 2.0 * inset);
+                add_rounded_box(c, layers, x, y, part, tall, px(8.0), LIT, None)?;
+            }
+            let ink = if lit { Ink::Dark } else { Ink::Light };
+            let label = gfx.text_brush_sized(name, geometry.scale, 11.0, true, ink)?;
+            add_visual(
+                c,
+                layers,
+                &label.brush.cast()?,
+                x + (part - label.width) / 2.0,
+                top + (high - label.height) / 2.0,
+                label.width,
+                label.height,
+            )?
+            .SetOpacity(if lit { 1.0 } else { 0.7 })?;
+            self.island_hits.push(geometry.hit(
+                x,
+                top,
+                part,
+                high,
+                IslandAction::Switch(Switch::Power(mode)),
+            ));
+        }
+        Ok(())
+    }
+
+    /// A slider filled from below, its figure on top and `symbol` at the
+    /// bottom.
+    #[expect(clippy::too_many_arguments, reason = "plain drawing helper")]
+    fn draw_tall(
         &mut self,
         gfx: &Gfx,
         layers: &VisualCollection,
         geometry: IslandGeometry,
         (left, wide, high): (f32, f32, f32),
-        muted: bool,
-    ) -> Result<()> {
+        percent: u8,
+        symbol: char,
+        light: bool,
+    ) -> Result<VolumeControls> {
         let px = |v| geometry.px(v);
         let c = &gfx.compositor;
         let radius = px(14.0);
-        let percent = self.volume_target.or(self.status.volume.map(|volume| volume.percent));
-        let percent = percent.unwrap_or(0);
         add_rounded_box(c, layers, left, 0.0, wide, high, radius, PILL, None)?;
-        let (_, fill) = retained_rounded_box(
+        let (_, fill) =
+            retained_rounded_box(c, layers, left, 0.0, wide, high, radius, LIT, None)?;
+        let (ink, below) = VolumeControls::tall_inks(percent);
+        let sign = gfx.glyph_brush(&[(symbol, 1.0)], geometry.scale * 0.9, below)?;
+        let sign = add_visual(
             c,
             layers,
-            left,
-            0.0,
-            wide,
-            high,
-            radius,
-            rgba(240, 240, 236, 255),
-            None,
+            &sign.brush.cast()?,
+            (left + (wide - sign.width) / 2.0).round(),
+            (high - px(8.0) - sign.height).round(),
+            sign.width,
+            sign.height,
         )?;
-        let symbol = if muted { glyph::MUTE } else { glyph::VOLUME[3] };
-        let ink = if percent > 22 { Ink::Dark } else { Ink::Light };
-        let speaker = gfx.glyph_brush(&[(symbol, 1.0)], geometry.scale * 0.9, ink)?;
-        let button = px(26.0);
-        add_visual(
+        let label =
+            gfx.text_brush_sized(&format!("{percent}%"), geometry.scale, 10.5, true, ink)?;
+        let value = add_visual(
             c,
             layers,
-            &speaker.brush.cast()?,
-            left + (wide - speaker.width) / 2.0,
-            high - px(8.0) - speaker.height,
-            speaker.width,
-            speaker.height,
+            &label.brush.cast()?,
+            (left + (wide - label.width) / 2.0).round(),
+            px(7.0),
+            label.width,
+            label.height,
         )?;
-        self.island_hits.push(geometry.hit(
-            left + (wide - button) / 2.0,
-            high - button - px(3.0),
-            button,
-            button,
-            IslandAction::Mute,
-        ));
         let mut controls = VolumeControls {
             fill,
-            value: None,
+            value: Some(value),
             geometry,
             length: high,
             thick: wide,
             radius,
             horizontal: false,
+            tall: Some((left, sign, symbol)),
             position_percent: None,
             label_percent: percent,
         };
         controls.move_to(percent)?;
-        self.volume_controls = Some(controls);
         self.island_hits.push(geometry.hit(
             left,
             0.0,
@@ -1020,43 +1176,58 @@ impl MenuBar {
                 end: geometry.top,
                 across: geometry.left + left + wide / 2.0,
                 horizontal: false,
+                light,
             }),
         ));
-        Ok(())
+        Ok(controls)
     }
 
-    /// Icon on a disc with its name under it.
-    #[expect(clippy::too_many_arguments, reason = "plain drawing helper")]
+    /// Icon on a disc, lit while on, with the name and state under it.
     fn draw_tile(
         &mut self,
         gfx: &Gfx,
         layers: &VisualCollection,
         geometry: IslandGeometry,
         (x, y, wide, high): (f32, f32, f32, f32),
-        symbol: char,
-        name: &str,
-        target: &'static str,
+        tile: &Tile,
     ) -> Result<()> {
         let px = |v| geometry.px(v);
         let c = &gfx.compositor;
-        add_rounded_box(c, layers, x, y, wide, high, px(14.0), PILL, None)?;
-        let side = px(24.0);
-        let (left, top) = (x + px(9.0), y + px(8.0));
-        add_rounded_box(c, layers, left, top, side, side, side / 2.0, TILE, None)?;
-        draw_glyph(gfx, layers, symbol, geometry.scale * 0.75, (left, top, side, side), 1.0)?;
-        let room = (wide - px(16.0)).max(px(1.0));
-        let label = gfx.text_brush_fitted(name, geometry.scale, 11.0, true, Ink::Light, room)?;
+        add_rounded_box(c, layers, x, y, wide, high, px(12.0), PILL, None)?;
+        let side = px(22.0);
+        let (left, top) = (x + px(7.0), y + px(6.0));
+        let (disc, ink) = if tile.on { (LIT, Ink::Dark) } else { (TILE, Ink::Light) };
+        add_rounded_box(c, layers, left, top, side, side, side / 2.0, disc, None)?;
+        let sign = gfx.glyph_brush(&[(tile.symbol, 1.0)], geometry.scale * 0.72, ink)?;
         add_visual(
             c,
             layers,
-            &label.brush.cast()?,
-            x + px(9.0),
-            y + high - px(8.0) - label.height,
-            label.width,
-            label.height,
+            &sign.brush.cast()?,
+            (left + (side - sign.width) / 2.0).round(),
+            (top + (side - sign.height) / 2.0).round(),
+            sign.width,
+            sign.height,
         )?;
+        let room = (wide - px(12.0)).max(px(1.0));
+        let name =
+            gfx.text_brush_fitted(tile.name, geometry.scale, 10.5, true, Ink::Light, room)?;
+        let state =
+            gfx.text_brush_fitted(&tile.state, geometry.scale, 9.5, false, Ink::Light, room)?;
+        let last = y + high - px(5.0) - state.height;
+        for (label, down, opacity) in [(&name, last - name.height, 1.0), (&state, last, 0.55)] {
+            add_visual(
+                c,
+                layers,
+                &label.brush.cast()?,
+                left,
+                down.round(),
+                label.width,
+                label.height,
+            )?
+            .SetOpacity(opacity)?;
+        }
         self.island_hits
-            .push(geometry.hit(x, y, wide, high, IslandAction::Launch(target)));
+            .push(geometry.hit(x, y, wide, high, tile.action));
         Ok(())
     }
 
@@ -1506,7 +1677,7 @@ mod tests {
         let clips = crate::clips::KEPT.div_ceil(3) as f32;
         assert!(HEAD + clips * (51.0 + 4.0) <= page);
         assert!(TIMES + 20.0 <= page);
-        assert_eq!((sites().len(), controls().len()), (6, 6));
+        assert_eq!(sites().len(), 6);
     }
 
     #[test]

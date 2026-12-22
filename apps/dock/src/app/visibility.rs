@@ -311,7 +311,10 @@ impl App {
         }
         // From the settings, not the live bar: at startup the dock is placed
         // before the bar exists, and it must not move once the bar appears.
-        if !self.config.menu_bar || self.config.menu_bar_auto_hide {
+        if !self.config.menu_bar
+            || self.config.menu_bar_auto_hide
+            || self.config.notch_only()
+        {
             return 0;
         }
         // With a copy of the bar on every display, each display has one.
@@ -742,7 +745,8 @@ impl App {
             }
             // Intelligent hiding (issue #61): the same test as the dock's,
             // against the bar's strip.
-            let covered = self.config.menu_bar_smart_hide
+            let smart = self.config.menu_bar_smart_hide && !self.config.notch_only();
+            let covered = smart
                 && self.windows.iter().any(|window| window.hwnd == front)
                 && tracker::visible_rect(front)
                     .is_some_and(|rect| rects_overlap(bar.bounds(), rect));
@@ -750,7 +754,7 @@ impl App {
                 camdok_shell::log::line(&format!("ocultación inteligente de la barra: {error:#}"));
             }
             // The copies on the other displays, each for its own display.
-            let front_rect = (self.config.menu_bar_smart_hide
+            let front_rect = (smart
                 && self.windows.iter().any(|window| window.hwnd == front))
             .then(|| tracker::visible_rect(front))
             .flatten();

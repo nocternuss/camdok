@@ -66,13 +66,35 @@ $calar = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-
 $is = Start-Process "$Program\camdok.exe" -PassThru
 Start-Sleep 8
 $orta = [int]($ekran.Width / 2)
+Move-To $orta 600
+# An app opening and closing, as a row of small pictures of the movement.
+function Save-Motion($ad) {
+    $kareler = New-Object Collections.ArrayList
+    $saat = [Diagnostics.Stopwatch]::StartNew()
+    while ($saat.ElapsedMilliseconds -lt 2600 -and $kareler.Count -lt 60) {
+        $b = New-Object Drawing.Bitmap $ekran.Width, $ekran.Height
+        $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $g.Dispose()
+        $k = New-Object Drawing.Bitmap $b, 480, 270; $b.Dispose()
+        [void]$kareler.Add(@($saat.ElapsedMilliseconds, $k)); Start-Sleep -Milliseconds 15
+    }
+    $tuval = New-Object Drawing.Bitmap 2400, ([int][math]::Ceiling($kareler.Count / 5) * 270)
+    $g = [Drawing.Graphics]::FromImage($tuval); $yazi = New-Object Drawing.Font 'Arial', 14
+    foreach ($i in 0..($kareler.Count - 1)) {
+        $x = ($i % 5) * 480; $y = [math]::Floor($i / 5) * 270
+        $g.DrawImage($kareler[$i][1], $x, $y, 480, 270)
+        $g.DrawString("$($kareler[$i][0]) ms", $yazi, [Drawing.Brushes]::Yellow, $x + 4, $y + 4)
+    }
+    $tuval.Save((Join-Path $Cikti "$ad.png")); $g.Dispose(); $tuval.Dispose(); "resim $ad"
+}
+$not = Start-Process notepad -PassThru; Save-Motion '0-acilis'
+Start-Sleep 1; [void]$not.CloseMainWindow(); Save-Motion '0-kapanis'
 $not = Start-Process notepad -PassThru; Start-Sleep 3
 Move-To $orta 600; Start-Sleep 1; Save-Shot '1-masaustu'
 Move-To $orta 14; Start-Sleep 2; Save-Shot '2-centik'
-# The tabs sit on one centred line under the bar.
+# The tabs sit on one centred line at the top of the panel.
 $n = 10; $adim = 21
 foreach ($i in 1..($n - 2)) {
-    Invoke-Click ([int]($orta - ($n * $adim + 9) / 2 + $i * $adim + 10)) 42
+    Invoke-Click ([int]($orta - ($n * $adim + 9) / 2 + $i * $adim + 10)) 20
     Start-Sleep -Milliseconds 900; Save-Shot ('3-sekme-{0:00}' -f $i)
 }
 Stop-Process -Id $not.Id -ErrorAction SilentlyContinue
@@ -97,6 +119,7 @@ Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAct
 # Both bars hidden until the pointer reaches them, and most items turned off.
 Start-Process "$Program\camdok.exe" '--quit' -Wait; Start-Sleep 3
 $ayar = Get-Content "$dizin\config.json" -Raw | ConvertFrom-Json
+$ayar | Add-Member -Force menuBarNotchOnly $false
 $ayar | Add-Member -Force autoHide $true; $ayar | Add-Member -Force menuBarAutoHide $true
 $ayar | Add-Member -Force menuBarHiddenItems @('appName', 'controlCenter', 'network', 'hiddenIcons')
 $ayar | ConvertTo-Json -Depth 9 | Set-Content "$dizin\config.json" -Encoding utf8

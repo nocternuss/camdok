@@ -218,6 +218,9 @@ impl MenuBar {
             wheel_level: None,
             touchpad_at: None,
             volume_controls: None,
+            light_controls: None,
+            light_target: None,
+            region: None,
             progress_controls: None,
             progress_timer: false,
             usage_scroll: 0.0,
@@ -436,7 +439,7 @@ impl MenuBar {
     /// are maximized below it: only while it neither auto-hides nor hides
     /// intelligently.
     pub(super) fn reserves(&self) -> bool {
-        !self.hide_setting && !self.smart
+        !self.hide_setting && !self.smart && !self.widgets.notch_only
     }
 
     /// Where the bar is on screen, shown or not.
@@ -901,6 +904,7 @@ impl MenuBar {
 
 impl Drop for MenuBar {
     fn drop(&mut self) {
+        crate::switches::close(self.hwnd);
         self.music_meter = None;
         self.tray_registry = None;
         self.tray = None;

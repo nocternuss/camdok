@@ -78,7 +78,7 @@ use crate::{
     accessories,
     appearance::{self, Glass, Material},
     bluetooth,
-    gfx::Gfx,
+    gfx::{Gfx, Ink},
     mascot,
     media::{self, Control as MediaControl, Track},
     scene::Theme,
@@ -126,6 +126,7 @@ const VOLUME_CAPTURE_LOST: u32 = WM_APP + 31;
 const AUDIO_CHANGED: u32 = WM_APP + 32;
 const AUDIO_TICK: u32 = WM_APP + 33;
 const BLUETOOTH_CHANGED: u32 = WM_APP + 34;
+const SWITCHES_CHANGED: u32 = WM_APP + 58;
 const MUSIC_LEVELS_CHANGED: u32 = WM_APP + 54;
 const MUSIC_FOCUS_LOST: u32 = WM_APP + 35;
 const VOLUME_TIMER: usize = 4;
@@ -314,6 +315,8 @@ pub struct MenuBarWidgets {
     /// Height of the bar and width of the closed notch, in logical pixels.
     pub bar_height: u8,
     pub notch_width: u16,
+    /// See `Config::menu_bar_notch_only`.
+    pub notch_only: bool,
     /// Size of the tabbed panel, per cent.
     pub panel_size: u8,
     /// Claude Code notices under the island.
@@ -361,6 +364,7 @@ impl Default for MenuBarWidgets {
             clock_size: 13,
             bar_height: HEIGHT as u8,
             notch_width: 330,
+            notch_only: false,
             panel_size: 100,
             claude_notices: false,
             island_merged: false,
@@ -375,6 +379,26 @@ impl Default for MenuBarWidgets {
 }
 
 impl MenuBarWidgets {
+    /// How far the closed notch hangs below the bar, in DIPs.
+    fn drop(self) -> f32 {
+        if self.notch_only { 0.0 } else { hub::HUB_DROP }
+    }
+
+    /// Only the notch, with none of the bar's items around it.
+    pub fn alone(self) -> Self {
+        Self {
+            notch_only: true,
+            hub: true,
+            circle: false,
+            circle_menu: false,
+            system_monitor: false,
+            notifications: false,
+            window_tint: false,
+            hidden_items: u16::MAX,
+            ..self
+        }
+    }
+
     pub fn shows(&self, tab: NotchTab) -> bool {
         self.hidden_tabs & 1 << tab as u8 == 0
     }
@@ -405,6 +429,8 @@ struct Look {
     monitor: Option<[String; 4]>,
     /// (CPU, RAM) in percent, only while the tools tab is open.
     hub_load: Option<(Option<u8>, Option<u8>)>,
+    /// What the controls tab switches, only while it is open.
+    switches: Option<crate::switches::State>,
     /// Filled in only while their tab is open.
     toasts: Vec<Toast>,
     clips: Vec<Arc<str>>,
@@ -567,6 +593,16 @@ impl Look {
         }
     }
 
+    /// Where the open panel's content starts: under the bar's row, or right
+    /// at the top when there is no bar.
+    fn panel_top(&self, bar_height: f32) -> f32 {
+        if self.widgets.notch_only && self.panel.is_some_and(Island::is_tab) {
+            (6.0 * self.scale).round()
+        } else {
+            bar_height
+        }
+    }
+
     fn panel_height(&self) -> f32 {
         let natural = self.panel_content_height();
         if self.panel == Some(Island::Usage) {
@@ -662,6 +698,8 @@ struct VolumeTrack {
     end: f32,
     across: f32,
     horizontal: bool,
+    /// Sets the brightness, not the volume.
+    light: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -678,7 +716,9 @@ enum IslandAction {
     Settings,
     Media(MediaControl),
     Player(u64),
+    /// The volume, or the brightness of the screen.
     Volume(VolumeTrack),
+    Switch(crate::switches::Switch),
     Seek(Span),
     Mute,
     Refresh,
@@ -804,6 +844,9 @@ struct VolumeControls {
     thick: f32,
     radius: f32,
     horizontal: bool,
+    /// Left edge and symbol of a tall slider, whose figure and symbol turn
+    /// dark over its filled part.
+    tall: Option<(f32, SpriteVisual, char)>,
     position_percent: Option<u8>,
     label_percent: u8,
 }
@@ -922,23 +965,40 @@ impl VolumeControls {
         Ok(())
     }
 
+    /// Ink of the figure on top and of the symbol at the bottom of a tall
+    /// slider.
+    fn tall_inks(percent: u8) -> (Ink, Ink) {
+        let over = |edge| if percent > edge { Ink::Dark } else { Ink::Light };
+        (over(84), over(18))
+    }
+
     fn paint(&mut self, gfx: &Gfx, percent: u8) -> Result<()> {
         self.move_to(percent)?;
         if let Some(value) = &self.value
             && self.label_percent != percent
         {
+            let (ink, below) = Self::tall_inks(percent);
+            if let Some((_, visual, symbol)) = &self.tall
+                && below != Self::tall_inks(self.label_percent).1
+            {
+                let brush = gfx.glyph_brush(&[(*symbol, 1.0)], self.geometry.scale * 0.9, below)?;
+                visual.SetBrush(&brush.brush.cast::<CompositionBrush>()?)?;
+            }
             let label = gfx.text_brush_sized(
                 &format!("{percent}%"),
                 self.geometry.scale,
                 10.5,
-                false,
-                self.geometry.ink(),
+                self.tall.is_some(),
+                if self.tall.is_some() { ink } else { self.geometry.ink() },
             )?;
             value.SetBrush(&label.brush.cast::<CompositionBrush>()?)?;
             value.SetSize(Vector2::new(label.width, label.height))?;
             value.SetOffset(Vector3::new(
-                (self.geometry.width - label.width) / 2.0,
-                self.geometry.px(12.0),
+                self.tall.as_ref().map_or(
+                    (self.geometry.width - label.width) / 2.0,
+                    |(left, ..)| (left + (self.thick - label.width) / 2.0).round(),
+                ),
+                self.geometry.px(if self.tall.is_some() { 7.0 } else { 12.0 }),
                 0.0,
             ))?;
             self.label_percent = percent;
@@ -1072,6 +1132,11 @@ pub struct MenuBar {
     /// The last movement of a touchpad over the volume.
     touchpad_at: Option<Instant>,
     volume_controls: Option<VolumeControls>,
+    /// The brightness slider, and where it is being dragged to.
+    light_controls: Option<VolumeControls>,
+    light_target: Option<u8>,
+    /// The part of the window that exists, while there is only the notch.
+    region: Option<RECT>,
     progress_controls: Option<ProgressControls>,
     progress_timer: bool,
     usage_scroll: f32,
@@ -1187,6 +1252,7 @@ pub enum MirrorEvent {
     Scroll(POINT, i16),
     VolumeFlush,
     ProgressTick,
+    SwitchesChanged,
     Dismiss,
     /// The secondary display's DPI changed; refresh this copy at its new scale.
     DpiChanged,

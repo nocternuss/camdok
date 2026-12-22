@@ -145,7 +145,7 @@ pub struct Placement {
     pub behind: Option<HWND>,
 }
 
-fn show_overlay(overlay: HWND, behind: Option<HWND>) -> windows::core::Result<()> {
+pub(crate) fn show_overlay(overlay: HWND, behind: Option<HWND>) -> windows::core::Result<()> {
     // SAFETY: Our own overlay. Showing and stacking are one operation: showing
     // at the top first can expose a full-window copy over the Dock for a frame.
     unsafe {
@@ -504,7 +504,10 @@ fn create_window(screen: RECT) -> Option<HWND> {
 }
 
 /// The window the strips are drawn on, with the root of its visual tree.
-fn create_overlay(gfx: &Gfx, screen: RECT) -> Option<(HWND, DesktopWindowTarget, ContainerVisual)> {
+pub(crate) fn create_overlay(
+    gfx: &Gfx,
+    screen: RECT,
+) -> Option<(HWND, DesktopWindowTarget, ContainerVisual)> {
     let overlay = create_window(screen)?;
     // SAFETY: `overlay` is the live window created above; it is destroyed
     // here on failure, or by `Flight::drop`.

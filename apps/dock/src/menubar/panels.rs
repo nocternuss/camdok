@@ -1452,6 +1452,7 @@ impl MenuBar {
             thick: px(4.0),
             radius: px(2.0),
             horizontal: true,
+            tall: None,
             position_percent: None,
             label_percent: percent,
         };
@@ -1467,6 +1468,7 @@ impl MenuBar {
                 end: geometry.left + start + length,
                 across: geometry.top + center_y,
                 horizontal: true,
+                light: false,
             }),
         ));
         Ok(())
@@ -1554,6 +1556,7 @@ impl MenuBar {
                 thick: px(4.0),
                 radius: px(2.0),
                 horizontal: false,
+                tall: None,
                 position_percent: None,
                 label_percent: percent,
             };
@@ -1569,6 +1572,7 @@ impl MenuBar {
                     end: geometry.top + top,
                     across: geometry.left + geometry.width / 2.0,
                     horizontal: false,
+                    light: false,
                 }),
             ));
         }

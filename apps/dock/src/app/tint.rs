@@ -29,6 +29,7 @@ impl App {
     pub(super) fn update_bar_tint(&mut self) -> Result<()> {
         PENDING.store(false, Ordering::Relaxed);
         let wanted = self.config.menu_bar_window_tint
+            && !self.config.notch_only()
             && !self.config.menu_bar_auto_hide
             && !self.config.menu_bar_smart_hide;
         let Some(bar) = &mut self.menubar else {

@@ -89,6 +89,7 @@ use crate::{
     assets::Visuals,
     edge_watch::EdgeWatch,
     flight::{Flight, Snapshot},
+    launch_card::Card,
     folder_stack_view::FolderStackView,
     gfx::{Gfx, LabelBrush},
     group_view::{DragGhost, GroupView},
@@ -114,7 +115,7 @@ pub use events::{
     menu_bar_monitor_tick, menu_bar_music_char, menu_bar_music_focus_lost, menu_bar_music_key,
     menu_bar_music_levels_changed, menu_bar_pointer_moved, menu_bar_progress_tick,
     menu_bar_registry_changed, menu_bar_scrolled, menu_bar_seconds_tick, menu_bar_shelf_changed,
-    menu_bar_shelf_drag, menu_bar_slider_press, menu_bar_slider_release, menu_bar_tick,
+    menu_bar_shelf_drag, menu_bar_slider_press, menu_bar_slider_release, menu_bar_switches_changed, menu_bar_tick,
     menu_bar_tray_changed, menu_bar_tray_context, menu_bar_volume_flush, multi_window_view_dismiss,
     multi_window_view_middle_click, multi_window_view_press, multi_window_view_release,
     multi_window_view_scroll, multi_window_view_tick,
@@ -306,6 +307,8 @@ const BREAK_CHECK_MS: u32 = 60_000;
 /// minimize, and the window going down must keep its waiting thumbnail.
 const STAND_IN_TIMER: usize = 25;
 const STAND_IN_DELAY_MS: u32 = 100;
+/// Takes down the cards of opened and closed windows (`launch_card`).
+const CARD_TIMER: usize = 27;
 const DRAG_POLL_MS: u32 = 16;
 
 /// Screen-edge strip that reveals a hidden dock, in physical pixels.
@@ -945,6 +948,10 @@ pub(crate) struct App {
     thumbnails: Thumbnails,
     /// Genie animations in progress.
     flights: Vec<Flight>,
+    /// Windows opening or closing right now.
+    cards: Vec<Card>,
+    /// Windows just created but not on screen yet, as Store apps are.
+    awaited: Vec<(isize, Instant)>,
     /// What the windows minimized with the genie looked like, oldest first.
     snapshots: Vec<(isize, Snapshot)>,
     menubar: Option<MenuBar>,

@@ -118,6 +118,39 @@ impl WindowTracker {
         false
     }
 
+    fn app_of(&mut self, hwnd: HWND) -> Option<String> {
+        let key = hwnd.0 as isize;
+        if self.ignored_helpers.contains(&key) {
+            return None;
+        }
+        if let Some(id) = self.app_ids.get(&key) {
+            return Some(id.clone());
+        }
+        match resolve_app_id(hwnd) {
+            ResolvedApp::Id(id) => {
+                self.app_ids.insert(key, id.clone());
+                Some(id)
+            }
+            ResolvedApp::OwnHelper => {
+                self.ignored_helpers.insert(key);
+                None
+            }
+            // A newly created UWP app may not have declared an identifier
+            // yet: do not cache it so the lookup can be retried.
+            ResolvedApp::Pending => None,
+        }
+    }
+
+    /// The app of one window, if it is one the dock lists, without looking at
+    /// the others.
+    pub fn app_window(&mut self, hwnd: isize) -> Option<String> {
+        let hwnd = HWND(hwnd as *mut _);
+        if !is_app_window(hwnd, false) {
+            return None;
+        }
+        self.app_of(hwnd)
+    }
+
     pub fn list(&mut self) -> Vec<TrackedWindow> {
         self.list_with_workspaces(false)
     }
@@ -147,30 +180,9 @@ impl WindowTracker {
             .iter()
             .copied()
             .filter_map(|hwnd| {
-                let key = hwnd.0 as isize;
-                if self.ignored_helpers.contains(&key) {
-                    return None;
-                }
-                let app_id = match self.app_ids.get(&key) {
-                    Some(id) => id.clone(),
-                    // A newly created UWP app may not have declared an
-                    // identifier yet (`Pending`): do not cache it so the
-                    // lookup can be retried.
-                    None => match resolve_app_id(hwnd) {
-                        ResolvedApp::Id(id) => {
-                            self.app_ids.insert(key, id.clone());
-                            id
-                        }
-                        ResolvedApp::OwnHelper => {
-                            self.ignored_helpers.insert(key);
-                            return None;
-                        }
-                        ResolvedApp::Pending => return None,
-                    },
-                };
                 Some(TrackedWindow {
-                    hwnd: key,
-                    app_id,
+                    hwnd: hwnd.0 as isize,
+                    app_id: self.app_of(hwnd)?,
                     minimized: unsafe { IsIconic(hwnd).as_bool() },
                 })
             })

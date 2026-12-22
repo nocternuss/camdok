@@ -17,6 +17,7 @@ use windows::{
             DEVICE_STATE_ACTIVE, EDataFlow, ERole, IMMDevice, IMMDeviceEnumerator,
             MMDeviceEnumerator, eCapture, eCommunications, eConsole, eMultimedia, eRender,
         },
+        Media::Audio::Endpoints::IAudioEndpointVolume,
         System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree, STGM_READ},
     },
     core::{GUID, HSTRING, PCWSTR},
@@ -206,6 +207,30 @@ fn set_roles(id: &str, roles: &[ERole]) -> windows::core::Result<()> {
         }
     }
     Ok(())
+}
+
+fn endpoint(flow: Flow) -> windows::core::Result<IAudioEndpointVolume> {
+    // SAFETY: COM is initialized on the caller's thread.
+    unsafe {
+        let enumerator: IMMDeviceEnumerator =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        enumerator
+            .GetDefaultAudioEndpoint(flow.data(), eConsole)?
+            .Activate(CLSCTX_ALL, None)
+    }
+}
+
+/// Whether the device apps use for `flow` is muted; `None` without one.
+#[must_use]
+pub fn muted(flow: Flow) -> Option<bool> {
+    // SAFETY: A query on a live object.
+    let muted = unsafe { endpoint(flow).ok()?.GetMute() }.ok()?;
+    Some(muted.as_bool())
+}
+
+pub fn set_muted(flow: Flow, muted: bool) -> windows::core::Result<()> {
+    // SAFETY: The event context is optional.
+    unsafe { endpoint(flow)?.SetMute(muted, std::ptr::null()) }
 }
 
 #[cfg(test)]
