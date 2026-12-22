@@ -89,6 +89,8 @@ foreach ($kez in 1, 3) {
     Get-Process camdok-settings -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
 }
 Get-Process camdok* | ForEach-Object { "$($_.Name) $($_.Id) $([math]::Round($_.PrivateMemorySize64 / 1MB, 1)) MB" }
+Stop-Process -Id $calar.Id -ErrorAction SilentlyContinue; Start-Sleep 12
+Move-To $orta 600; Start-Sleep 1; Move-To $orta 14; Start-Sleep 2; Save-Shot '6-muzik-yok'
 Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 40 -ErrorAction SilentlyContinue
 Start-Process "$Program\camdok.exe" '--quit' -Wait
 Stop-Process -Id $calar.Id -ErrorAction SilentlyContinue

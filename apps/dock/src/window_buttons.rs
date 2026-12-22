@@ -313,7 +313,7 @@ impl Drop for Buttons {
 /// Windows does not let us send clicks to a program running as administrator,
 /// and our own settings window has no use for them.
 fn leave_alone(pid: u32) -> bool {
-    launcher::process_is_elevated(pid)
+    (launcher::process_is_elevated(pid) && !launcher::process_is_elevated(std::process::id()))
         || tracker::process_image(pid).is_none_or(|image| {
             image
                 .to_ascii_lowercase()

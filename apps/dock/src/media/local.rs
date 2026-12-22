@@ -1262,7 +1262,7 @@ fn read_embedded_artwork(path: &Path) -> Option<Arc<IconImage>> {
         return None;
     }
     imagery::decode(&raw_bytes, 128, 16_000_000)
-        .map(imagery::circular)
+        .map(imagery::rounded)
         .map(Arc::new)
 }
 

@@ -95,17 +95,24 @@ pub fn decode_frame(bytes: &[u8], index: u32, side: u32, max_pixels: u64) -> Opt
     }
 }
 
-/// Center crop and antialias the edge once, before sharing the image with UI.
+/// Center crop to a square with rounded corners, antialiased once before the
+/// image is shared with the UI.
 #[must_use]
-pub fn circular(image: IconImage) -> IconImage {
+pub fn rounded(image: IconImage) -> IconImage {
     let side = image.width.min(image.height);
     let (left, top) = ((image.width - side) / 2, (image.height - side) / 2);
     let mut bgra = Vec::with_capacity((side * side * 4) as usize);
-    let radius = side as f32 / 2.0;
+    let radius = side as f32 * 0.15;
+    let far = side as f32 - radius;
     for y in 0..side {
         for x in 0..side {
             let offset = (((y + top) * image.width + x + left) * 4) as usize;
-            let distance = (x as f32 + 0.5 - radius).hypot(y as f32 + 0.5 - radius);
+            // How far past the nearest corner's centre; zero along the sides.
+            let past = |at: u32| {
+                let at = at as f32 + 0.5;
+                (radius - at).max(at - far).max(0.0)
+            };
+            let distance = past(x).hypot(past(y));
             let coverage = (radius - distance + 0.5).clamp(0.0, 1.0);
             for channel in &image.bgra[offset..offset + 4] {
                 bgra.push((f32::from(*channel) * coverage).round() as u8);
@@ -250,7 +257,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn circular_crop_preserves_the_center_and_premultiplied_alpha() {
+    fn rounded_crop_preserves_the_center_and_premultiplied_alpha() {
         let image = IconImage {
             width: 12,
             height: 8,
@@ -258,13 +265,13 @@ mod tests {
                 .flat_map(|i| [(i % 12) as u8, 20, 40, 128])
                 .collect(),
         };
-        let circle = circular(image);
+        let circle = rounded(image);
         assert_eq!((circle.width, circle.height), (8, 8));
         assert_eq!(
             &circle.bgra[(4 * 8 + 4) * 4..(4 * 8 + 4) * 4 + 4],
             &[6, 20, 40, 128]
         );
-        assert_eq!(&circle.bgra[..4], &[0, 0, 0, 0]);
+        assert!(circle.bgra[3] < 128);
         assert!(
             circle
                 .bgra

@@ -302,7 +302,7 @@ pub fn artwork(track: &Track) -> Option<&IconImage> {
                     128,
                     1_000_000,
                 )
-                .map(imagery::circular)
+                .map(imagery::rounded)
             })
             .as_ref()
     })
@@ -340,7 +340,7 @@ fn read_artwork_hashed(thumbnail: IRandomAccessStreamReference) -> Option<(Arc<I
         hasher.finish()
     };
     imagery::decode(&bytes, 128, 16_000_000)
-        .map(imagery::circular)
+        .map(imagery::rounded)
         .map(|image| (Arc::new(image), hash))
 }
 

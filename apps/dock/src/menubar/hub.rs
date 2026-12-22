@@ -17,7 +17,7 @@ use windows_numerics::{Vector2, Vector3};
 
 use crate::{
     gfx::{Gfx, Ink, TransportGlyph},
-    media::{Control as MediaControl, Track},
+    media::{self, Control as MediaControl, Track},
     strings::own as say,
 };
 
@@ -726,8 +726,17 @@ impl MenuBar {
             }
             x += size + px(6.0);
         }
-        // Arrows to switch players, only if more than one is running.
+        // Arrows to switch players, only if more than one has something to
+        // play: the built-in player is always listed.
+        let others = track
+            .players
+            .iter()
+            .filter(|player| player.id != media::LOCAL_PLAYER_ID || player.playing)
+            .count();
         for (direction, symbol) in [(-1, '\u{E76B}'), (1, '\u{E76C}')] {
+            if others < 2 {
+                break;
+            }
             if let Some(id) = track.adjacent_player(direction) {
                 let label = gfx.glyph_brush(&[(symbol, 0.75)], scale, ink)?;
                 add_visual(

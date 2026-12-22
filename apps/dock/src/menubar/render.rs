@@ -699,7 +699,7 @@ impl MenuBar {
                         track_title(track),
                         &track.artist,
                         trigger_side,
-                        trigger_side as f32 / 2.0,
+                        trigger_side as f32 * 0.25,
                     )?,
                 };
                 self.cover = Some((trigger_key, brush));

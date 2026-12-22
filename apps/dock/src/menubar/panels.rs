@@ -1581,7 +1581,7 @@ impl MenuBar {
     ) -> Result<()> {
         let px = |v| geometry.px(v);
         let c = &gfx.compositor;
-        let left = px(if beside { 74.0 } else { 26.0 });
+        let left = px(if beside { 66.0 } else { 26.0 });
         let width = (geometry.width - 2.0 * left).max(px(1.0));
         let Some(timeline) = track.timeline else {
             let text = if self.status.volume.is_some() {
