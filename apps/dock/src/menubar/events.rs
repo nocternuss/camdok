@@ -12,6 +12,7 @@ use camdok_shell::{
 use std::time::{Duration, Instant};
 use windows::Win32::{
     Foundation::{HWND, POINT, RECT, SYSTEMTIME},
+    System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
     System::SystemInformation::GetLocalTime,
     UI::{
         Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent},
@@ -314,9 +315,20 @@ impl MenuBar {
                         x: self.bounds.left + x as i32,
                         y: self.bounds.top + y as i32,
                     };
-                    if let Err(error) = launcher::open_from(target, origin) {
-                        camdok_shell::log::line(&format!("çentik: `{target}`: {error}"));
-                    }
+                    // Opening takes up to a second and handles messages
+                    // meanwhile, which the dock would have to drop: the new
+                    // window's among them.
+                    std::thread::spawn(move || {
+                        // SAFETY: COM for this thread, given back at its end.
+                        let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+                        if let Err(error) = launcher::open_from(target, origin) {
+                            camdok_shell::log::line(&format!("çentik: `{target}`: {error}"));
+                        }
+                        if com.is_ok() {
+                            // SAFETY: Balances the call above.
+                            unsafe { CoUninitialize() };
+                        }
+                    });
                     return self.dismiss_island(gfx);
                 }
                 IslandAction::Toast(index) => {

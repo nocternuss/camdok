@@ -11,6 +11,7 @@ Add-Type @'
 using System; using System.Text; using System.Diagnostics; using System.Runtime.InteropServices;
 public static class Fare {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
   delegate bool Each(IntPtr h, IntPtr l);
@@ -52,6 +53,8 @@ public static class Fare {
 }
 '@
 [void][Fare]::SetProcessDPIAware()
+# Servers come with animations off.
+[void][Fare]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3)
 $ekran = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 "ekran $($ekran.Width)x$($ekran.Height)"
 

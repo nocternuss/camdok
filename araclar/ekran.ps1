@@ -11,6 +11,7 @@ Add-Type @'
 using System; using System.Text; using System.Diagnostics; using System.Runtime.InteropServices;
 public static class Fare {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
   delegate bool Each(IntPtr h, IntPtr l);
@@ -33,6 +34,8 @@ public static class Fare {
 }
 '@
 [void][Fare]::SetProcessDPIAware()
+# Servers come with animations off.
+[void][Fare]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3)
 $ekran = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 "ekran $($ekran.Width)x$($ekran.Height)"
 
@@ -71,7 +74,7 @@ Move-To $orta 600
 function Save-Motion($ad) {
     $kareler = New-Object Collections.ArrayList
     $saat = [Diagnostics.Stopwatch]::StartNew()
-    while ($saat.ElapsedMilliseconds -lt 2600 -and $kareler.Count -lt 60) {
+    while ($saat.ElapsedMilliseconds -lt 4000 -and $kareler.Count -lt 80) {
         $b = New-Object Drawing.Bitmap $ekran.Width, $ekran.Height
         $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $g.Dispose()
         $k = New-Object Drawing.Bitmap $b, 480, 270; $b.Dispose()
@@ -86,7 +89,8 @@ function Save-Motion($ad) {
     }
     $tuval.Save((Join-Path $Cikti "$ad.png")); $g.Dispose(); $tuval.Dispose(); "resim $ad"
 }
-$not = Start-Process notepad -PassThru; Save-Motion '0-acilis'
+[void](Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 1; Start-Process notepad')
+Save-Motion '0-acilis'; $not = Get-Process notepad | Select-Object -First 1
 Start-Sleep 1; [void]$not.CloseMainWindow(); Save-Motion '0-kapanis'
 $not = Start-Process notepad -PassThru; Start-Sleep 3
 Move-To $orta 600; Start-Sleep 1; Save-Shot '1-masaustu'
