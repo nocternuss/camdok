@@ -18,6 +18,10 @@ jobs:
   derle:
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      # Quicker builds; the full LTO of the release profile takes far longer.
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -32,9 +36,14 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           if ($LASTEXITCODE) { exit 1 }
+          pnpm test
+          if ($LASTEXITCODE) { exit 1 }
           pnpm build
       - name: Tests
-        run: cargo test -p camdok-config -p camdok-core
+        run: |
+          cargo test -p camdok-config -p camdok-core
+          if ($LASTEXITCODE) { exit 1 }
+          cargo test -p camdok clock
       - name: Programs
         run: cargo build --release -p camdok -p camdok-hook -p camdok-settings
       - name: Collect
