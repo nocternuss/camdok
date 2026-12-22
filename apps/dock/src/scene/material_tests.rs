@@ -15,7 +15,11 @@ fn popup_panels_keep_one_translucent_tint_in_each_palette() {
             rgba(40, 40, 44, 128)
         };
         assert_eq!(standard.panel_tint, sidebar);
-        for material in Material::ALL {
+        // Black is never glass, see `resolve`.
+        for material in Material::ALL
+            .into_iter()
+            .filter(|material| *material != Material::Black)
+        {
             for glass in [Glass::Blurred, Glass::Translucent] {
                 let look = Look {
                     material,
@@ -189,6 +193,9 @@ fn solid_fallback_is_opaque_while_translucent_preserves_explicit_themes_without_
             assert_eq!(dock.panel_tint.A, 255);
             assert_eq!(bar.tint.A, 255);
             assert!(!dock.lens && !bar.lens);
+            if material == Material::Black {
+                continue;
+            }
 
             let blurred = Look {
                 glass: Glass::Blurred,
