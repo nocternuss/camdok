@@ -528,7 +528,7 @@ pub fn run() -> Result<()> {
 
         app.schedule_backdrop_recovery();
         app.schedule_update();
-        crate::search_worker::launch(app.config.search.enabled);
+        crate::search_worker::launch(app.config.search.enabled, app.config.search.on_demand);
         app.sync_break_timer();
         app.sync_taskband();
         app.sync_desktop_corner();

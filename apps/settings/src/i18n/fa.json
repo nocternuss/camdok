@@ -384,6 +384,8 @@
   "menuBarIconSaveFailed": "تصویر ذخیره نشد.",
   "searchEnabled": "جستجو و Launchpad",
   "searchEnabledHint": "برنامه‌ها، فایل‌ها، تنظیمات و تعریف‌ها را پیدا کنید و محاسبه انجام دهید. در حالت خاموش، هیچ‌کدام اجرا نمی‌شوند و دکمهٔ جستجوی منوبار، Windows Search را باز می‌کند.",
+  "searchOnDemand": "Run only while open",
+  "searchOnDemandHint": "Leaves memory once closed. Opens from the search button in the top bar; the shortcut and the Windows key stay with Windows.",
   "searchShortcut": "میانبر",
   "searchShortcutHint": "کلیک کنید، سپس میانبر جدید را فشار دهید.",
   "searchShortcutRecording": "میانبری را فشار دهید یا برای لغو Esc را بزنید.",

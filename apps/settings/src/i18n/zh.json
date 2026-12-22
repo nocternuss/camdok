@@ -384,6 +384,8 @@
   "menuBarIconSaveFailed": "无法保存图片。",
   "searchEnabled": "搜索和启动台",
   "searchEnabledHint": "查找应用、文件、设置和释义，还能计算。关闭后两者都不运行，菜单栏的搜索按钮会打开 Windows 搜索。",
+  "searchOnDemand": "Run only while open",
+  "searchOnDemandHint": "Leaves memory once closed. Opens from the search button in the top bar; the shortcut and the Windows key stay with Windows.",
   "searchShortcut": "快捷键",
   "searchShortcutHint": "点击后按下新的快捷键。",
   "searchShortcutRecording": "请按下快捷键，按 Esc 取消。",

@@ -384,6 +384,8 @@
   "menuBarIconSaveFailed": "تعذر حفظ الصورة.",
   "searchEnabled": "البحث وLaunchpad",
   "searchEnabledHint": "اعثر على التطبيقات والملفات والإعدادات والتعريفات وأجرِ العمليات الحسابية. عند الإيقاف لا يعمل أيّ منهما ويفتح زر البحث في شريط القوائم بحث Windows.",
+  "searchOnDemand": "Run only while open",
+  "searchOnDemandHint": "Leaves memory once closed. Opens from the search button in the top bar; the shortcut and the Windows key stay with Windows.",
   "searchShortcut": "الاختصار",
   "searchShortcutHint": "انقر ثم اضغط الاختصار الجديد.",
   "searchShortcutRecording": "اضغط اختصارًا، أو Esc للإلغاء.",

@@ -384,6 +384,8 @@
   "menuBarIconSaveFailed": "ছবিটি সংরক্ষণ করা যায়নি।",
   "searchEnabled": "অনুসন্ধান ও Launchpad",
   "searchEnabledHint": "অ্যাপ, ফাইল, সেটিংস ও সংজ্ঞা খুঁজুন এবং হিসাব করুন। বন্ধ থাকলে কোনোটিই চলে না এবং মেনু বারের অনুসন্ধান বোতাম Windows অনুসন্ধান খোলে।",
+  "searchOnDemand": "Run only while open",
+  "searchOnDemandHint": "Leaves memory once closed. Opens from the search button in the top bar; the shortcut and the Windows key stay with Windows.",
   "searchShortcut": "শর্টকাট",
   "searchShortcutHint": "ক্লিক করে নতুন শর্টকাট চাপুন।",
   "searchShortcutRecording": "শর্টকাট চাপুন, বাতিল করতে Esc।",

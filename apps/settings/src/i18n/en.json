@@ -384,6 +384,8 @@
   "menuBarIconSaveFailed": "The image could not be saved.",
   "searchEnabled": "Search and Launchpad",
   "searchEnabledHint": "Find apps, files, settings and definitions, and do calculations. Off, neither runs and the menu bar's search button opens Windows Search.",
+  "searchOnDemand": "Run only while open",
+  "searchOnDemandHint": "Leaves memory once closed. Opens from the search button in the top bar; the shortcut and the Windows key stay with Windows.",
   "searchShortcut": "Shortcut",
   "searchShortcutHint": "Click, then press the new shortcut.",
   "searchShortcutRecording": "Press a shortcut, or Esc to cancel.",

@@ -384,6 +384,8 @@
   "menuBarIconSaveFailed": "Das Bild konnte nicht gespeichert werden.",
   "searchEnabled": "Suche und Launchpad",
   "searchEnabledHint": "Finde Apps, Dateien, Einstellungen und Definitionen oder führe Berechnungen aus. Deaktiviert werden beide Funktionen abgeschaltet; die Suchschaltfläche der Menüleiste öffnet die Windows-Suche.",
+  "searchOnDemand": "Run only while open",
+  "searchOnDemandHint": "Leaves memory once closed. Opens from the search button in the top bar; the shortcut and the Windows key stay with Windows.",
   "searchShortcut": "Tastenkombination",
   "searchShortcutHint": "Klicke und drücke dann die neue Tastenkombination.",
   "searchShortcutRecording": "Drücke eine Tastenkombination oder Esc zum Abbrechen.",

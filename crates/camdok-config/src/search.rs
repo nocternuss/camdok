@@ -265,6 +265,10 @@ pub struct SearchConfig {
     /// Search and Launchpad together. Off, no search process runs, the
     /// shortcut is free and the menu bar's search button opens Windows Search.
     pub enabled: bool,
+    /// Starts when the search button is clicked and exits a moment after
+    /// closing, so it takes no memory in between. The shortcut and the Windows
+    /// key stay with Windows then.
+    pub on_demand: bool,
     pub hotkey: String,
     pub monitor: SearchMonitor,
     /// Whether the last search is still there when reopened.
@@ -328,6 +332,7 @@ impl Default for SearchConfig {
     fn default() -> Self {
         Self {
             enabled: true,
+            on_demand: false,
             hotkey: Hotkey::DEFAULT.describe(),
             monitor: SearchMonitor::Mouse,
             keep_query: true,

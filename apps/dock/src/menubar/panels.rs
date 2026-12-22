@@ -1276,7 +1276,9 @@ impl MenuBar {
             elapsed: blank,
             total,
             geometry,
+            left: text_x,
             width,
+            beside: false,
             elapsed_seconds: None,
             total_seconds: None,
         };

@@ -290,7 +290,10 @@ impl App {
         self.config = config;
         self.sync_dock_shimmer()?;
         if search_changed {
-            crate::search_worker::sync(self.config.search.enabled);
+            crate::search_worker::sync(
+                self.config.search.enabled,
+                self.config.search.on_demand,
+            );
         }
         if greet {
             self.greet_companion();

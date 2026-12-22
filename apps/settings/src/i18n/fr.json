@@ -395,6 +395,8 @@
   "menuBarIconSaveFailed": "L’image n’a pas pu être enregistrée.",
   "searchEnabled": "Recherche et Launchpad",
   "searchEnabledHint": "Trouvez applications, fichiers, réglages et définitions, et faites des calculs. Désactivé, aucun des deux ne fonctionne et le bouton de recherche de la barre des menus ouvre la recherche Windows.",
+  "searchOnDemand": "Run only while open",
+  "searchOnDemandHint": "Leaves memory once closed. Opens from the search button in the top bar; the shortcut and the Windows key stay with Windows.",
   "searchShortcut": "Raccourci",
   "searchShortcutHint": "Cliquez, puis saisissez le nouveau raccourci.",
   "searchShortcutRecording": "Appuyez sur un raccourci, ou sur Échap pour annuler.",

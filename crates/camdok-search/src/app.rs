@@ -295,7 +295,7 @@ fn with_app<T>(f: impl FnOnce(&mut App) -> T) -> Option<T> {
 }
 
 /// Runs the search process until the dock `dock` exits or search is turned off.
-pub fn run(dock_id: u32) -> Result<()> {
+pub fn run(dock_id: u32, open: bool) -> Result<()> {
     // SAFETY: Standard window creation and message loop on this one thread;
     // the names are static and the handles live as long as the process.
     unsafe {
@@ -344,6 +344,9 @@ pub fn run(dock_id: u32) -> Result<()> {
         )?;
         install(window, config, config_path, dock_id)?;
         close_with(dock, window);
+        if open {
+            let _ = PostMessageW(Some(window), search_link::SHOW, WPARAM(0), LPARAM(0));
+        }
 
         let mut message = MSG::default();
         // GetMessageW returns -1 on error, which must also end the loop.
@@ -1539,6 +1542,13 @@ fn rest(window: HWND) {
         let _ = KillTimer(Some(window), REST_TIMER);
         IsWindowVisible(window).as_bool()
     };
+    if !visible && with_app(|app| app.config.on_demand) == Some(true) {
+        // SAFETY: Our own window, with the state not borrowed.
+        unsafe {
+            let _ = DestroyWindow(window);
+        }
+        return;
+    }
     let released = !visible
         && with_app(|app| {
             app.narrowing.clear();

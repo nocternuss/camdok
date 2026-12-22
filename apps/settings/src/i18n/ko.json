@@ -384,6 +384,8 @@
   "menuBarIconSaveFailed": "이미지를 저장하지 못했습니다.",
   "searchEnabled": "검색 및 Launchpad",
   "searchEnabledHint": "앱, 파일, 설정, 정의를 찾고 계산합니다. 끄면 둘 다 실행되지 않으며 메뉴 막대의 검색 버튼은 Windows 검색을 엽니다.",
+  "searchOnDemand": "Run only while open",
+  "searchOnDemandHint": "Leaves memory once closed. Opens from the search button in the top bar; the shortcut and the Windows key stay with Windows.",
   "searchShortcut": "단축키",
   "searchShortcutHint": "클릭한 뒤 새 단축키를 누르세요.",
   "searchShortcutRecording": "단축키를 누르세요 (취소: Esc).",

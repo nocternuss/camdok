@@ -35,3 +35,5 @@ pub use app::run;
 /// The argument of `camdok.exe` that starts the search process, followed by
 /// the dock's process id.
 pub const FLAG: &str = "--search-worker";
+/// After the id: open the window right away.
+pub const OPEN: &str = "--open";

@@ -384,6 +384,8 @@
   "menuBarIconSaveFailed": "Resim kaydedilemedi.",
   "searchEnabled": "Arama ve Launchpad",
   "searchEnabledHint": "Uygulama, dosya, ayar ve tanım bulun, hesaplama yapın. Kapalıyken ikisi de çalışmaz ve menü çubuğundaki arama düğmesi Windows Arama’yı açar.",
+  "searchOnDemand": "Yalnızca açıkken çalıştır",
+  "searchOnDemandHint": "Kapanınca bellekten çıkar. Üst çubuktaki arama düğmesiyle açılır; kısayol ve Windows tuşu Windows'ta kalır.",
   "searchShortcut": "Kısayol",
   "searchShortcutHint": "Tıklayın, ardından yeni kısayola basın.",
   "searchShortcutRecording": "Bir kısayola basın veya iptal etmek için Esc’ye basın.",

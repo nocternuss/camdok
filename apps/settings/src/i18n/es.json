@@ -395,6 +395,8 @@
   "menuBarIconSaveFailed": "No se pudo guardar la imagen.",
   "searchEnabled": "Búsqueda y Launchpad",
   "searchEnabledHint": "Encuentra apps, archivos, ajustes y definiciones, y haz cálculos. Si está desactivado, ninguno se ejecuta y el botón de búsqueda de la barra de menús abre la búsqueda de Windows.",
+  "searchOnDemand": "Run only while open",
+  "searchOnDemandHint": "Leaves memory once closed. Opens from the search button in the top bar; the shortcut and the Windows key stay with Windows.",
   "searchShortcut": "Atajo",
   "searchShortcutHint": "Haz clic y pulsa el nuevo atajo.",
   "searchShortcutRecording": "Pulsa un atajo, o Esc para cancelar.",

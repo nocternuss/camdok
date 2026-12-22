@@ -230,6 +230,9 @@ export function SearchSection({ t, search, onChange, flush }: SearchSectionProps
         <Row label={t.searchEnabled} hint={t.searchEnabledHint}>
           <Toggle label={t.searchEnabled} checked={search.enabled} onChange={(enabled) => onChange({ enabled })} />
         </Row>
+        <SubRow label={t.searchOnDemand} hint={t.searchOnDemandHint} open={search.enabled}>
+          <Toggle label={t.searchOnDemand} checked={search.onDemand ?? false} onChange={(onDemand) => onChange({ onDemand })} />
+        </SubRow>
         <SubRow label={t.searchStyle} hint={t.searchStyleHint} stacked open={search.enabled}>
           <VisualChoices<SearchStyle>
             label={t.searchStyle}

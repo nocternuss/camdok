@@ -97,6 +97,8 @@ export interface SearchKeyword {
 /** Mirrors `camdok_config::SearchConfig`. */
 export interface SearchConfig {
   enabled: boolean;
+  /** Runs only while its window is open. */
+  onDemand?: boolean;
   hotkey: string;
   monitor: SearchMonitor;
   keepQuery: boolean;
