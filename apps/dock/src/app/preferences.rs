@@ -490,6 +490,7 @@ impl App {
             clock_size: self.config.menu_bar_clock_size.clamp(11, 16),
             bar_height: self.config.menu_bar_height.clamp(24, 40),
             notch_only: false,
+            notch_compact: self.config.menu_bar_notch_compact,
             notch_width: self.config.menu_bar_notch_width.clamp(160, 520),
             panel_size: self.config.menu_bar_panel_size.clamp(80, 130),
             claude_notices: self.config.menu_bar_island_ai_notices,

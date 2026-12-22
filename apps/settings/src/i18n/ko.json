@@ -205,6 +205,8 @@
   "menuBarClockFormat": "날짜 및 시간",
   "menuBarClockSize": "날짜 크기",
   "menuBarHeight": "Bar height",
+  "menuBarNotchCompact": "Small notch",
+  "menuBarNotchCompactHint": "Closed, the notch stays tiny; while a song plays it shows only the cover and the bars. Point at it to open the panel.",
   "menuBarNotchWidth": "Notch width",
   "menuBarPanelSize": "Panel size",
   "menuBarClockFull": "전체",

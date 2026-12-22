@@ -957,6 +957,10 @@ pub(crate) struct App {
     cards: Vec<Card>,
     /// Windows just created but not on screen yet, as Store apps are.
     awaited: Vec<(isize, Instant)>,
+    /// Windows that closed since the dock last read its windows.
+    closed: Vec<isize>,
+    /// When an app last took the whole screen.
+    covered: Option<Instant>,
     /// What the windows minimized with the genie looked like, oldest first.
     snapshots: Vec<(isize, Snapshot)>,
     menubar: Option<MenuBar>,

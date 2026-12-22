@@ -1404,7 +1404,14 @@ export function App() {
                       onChange={(menuBarNotchOnly) => update({ menuBarNotchOnly })}
                     />
                   </SubRow>
-                  <SubRow label={t.menuBarNotchWidth} open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true)}>
+                  <SubRow label={t.menuBarNotchCompact} hint={t.menuBarNotchCompactHint} open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true)}>
+                    <Toggle
+                      label={t.menuBarNotchCompact}
+                      checked={config.menuBarNotchCompact ?? true}
+                      onChange={(menuBarNotchCompact) => update({ menuBarNotchCompact })}
+                    />
+                  </SubRow>
+                  <SubRow label={t.menuBarNotchWidth} open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true) && !(config.menuBarNotchCompact ?? true)}>
                     <Slider
                       label={t.menuBarNotchWidth}
                       value={config.menuBarNotchWidth ?? 260}

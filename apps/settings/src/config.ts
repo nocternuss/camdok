@@ -300,6 +300,7 @@ export interface Config {
   menuBarNotchPanel?: boolean;
   /** Only the notch, without the bar around it. On by default. */
   menuBarNotchOnly?: boolean;
+  menuBarNotchCompact?: boolean;
   /** Notifications and clipboard are off by default. */
   menuBarHiddenTabs?: NotchTab[];
   /** Everything shows by default. */

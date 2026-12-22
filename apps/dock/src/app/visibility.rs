@@ -830,6 +830,7 @@ impl App {
             ));
             let previous = self.fullscreen;
             self.fullscreen = fullscreen;
+            self.covered = fullscreen.then(Instant::now);
             let launcher = tracker::is_launcher(HWND(front as *mut _));
             let away = launcher || self.slide.target == 1.0;
             if !fullscreen && away && !self.config.hides_automatically() {
@@ -890,6 +891,7 @@ impl App {
         self.sync_companion();
         self.sync_weather();
         self.schedule_bar_tint();
+        self.open_awaited();
         Ok(())
     }
 

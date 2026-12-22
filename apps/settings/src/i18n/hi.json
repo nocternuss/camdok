@@ -205,6 +205,8 @@
   "menuBarClockFormat": "तारीख़ और समय",
   "menuBarClockSize": "तारीख़ का आकार",
   "menuBarHeight": "Bar height",
+  "menuBarNotchCompact": "Small notch",
+  "menuBarNotchCompactHint": "Closed, the notch stays tiny; while a song plays it shows only the cover and the bars. Point at it to open the panel.",
   "menuBarNotchWidth": "Notch width",
   "menuBarPanelSize": "Panel size",
   "menuBarClockFull": "पूरा",

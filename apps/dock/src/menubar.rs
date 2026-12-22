@@ -317,6 +317,8 @@ pub struct MenuBarWidgets {
     pub notch_width: u16,
     /// See `Config::menu_bar_notch_only`.
     pub notch_only: bool,
+    /// See `Config::menu_bar_notch_compact`.
+    pub notch_compact: bool,
     /// Size of the tabbed panel, per cent.
     pub panel_size: u8,
     /// Claude Code notices under the island.
@@ -364,6 +366,7 @@ impl Default for MenuBarWidgets {
             clock_size: 13,
             bar_height: HEIGHT as u8,
             notch_width: 330,
+            notch_compact: false,
             notch_only: false,
             panel_size: 100,
             claude_notices: false,

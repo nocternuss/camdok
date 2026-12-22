@@ -235,6 +235,8 @@ pub struct Config {
     /// Only the notch at the top, without the bar around it: windows reach the
     /// edge of the screen and the bar's items are not drawn.
     pub menu_bar_notch_only: bool,
+    /// While closed the notch is only as large as what it holds.
+    pub menu_bar_notch_compact: bool,
     /// Tabs left out of the notch panel. Nothing is copied or read for a
     /// hidden tab.
     pub menu_bar_hidden_tabs: Vec<NotchTab>,
@@ -636,6 +638,7 @@ impl Default for Config {
             menu_bar_island_merged: false,
             menu_bar_notch_panel: true,
             menu_bar_notch_only: true,
+            menu_bar_notch_compact: true,
             menu_bar_hidden_tabs: vec![NotchTab::Notifications, NotchTab::Clipboard],
             menu_bar_hidden_items: Vec::new(),
             window_buttons: false,

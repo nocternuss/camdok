@@ -10,7 +10,7 @@ use windows::{
     Win32::System::SystemInformation::GetLocalTime,
     UI::{
         Color,
-        Composition::{CompositionSurfaceBrush, SpriteVisual, VisualCollection},
+        Composition::{CompositionSurfaceBrush, ShapeVisual, SpriteVisual, VisualCollection},
     },
     core::{Interface, w},
 };
@@ -26,7 +26,8 @@ use crate::{
 use super::{
     Island, IslandAction, IslandHit, Look, MenuBar, ProgressControls, Span, glyph,
     island::{
-        IslandGeometry, draw_compact_player, draw_compact_usage, island_providers, track_title,
+        IslandGeometry, draw_compact_player, draw_compact_usage, draw_music_visualizer,
+        island_providers, track_title,
     },
     VolumeControls, VolumeTrack, Wave,
     merged::{Reveal, content_span, merged_span, merged_surface},
@@ -48,6 +49,11 @@ const OPEN_WIDTH: f32 = 384.0;
 /// Rounded corners at both ends, keep content out of them.
 const SHOULDER: f32 = 12.0;
 const USAGE_WIDTH: f32 = 145.0;
+/// The small notch: empty, and what a song and each AI add to it.
+const SMALL_WIDTH: f32 = 112.0;
+const SMALL_HEIGHT: f32 = 18.0;
+const SMALL_SONG: f32 = 92.0;
+const SMALL_USAGE: f32 = 52.0;
 const TABS: f32 = 28.0;
 const INSET: f32 = 16.0;
 const GAP: f32 = 6.0;
@@ -406,9 +412,19 @@ fn song(look: &Look) -> Option<&Track> {
     })
 }
 
+/// Width and, where it is lower than the bar, height of the small notch.
+fn small_size(song: bool, providers: usize) -> (f32, Option<f32>) {
+    if !song && providers == 0 {
+        return (SMALL_WIDTH, Some(SMALL_HEIGHT));
+    }
+    let song = if song { SMALL_SONG } else { 0.0 };
+    let wide = 2.0 * SHOULDER + song + SMALL_USAGE * providers as f32;
+    (wide.max(SMALL_WIDTH), None)
+}
+
 fn closed_span(room: Span, width: f32, scale: f32, closed: f32) -> Option<Span> {
     let wide = (closed * scale).round().min(room.width());
-    if wide < 120.0 * scale {
+    if wide < closed.min(120.0) * scale {
         return None;
     }
     let left = ((width - wide) / 2.0)
@@ -418,6 +434,37 @@ fn closed_span(room: Span, width: f32, scale: f32, closed: f32) -> Option<Span> 
         left,
         right: left + wide,
     })
+}
+
+/// Only the cover at one end and the moving bars at the other.
+fn draw_small_player(
+    gfx: &Gfx,
+    layers: &VisualCollection,
+    geometry: IslandGeometry,
+    height: f32,
+    track: &Track,
+    cover: Option<&CompositionSurfaceBrush>,
+    look: &Look,
+) -> Result<Vec<ShapeVisual>> {
+    let px = |v| geometry.px(v);
+    let side = px(18.0).min(height);
+    if let Some(cover) = cover {
+        add_visual(
+            &gfx.compositor,
+            layers,
+            &cover.cast()?,
+            px(8.0),
+            ((height - side) / 2.0).round(),
+            side,
+            side,
+        )?
+        .SetOpacity(if track.playing { 1.0 } else { 0.7 })?;
+    }
+    if !look.widgets.music_visualizer {
+        return Ok(Vec::new());
+    }
+    let left = geometry.width - px(8.0) - px(14.0);
+    draw_music_visualizer(gfx, layers, geometry, left, height, track.playing)
 }
 
 impl MenuBar {
@@ -437,15 +484,22 @@ impl MenuBar {
     ) -> Result<()> {
         let px = |logical: f32| (logical * look.scale).round();
         let c = &gfx.compositor;
+        let (closed, low) = if look.widgets.notch_compact {
+            small_size(song(look).is_some(), island_providers(look).len())
+        } else {
+            (f32::from(look.widgets.notch_width), None)
+        };
         let Some(span) = closed_span(
             room,
             width,
             look.scale,
-            f32::from(look.widgets.notch_width),
+            closed,
         ) else {
             return Ok(());
         };
-        let closed_height = bar_height + px(look.widgets.drop());
+        let closed_height = low.map_or(bar_height + px(look.widgets.drop()), |low| {
+            px(low).min(bar_height)
+        });
         self.triggers_span = span;
         self.closed_island = span;
 
@@ -499,11 +553,17 @@ impl MenuBar {
             left: span.left + px(SHOULDER),
             right: span.right - px(SHOULDER),
         };
+        let small = look.widgets.notch_compact;
         let providers = island_providers(look);
         let usage = if providers.is_empty() {
             0.0
         } else {
-            px(USAGE_WIDTH * providers.len() as f32).min(inner.width() / 2.0)
+            let (each, most) = match (small, song(look)) {
+                (false, _) => (USAGE_WIDTH, inner.width() / 2.0),
+                (true, None) => (SMALL_USAGE, inner.width()),
+                (true, Some(_)) => (SMALL_USAGE, inner.width() - px(SMALL_SONG)),
+            };
+            px(each * providers.len() as f32).min(most.max(0.0))
         };
         let middle = inner.right - usage;
         let segment = |part: Span| -> Result<(VisualCollection, IslandGeometry)> {
@@ -517,7 +577,7 @@ impl MenuBar {
             layers.InsertAtTop(&visual)?;
             Ok((visual.Children()?, geometry))
         };
-        if song(look).is_none() {
+        if song(look).is_none() && !small {
             let label = gfx.glyph_brush(&[(MUSIC_NOTE, 1.0)], look.scale, Ink::Light)?;
             add_visual(
                 c,
@@ -535,8 +595,11 @@ impl MenuBar {
                 left: inner.left,
                 right: middle,
             })?;
-            self.music_bars =
-                draw_compact_player(gfx, &content, geometry, height, track, cover, look)?;
+            self.music_bars = if small {
+                draw_small_player(gfx, &content, geometry, height, track, cover, look)?
+            } else {
+                draw_compact_player(gfx, &content, geometry, height, track, cover, look)?
+            };
         }
         if usage > 0.0 {
             let (content, geometry) = segment(Span {
@@ -1667,6 +1730,21 @@ mod tests {
             right: 1000.0,
         };
         assert!(closed_span(full, 1920.0, 1.0, 360.0).is_none());
+    }
+
+    #[test]
+    fn the_small_notch_grows_only_with_what_it_holds() {
+        let (empty, low) = small_size(false, 0);
+        assert!(low.is_some());
+        let (song, high) = small_size(true, 0);
+        assert!(high.is_none() && song >= empty);
+        assert!(small_size(true, 1).0 > song);
+        let room = Span {
+            left: 0.0,
+            right: 1920.0,
+        };
+        let span = closed_span(room, 1920.0, 1.0, empty).unwrap_or_default();
+        assert_eq!(span.width(), empty);
     }
 
     #[test]

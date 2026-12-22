@@ -20,7 +20,7 @@ use windows::Win32::{
             GetAsyncKeyState, VIRTUAL_KEY, VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_LWIN, VK_MENU,
             VK_RIGHT, VK_RWIN, VK_SHIFT, VK_TAB, VK_UP,
         },
-        WindowsAndMessaging::{GW_HWNDNEXT, GetWindow, IsIconic, KillTimer, SetTimer},
+        WindowsAndMessaging::{GW_HWNDNEXT, GetWindow, IsIconic, IsWindowVisible, KillTimer, SetTimer},
     },
 };
 
@@ -45,6 +45,10 @@ const MINIMIZE_PEEK_HOLD: f32 = 0.8;
 
 /// How long a new window may take to come on screen and still get its card.
 const CARD_WAIT: Duration = Duration::from_millis(1500);
+
+/// How long after a game is back in front the window closed over it still
+/// gets its card.
+const UNCOVERED: Duration = Duration::from_millis(700);
 
 fn record_created_window(pending: &mut Vec<isize>, hwnd: isize) {
     if hwnd == 0 || pending.len() >= MAX_PENDING_CREATED || pending.contains(&hwnd) {
@@ -956,12 +960,48 @@ impl App {
         let Some(app) = self.tracker.app_window(hwnd) else {
             return;
         };
-        self.awaited.remove(index);
-        if let (Some(window), Some((_, maximized))) =
+        let (Some(window), Some((_, maximized))) =
             (tracker::visible_rect(hwnd), tracker::screen_rect(hwnd))
+        else {
+            return;
+        };
+        // Over a game the card waits until the new window is in front.
+        if tracker::foreground_window() != hwnd
+            && monitor_at(rect_center(window))
+                .is_some_and(|monitor| tracker::foreground_is_fullscreen(monitor.screen))
         {
-            self.fly_card(hwnd, &app, window, maximized, Way::Open);
+            return;
         }
+        self.awaited.remove(index);
+        self.fly_card(hwnd, &app, window, maximized, Way::Open);
+    }
+
+    /// Tries again the windows that had no title or place yet when created.
+    pub(super) fn open_awaited(&mut self) {
+        self.awaited
+            .retain(|(_, since)| since.elapsed() < CARD_WAIT);
+        let waiting: Vec<isize> = self.awaited.iter().map(|&(hwnd, _)| hwnd).collect();
+        for hwnd in waiting {
+            self.card_opened(hwnd);
+        }
+    }
+
+    /// Windows that went without a word from the shell, as some apps do
+    /// when they stay behind in the tray.
+    fn close_unannounced(&mut self) {
+        let told = std::mem::take(&mut self.closed);
+        let gone: Vec<isize> = self
+            .windows
+            .iter()
+            .map(|window| window.hwnd)
+            .filter(|hwnd| !told.contains(hwnd))
+            // SAFETY: A read-only query, false for a destroyed window.
+            .filter(|&hwnd| unsafe { !IsWindowVisible(HWND(hwnd as *mut _)).as_bool() })
+            .collect();
+        for hwnd in gone {
+            self.card_closed(hwnd);
+        }
+        self.closed.clear();
     }
 
     /// The card of a window that has just gone.
@@ -979,6 +1019,7 @@ impl App {
             return;
         };
         // Only a maximized window has no rectangle of its own.
+        self.closed.push(hwnd);
         let seen = self.last_rects.get(&hwnd).copied();
         let Some(window) = seen.or_else(|| self.stage.as_ref().map(|stage| stage.key.screen))
         else {
@@ -1008,7 +1049,11 @@ impl App {
             && window.top <= screen.top
             && window.right >= screen.right
             && window.bottom >= screen.bottom;
-        if (whole && !maximized) || self.screen_is_fullscreen(screen) {
+        // One closed over a game leaves the game in front a moment before.
+        let played = way == Way::Close
+            && self.screen_is_fullscreen(screen)
+            && self.covered.is_none_or(|since| since.elapsed() > UNCOVERED);
+        if (whole && !maximized) || played {
             return;
         }
         let mirror = self
@@ -1079,6 +1124,7 @@ impl App {
 
     /// Refreshes open windows and recomposes the dock if anything changed.
     pub(super) fn sync(&mut self) -> Result<()> {
+        self.close_unannounced();
         let created = std::mem::take(&mut self.pending_created);
         let attention_changed = self.read_windows();
         let displays_changed = self.sync_display_apps();
@@ -1091,6 +1137,7 @@ impl App {
             self.remember_rect(hwnd);
         }
         self.calm_windows();
+        self.open_awaited();
         let external_bounces = if !created.is_empty()
             && self.started
             && self.config.bounce_on_open

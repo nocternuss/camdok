@@ -131,6 +131,8 @@ impl Fixture {
             flights: Vec::new(),
             cards: Vec::new(),
             awaited: Vec::new(),
+            closed: Vec::new(),
+            covered: None,
             snapshots: Vec::new(),
             menubar: None,
             edge_watch: None,

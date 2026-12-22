@@ -62,6 +62,11 @@ $oyun = "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object Windows.F
 $p = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', $oyun
 [void][Fare]::SetCursorPos(960, 600)
 Start-Sleep 6; Save-Shot '1-oyun'
+# Windows opened and closed over the game get their card too.
+foreach ($ad in 'notepad', 'charmap') {
+    $w = Start-Process $ad -PassThru; Save-Motion "1-$ad-acilis" 2200; Start-Sleep 1
+    [void]$w.CloseMainWindow(); Save-Motion "1-$ad-kapanis"; Start-Sleep 2
+}
 foreach ($kez in 1, 2) {
     "ac $kez $([Fare]::Send('CamdokSearchWindow', 0x8000 + 25))"; Save-Motion "2-acilis-$kez"
     Start-Sleep 1; Save-Shot "3-launchpad-$kez"

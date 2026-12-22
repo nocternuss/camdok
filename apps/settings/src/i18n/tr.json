@@ -205,6 +205,8 @@
   "menuBarClockFormat": "Tarih ve saat",
   "menuBarClockSize": "Tarih boyutu",
   "menuBarHeight": "Çubuk yüksekliği",
+  "menuBarNotchCompact": "Küçük çentik",
+  "menuBarNotchCompactHint": "Dururken çentik ufacık kalır; şarkı çalarken yalnızca kapak ve ses çubukları görünür. Üzerine gelince panel açılır.",
   "menuBarNotchWidth": "Çentik genişliği",
   "menuBarPanelSize": "Panel boyutu",
   "menuBarClockFull": "Tam",
