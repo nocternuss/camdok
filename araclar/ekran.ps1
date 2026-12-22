@@ -1,0 +1,70 @@
+﻿# Runs Camdok on a build machine and takes pictures of it, so a change can be
+# looked at without touching anyone's desktop.
+param([string]$Program = 'camdok', [string]$Cikti = 'ekran')
+$ErrorActionPreference = 'Stop'
+New-Item -ItemType Directory -Force $Cikti | Out-Null
+$Program = (Resolve-Path $Program).Path
+try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "cozunurluk: $_" }
+
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class Fare {
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
+}
+'@
+[void][Fare]::SetProcessDPIAware()
+$ekran = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+"ekran $($ekran.Width)x$($ekran.Height)"
+
+function Save-Shot($ad) {
+    $b = New-Object Drawing.Bitmap $ekran.Width, $ekran.Height
+    $g = [Drawing.Graphics]::FromImage($b)
+    $g.CopyFromScreen(0, 0, 0, 0, $b.Size)
+    $b.Save((Join-Path $Cikti "$ad.png")); $g.Dispose(); $b.Dispose(); "resim $ad"
+}
+# A few small steps, as a hand would: hovering needs movement.
+function Move-To($x, $y) {
+    foreach ($i in 6..0) { [void][Fare]::SetCursorPos($x + $i, $y + $i); Start-Sleep -Milliseconds 30 }
+}
+function Invoke-Click($x, $y, [switch]$Sag) {
+    Move-To $x $y
+    $f = if ($Sag) { 8, 16 } else { 2, 4 }
+    foreach ($k in $f) { [Fare]::mouse_event($k, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60 }
+}
+
+$dizin = "$env:APPDATA\Camdok"
+New-Item -ItemType Directory -Force $dizin | Out-Null
+@{
+    language = 'tr'; appearance = 'dark'; menuBarAppearance = 'black'; magnifiedSize = 64
+    dockEdgeGap = 14; dockClock = $true; genie = $false; windowButtons = $true
+    menuBarNotchPanel = $true; menuBarIslandHoverExpand = $true; menuBarShelf = $true; menuBarHiddenTabs = @()
+} | ConvertTo-Json | Set-Content "$dizin\config.json" -Encoding utf8
+
+# A song for the notch, played by a process of its own.
+$calar = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$PSScriptRoot\calar.ps1"
+
+$is = Start-Process "$Program\camdok.exe" -PassThru
+Start-Sleep 8
+$orta = [int]($ekran.Width / 2)
+Move-To $orta 600; Start-Sleep 1; Save-Shot '1-masaustu'
+Move-To $orta 14; Start-Sleep 2; Save-Shot '2-centik'
+# The tabs sit on one centred line under the bar.
+$n = 11; $adim = 38
+foreach ($i in 1..($n - 2)) {
+    Invoke-Click ([int]($orta - ($n * $adim - 4) / 2 + $i * $adim + 17)) 50
+    Start-Sleep -Milliseconds 900; Save-Shot ('3-sekme-{0:00}' -f $i)
+}
+Move-To $orta 600; Start-Sleep 2
+Invoke-Click ($orta - 60) ($ekran.Height - 45) -Sag; Start-Sleep 1; Save-Shot '4-sag-tik'
+Invoke-Click $orta 500; Start-Sleep 1
+
+# Two quick starts: the second must not freeze the first.
+1..3 | ForEach-Object { Start-Process "$Program\camdok-settings.exe"; Start-Sleep -Milliseconds 150 }
+Start-Sleep 12; Save-Shot '5-panel'
+Get-Process camdok* | ForEach-Object { "$($_.Name) $($_.Id) $([math]::Round($_.PrivateMemorySize64 / 1MB, 1)) MB yanit=$($_.Responding) pencere='$($_.MainWindowTitle)'" }
+Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 40 -ErrorAction SilentlyContinue
+Start-Process "$Program\camdok.exe" '--quit' -Wait
+Stop-Process -Id $calar.Id -ErrorAction SilentlyContinue

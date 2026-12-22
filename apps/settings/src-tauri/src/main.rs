@@ -16,7 +16,16 @@ mod weather;
 mod weather_cities;
 mod weather_locality;
 
-use std::{env, io, path::PathBuf, process::Command, sync::Mutex, time::Duration};
+use std::{
+    env, io,
+    path::PathBuf,
+    process::Command,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use camdok_config::Config;
 use camdok_shell::{autostart, dock_link, launcher};
@@ -407,8 +416,21 @@ async fn update_in_background(app: AppHandle) {
     }
 }
 
+/// Set while the window is being built. Building runs a message loop of its
+/// own, so a second click can arrive halfway; starting another build inside
+/// the first froze the whole program with no window on screen.
+static OPENING: AtomicBool = AtomicBool::new(false);
+
 /// Opens the Settings window, or brings it forward if it is open.
 fn show_window(app: &AppHandle, point: Option<(i32, i32)>) {
+    if OPENING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    build_or_show(app, point);
+    OPENING.store(false, Ordering::Release);
+}
+
+fn build_or_show(app: &AppHandle, point: Option<(i32, i32)>) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -449,8 +471,55 @@ fn show_window(app: &AppHandle, point: Option<(i32, i32)>) {
     }
 }
 
+/// Closes an earlier copy that stopped responding. Every later start would
+/// hand over to it and show nothing.
+fn close_frozen_copy() {
+    use windows::{
+        Win32::{
+            Foundation::CloseHandle,
+            System::Threading::{
+                OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess,
+                WaitForSingleObject,
+            },
+            UI::WindowsAndMessaging::{
+                FindWindowW, GetWindowThreadProcessId, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
+                WM_NULL,
+            },
+        },
+        core::w,
+    };
+    // SAFETY: Looks up our own hidden window, whose class only this app
+    // registers, and ends its process only if it ignores a message.
+    unsafe {
+        let Ok(window) = FindWindowW(w!("app.camdok.settings-sic"), None) else {
+            return;
+        };
+        let answered = SendMessageTimeoutW(
+            window,
+            WM_NULL,
+            Default::default(),
+            Default::default(),
+            SMTO_ABORTIFHUNG,
+            4000,
+            None,
+        );
+        if answered.0 != 0 {
+            return;
+        }
+        let mut id = 0;
+        GetWindowThreadProcessId(window, Some(&mut id));
+        if let Ok(process) = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, id) {
+            camdok_shell::log::line("settings: closing a copy that stopped responding");
+            let _ = TerminateProcess(process, 1);
+            WaitForSingleObject(process, 2000);
+            let _ = CloseHandle(process);
+        }
+    }
+}
+
 fn main() {
     camdok_config::migrate_legacy_folder();
+    close_frozen_copy();
     let background = env::args().any(|arg| arg == UPDATE_ARG);
     // The Start menu entry opens this app: it also brings back a dock the user quit.
     if !background
