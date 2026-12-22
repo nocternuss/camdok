@@ -212,12 +212,13 @@ fn week_of(year: u16, month: u16, day: u16, weekday: u16) -> [u16; 7] {
 fn wrap(text: &str, room: usize, lines: usize) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for word in text.split_whitespace() {
+        let full = out.len() == lines;
         match out.last_mut() {
             Some(line) if line.chars().count() + 1 + word.chars().count() <= room => {
                 line.push(' ');
                 line.push_str(word);
             }
-            _ if out.len() == lines => break,
+            _ if full => break,
             _ => out.push(word.chars().take(80).collect()),
         }
     }
