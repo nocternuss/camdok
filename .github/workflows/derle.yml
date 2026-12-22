@@ -14,8 +14,9 @@ concurrency:
   group: derle
   cancel-in-progress: true
 
+# The programs and the tests do not wait for each other.
 jobs:
-  derle:
+  program:
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -36,14 +37,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           if ($LASTEXITCODE) { exit 1 }
-          pnpm test
-          if ($LASTEXITCODE) { exit 1 }
           pnpm build
-      - name: Tests
-        run: |
-          cargo test -p camdok-config -p camdok-core
-          if ($LASTEXITCODE) { exit 1 }
-          cargo test -p camdok -- clock hub
       - name: Programs
         run: cargo build --release -p camdok -p camdok-hook -p camdok-settings
       - name: Collect
@@ -56,7 +50,24 @@ jobs:
           path: paket
           if-no-files-found: error
           retention-days: 7
-      # After the upload, so a test that needs a real desktop never blocks it.
-      - name: All dock tests
-        continue-on-error: true
-        run: cargo test -p camdok
+
+  testler:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: Swatinem/rust-cache@v2
+      - name: Settings page tests
+        working-directory: apps/settings
+        run: |
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE) { exit 1 }
+          pnpm test
+      - name: Tests
+        run: cargo test -p camdok-config -p camdok-core -p camdok
