@@ -8,11 +8,28 @@ try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "cozunurlu
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type @'
-using System; using System.Runtime.InteropServices;
+using System; using System.Text; using System.Diagnostics; using System.Runtime.InteropServices;
 public static class Fare {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
+  delegate bool Each(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each e, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsHungAppWindow(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  public static string Windows(string name) {
+    var o = new StringBuilder();
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      try { if (Process.GetProcessById((int)p).ProcessName != name) return true; } catch { return true; }
+      var c = new StringBuilder(80); GetClassName(h, c, 80);
+      if (c.ToString() == "Tauri Window") o.Append("[visible=" + IsWindowVisible(h) + " frozen=" + IsHungAppWindow(h) + "]");
+      return true;
+    }, IntPtr.Zero);
+    return o.Length == 0 ? "no window" : o.ToString();
+  }
 }
 '@
 [void][Fare]::SetProcessDPIAware()
@@ -63,10 +80,15 @@ Move-To $orta 600; Start-Sleep 2
 Invoke-Click ($orta - 60) ($ekran.Height - 45) -Sag; Start-Sleep 1; Save-Shot '4-sag-tik'
 Invoke-Click $orta 500; Start-Sleep 1
 
-# Two quick starts: the second must not freeze the first.
-1..3 | ForEach-Object { Start-Process "$Program\camdok-settings.exe"; Start-Sleep -Milliseconds 150 }
-Start-Sleep 12; Save-Shot '5-panel'
-Get-Process camdok* | ForEach-Object { "$($_.Name) $($_.Id) $([math]::Round($_.PrivateMemorySize64 / 1MB, 1)) MB yanit=$($_.Responding) pencere='$($_.MainWindowTitle)'" }
+# The control panel: opened once, then three times in a row, as an impatient
+# double click does. Either way one window has to be on screen.
+foreach ($kez in 1, 3) {
+    1..$kez | ForEach-Object { Start-Process "$Program\camdok-settings.exe"; Start-Sleep -Milliseconds 150 }
+    Start-Sleep 12; Save-Shot "5-panel-$kez"
+    "panel, $kez kez: $([Fare]::Windows('camdok-settings'))"
+    Get-Process camdok-settings -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+}
+Get-Process camdok* | ForEach-Object { "$($_.Name) $($_.Id) $([math]::Round($_.PrivateMemorySize64 / 1MB, 1)) MB" }
 Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 40 -ErrorAction SilentlyContinue
 Start-Process "$Program\camdok.exe" '--quit' -Wait
 Stop-Process -Id $calar.Id -ErrorAction SilentlyContinue
