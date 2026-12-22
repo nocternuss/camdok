@@ -485,6 +485,9 @@ impl App {
             icon_spacing: self.config.menu_bar_icon_spacing.clamp(4, 32),
             clock_format: self.config.menu_bar_clock_format,
             clock_size: self.config.menu_bar_clock_size.clamp(11, 16),
+            bar_height: self.config.menu_bar_height.clamp(24, 40),
+            notch_width: self.config.menu_bar_notch_width.clamp(240, 520),
+            panel_size: self.config.menu_bar_panel_size.clamp(80, 130),
             claude_notices: self.config.menu_bar_island_ai_notices,
             island_merged: self.config.menu_bar_island_merged,
             hub: self.config.menu_bar_notch_panel

@@ -222,6 +222,12 @@ pub struct Config {
     pub menu_bar_clock_format: ClockFormat,
     /// Font size of the clock, in logical pixels.
     pub menu_bar_clock_size: u8,
+    /// Height of the bar, in logical pixels.
+    pub menu_bar_height: u8,
+    /// Width of the closed notch, in logical pixels.
+    pub menu_bar_notch_width: u16,
+    /// Size of the tabbed panel, per cent.
+    pub menu_bar_panel_size: u8,
     /// The notch grows into its popup, as one piece.
     pub menu_bar_island_merged: bool,
     /// Black notch with the tabbed panel.
@@ -606,6 +612,9 @@ impl Default for Config {
             menu_bar_icon_spacing: 16,
             menu_bar_clock_format: ClockFormat::Full,
             menu_bar_clock_size: 13,
+            menu_bar_height: 28,
+            menu_bar_notch_width: 330,
+            menu_bar_panel_size: 100,
             menu_bar_island_merged: false,
             menu_bar_notch_panel: true,
             menu_bar_hidden_tabs: vec![NotchTab::Notifications, NotchTab::Clipboard],

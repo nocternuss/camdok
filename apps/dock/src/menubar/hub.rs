@@ -34,7 +34,6 @@ use super::{
 pub(super) const HUB_DROP: f32 = 8.0;
 /// Tabs + page + bottom padding.
 pub(super) const HUB_BODY: f32 = 276.0;
-const CLOSED_WIDTH: f32 = 360.0;
 const OPEN_WIDTH: f32 = 600.0;
 /// Rounded corners at both ends, keep content out of them.
 const SHOULDER: f32 = 12.0;
@@ -50,6 +49,7 @@ const FOOTER: f32 = 36.0;
 const CARD: Color = rgba(21, 22, 25, 255);
 const PILL: Color = rgba(29, 30, 34, 255);
 const SELECTED: Color = rgba(36, 37, 42, 255);
+const MUSIC_NOTE: char = '\u{EC4F}';
 const TRACK: Color = rgba(52, 53, 59, 255);
 
 /// (glyph, label, what it opens)
@@ -280,8 +280,16 @@ fn one_line(text: &str) -> String {
 
 /// Centred on the bar, pushed aside if the icons need the space.
 /// `None` when it doesn't fit at all.
-fn closed_span(room: Span, width: f32, scale: f32) -> Option<Span> {
-    let wide = (CLOSED_WIDTH * scale).round().min(room.width());
+/// The song to show. The built-in player also reports itself while it has
+/// nothing to play; that is no song.
+fn song(look: &Look) -> Option<&Track> {
+    look.track.as_ref().filter(|track| {
+        track.playing || track.timeline.is_some() || !track.title.trim().is_empty()
+    })
+}
+
+fn closed_span(room: Span, width: f32, scale: f32, closed: f32) -> Option<Span> {
+    let wide = (closed * scale).round().min(room.width());
     if wide < 120.0 * scale {
         return None;
     }
@@ -311,7 +319,12 @@ impl MenuBar {
     ) -> Result<()> {
         let px = |logical: f32| (logical * look.scale).round();
         let c = &gfx.compositor;
-        let Some(span) = closed_span(room, width, look.scale) else {
+        let Some(span) = closed_span(
+            room,
+            width,
+            look.scale,
+            f32::from(look.widgets.notch_width),
+        ) else {
             return Ok(());
         };
         let closed_height = bar_height + px(HUB_DROP);
@@ -385,7 +398,20 @@ impl MenuBar {
             layers.InsertAtTop(&visual)?;
             Ok((visual.Children()?, geometry))
         };
-        if let Some(track) = &look.track {
+        if song(look).is_none() {
+            let label = gfx.glyph_brush(&[(MUSIC_NOTE, 1.0)], look.scale, Ink::Light)?;
+            add_visual(
+                c,
+                layers,
+                &label.brush.cast()?,
+                inner.left + px(18.0),
+                ((height - label.height) / 2.0).round(),
+                label.width,
+                label.height,
+            )?
+            .SetOpacity(0.5)?;
+        }
+        if let Some(track) = song(look) {
             let (content, geometry) = segment(Span {
                 left: inner.left,
                 right: middle,
@@ -406,11 +432,7 @@ impl MenuBar {
         }
         self.island_hits.push(IslandHit {
             bounds: (span.left, 0.0, span.right, height),
-            action: IslandAction::Toggle(if look.track.is_some() {
-                Island::Music
-            } else {
-                Island::Tools
-            }),
+            action: IslandAction::Toggle(Island::Music),
         });
         Ok(())
     }
@@ -432,6 +454,13 @@ impl MenuBar {
         let px = |logical: f32| (logical * look.scale).round();
         let c = &gfx.compositor;
         let height = px(look.panel_height());
+        // Everything inside is laid out at the size chosen for the panel.
+        let zoomed = Look {
+            scale: look.scale * f32::from(look.widgets.panel_size) / 100.0,
+            ..look.clone()
+        };
+        let look = &zoomed;
+        let px = |logical: f32| (logical * look.scale).round();
         self.panel_span = merged_span(self.closed_island, px(OPEN_WIDTH), width, look.scale);
         let group = c.CreateContainerVisual()?;
         let (content, shape, clip) = merged_surface(
@@ -545,27 +574,64 @@ impl MenuBar {
         let volume_width = px(220.0);
         let volume_left = (geometry.width - volume_width) / 2.0;
         self.draw_card_volume(gfx, layers, geometry, volume_left, volume_width, px(188.0))?;
-        let Some(track) = &look.track else {
-            let label = gfx.text_brush_sized(
-                say("Şu an bir şey çalmıyor", "Nothing is playing"),
-                geometry.scale,
-                15.0,
-                true,
-                ink,
+        let art = px(104.0);
+        let text_left = px(INSET) + art + px(18.0);
+        let Some(track) = song(look) else {
+            add_rounded_box(
+                c,
+                layers,
+                px(INSET),
+                px(4.0),
+                art,
+                art,
+                px(16.0),
+                SELECTED,
+                None,
             )?;
+            let note = gfx.glyph_brush(&[(MUSIC_NOTE, 1.0)], geometry.scale * 2.2, ink)?;
             add_visual(
                 c,
                 layers,
-                &label.brush.cast()?,
-                (geometry.width - label.width) / 2.0,
-                px(76.0),
-                label.width,
-                label.height,
+                &note.brush.cast()?,
+                px(INSET) + (art - note.width) / 2.0,
+                px(4.0) + (art - note.height) / 2.0,
+                note.width,
+                note.height,
             )?
-            .SetOpacity(0.7)?;
+            .SetOpacity(0.45)?;
+            for (text, size, bold, top, opacity) in [
+                (
+                    say("Şu an bir şey çalmıyor", "Nothing is playing"),
+                    18.0,
+                    true,
+                    30.0,
+                    1.0,
+                ),
+                (
+                    say(
+                        "Bir oynatıcıda şarkı açınca burada görünür",
+                        "Songs from any player show up here",
+                    ),
+                    13.0,
+                    false,
+                    58.0,
+                    0.6,
+                ),
+            ] {
+                let label = gfx.text_brush_sized(text, geometry.scale, size, bold, ink)?;
+                add_visual(
+                    c,
+                    layers,
+                    &label.brush.cast()?,
+                    text_left,
+                    px(top),
+                    label.width,
+                    label.height,
+                )?
+                .SetOpacity(opacity)?;
+            }
             return Ok(());
         };
-        let art = px(100.0);
         if let Some((_, cover)) = &self.popup_cover {
             let image = add_visual(c, layers, &cover.cast()?, px(INSET), px(4.0), art, art)?;
             let corners = c.CreateRoundedRectangleGeometry()?;
@@ -573,7 +639,6 @@ impl MenuBar {
             corners.SetCornerRadius(Vector2::new(px(16.0), px(16.0)))?;
             image.SetClip(&c.CreateGeometricClipWithGeometry(&corners)?)?;
         }
-        let text_left = px(INSET) + art + px(18.0);
         let room = (geometry.width - text_left - px(INSET)).max(px(1.0));
         let title =
             gfx.text_brush_fitted(track_title(track), geometry.scale, 18.0, true, ink, room)?;
@@ -612,7 +677,8 @@ impl MenuBar {
         let px = |v| geometry.px(v);
         let c = &gfx.compositor;
         let (scale, ink) = (geometry.scale, Ink::Light);
-        let lit = |enabled: bool| if enabled { 1.0 } else { 0.3 };
+        let icon = scale * 1.2;
+        let lit = |enabled: bool| if enabled { 1.0 } else { 0.45 };
         let play = if track.playing {
             TransportGlyph::Pause
         } else {
@@ -621,24 +687,24 @@ impl MenuBar {
         let buttons = [
             (
                 MediaControl::Previous,
-                gfx.transport_brush(TransportGlyph::Previous, scale, ink)?,
+                gfx.transport_brush(TransportGlyph::Previous, icon, ink)?,
                 track.previous,
                 lit(track.previous),
             ),
             (
                 MediaControl::PlayPause,
-                gfx.transport_brush(play, scale, ink)?,
+                gfx.transport_brush(play, icon, ink)?,
                 track.toggle,
                 lit(track.toggle),
             ),
             (
                 MediaControl::Next,
-                gfx.transport_brush(TransportGlyph::Next, scale, ink)?,
+                gfx.transport_brush(TransportGlyph::Next, icon, ink)?,
                 track.next,
                 lit(track.next),
             ),
         ];
-        let (size, y) = (px(42.0), px(60.0));
+        let (size, y) = (px(44.0), px(62.0));
         let mut x = left - px(6.0);
         for (control, symbol, enabled, opacity) in buttons {
             if matches!(control, MediaControl::PlayPause) {
@@ -954,19 +1020,19 @@ mod tests {
             left: 200.0,
             right: 1700.0,
         };
-        let middle = closed_span(room, 1920.0, 1.0).unwrap_or_default();
+        let middle = closed_span(room, 1920.0, 1.0, 360.0).unwrap_or_default();
         assert_eq!((middle.left, middle.right), (780.0, 1140.0));
         let crowded = Span {
             left: 900.0,
             right: 1700.0,
         };
-        let moved = closed_span(crowded, 1920.0, 1.0).unwrap_or_default();
+        let moved = closed_span(crowded, 1920.0, 1.0, 360.0).unwrap_or_default();
         assert_eq!((moved.left, moved.right), (900.0, 1260.0));
         let full = Span {
             left: 900.0,
             right: 1000.0,
         };
-        assert!(closed_span(full, 1920.0, 1.0).is_none());
+        assert!(closed_span(full, 1920.0, 1.0, 360.0).is_none());
     }
 
     #[test]

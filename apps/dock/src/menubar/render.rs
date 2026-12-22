@@ -24,7 +24,7 @@ use crate::{
 };
 
 use super::{
-    Action, CIRCLE_GAP, CIRCLE_LINE, HEIGHT, HIT_SLOP, ICON_DIP, ICON_MARGIN, ICON_PRESSED_INSET,
+    Action, CIRCLE_GAP, CIRCLE_LINE, HIT_SLOP, ICON_DIP, ICON_MARGIN, ICON_PRESSED_INSET,
     ISLAND_EXPANDED_WIDTH, ITEM_GAP, Island, IslandAction, IslandHit, Look, MONITOR_COLUMN_GAP,
     MONITOR_FONT, MONITOR_TUCK, MenuBar, PANEL_GAP, PANEL_RADIUS, PANEL_SHADOW_MARGIN,
     PLAYER_CARD_WIDTH, SIDE_MARGIN, SQUARES_GAP, Span, animate_scale,
@@ -159,7 +159,7 @@ impl MenuBar {
         let scale = look.scale;
         let px = |logical: f32| (logical * scale).round();
         let screen = look.screen;
-        let (width, height) = ((screen.right - screen.left) as f32, px(HEIGHT));
+        let (width, height) = ((screen.right - screen.left) as f32, px(f32::from(look.widgets.bar_height)));
         let panel_bottom = height + px(PANEL_GAP) + px(look.panel_height());
         let visual_height = if look.panel.is_some() {
             panel_bottom + px(PANEL_SHADOW_MARGIN)
@@ -672,7 +672,13 @@ impl MenuBar {
         let px = |logical: f32| (logical * look.scale).round();
         let (cover, _) = if let Some(track) = &look.track {
             let trigger_side = px(18.0).max(1.0) as u32;
-            let popup_side = px(34.0).max(1.0) as u32;
+            // The tabbed panel shows it large and rounds the corners itself.
+            let (popup_side, popup_radius) = if look.widgets.hub {
+                (px(130.0), 0.0)
+            } else {
+                (px(34.0), px(8.0))
+            };
+            let popup_side = popup_side.max(1.0) as u32;
             let palette = crate::gfx::media::cover_palette_index(track_title(track), &track.artist);
             let make_key = |side: u32| match &track.artwork {
                 Some(image) => super::CoverKey::Artwork(Arc::clone(image)),
@@ -713,7 +719,7 @@ impl MenuBar {
                         track_title(track),
                         &track.artist,
                         popup_side,
-                        px(8.0),
+                        popup_radius,
                     )?,
                 };
                 self.popup_cover = Some((popup_key, brush));

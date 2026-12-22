@@ -567,12 +567,12 @@ fn paint_transport(
             fill_triangle((6.6, 4.7), (15.4, 10.0), (6.6, 15.3))?;
         }
         TransportGlyph::Previous => {
-            fill_rounded(4.4, 5.1, 6.2, 14.9, 0.8);
-            fill_triangle((7.2, 10.0), (15.0, 5.4), (15.0, 14.6))?;
+            fill_triangle((2.6, 10.0), (9.4, 5.2), (9.4, 14.8))?;
+            fill_triangle((10.2, 10.0), (17.0, 5.2), (17.0, 14.8))?;
         }
         TransportGlyph::Next => {
-            fill_triangle((5.0, 5.4), (12.8, 10.0), (5.0, 14.6))?;
-            fill_rounded(13.8, 5.1, 15.6, 14.9, 0.8);
+            fill_triangle((3.0, 5.2), (9.8, 10.0), (3.0, 14.8))?;
+            fill_triangle((10.6, 5.2), (17.4, 10.0), (10.6, 14.8))?;
         }
     }
     Ok(())

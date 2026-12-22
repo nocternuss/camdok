@@ -262,6 +262,10 @@ export interface Config {
   menuBarIconSpacing?: number;
   menuBarClockFormat?: ClockFormat;
   menuBarClockSize?: number;
+  menuBarHeight?: number;
+  menuBarNotchWidth?: number;
+  /** Per cent. */
+  menuBarPanelSize?: number;
   /** The two AI spacings below apply; off, the bar keeps its own. */
   menuBarUsageManualSpacing?: boolean;
   /** Pixels between one AI and the next. */

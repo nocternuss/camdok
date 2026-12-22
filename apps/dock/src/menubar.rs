@@ -311,6 +311,11 @@ pub struct MenuBarWidgets {
     pub icon_spacing: u8,
     pub clock_format: ClockFormat,
     pub clock_size: u8,
+    /// Height of the bar and width of the closed notch, in logical pixels.
+    pub bar_height: u8,
+    pub notch_width: u16,
+    /// Size of the tabbed panel, per cent.
+    pub panel_size: u8,
     /// Claude Code notices under the island.
     pub claude_notices: bool,
     pub island_merged: bool,
@@ -352,6 +357,9 @@ impl Default for MenuBarWidgets {
             icon_spacing: 16,
             clock_format: ClockFormat::Full,
             clock_size: 13,
+            bar_height: HEIGHT as u8,
+            notch_width: 330,
+            panel_size: 100,
             claude_notices: false,
             island_merged: false,
             hub: false,
@@ -530,7 +538,7 @@ impl Look {
 
     fn panel_content_height(&self) -> f32 {
         if self.widgets.hub && self.panel.is_some_and(Island::is_tab) {
-            return hub::HUB_BODY;
+            return hub::HUB_BODY * f32::from(self.widgets.panel_size) / 100.0;
         }
         match self.panel {
             Some(Island::Music) if self.library_open => self.player_height() + LIBRARY_HEIGHT,
@@ -556,7 +564,7 @@ impl Look {
         let natural = self.panel_content_height();
         if self.panel == Some(Island::Usage) {
             let available = (self.screen.bottom - self.screen.top) as f32 / self.scale
-                - HEIGHT
+                - f32::from(self.widgets.bar_height)
                 - PANEL_GAP
                 - PANEL_SHADOW_MARGIN;
             natural.min(available.max(0.0))

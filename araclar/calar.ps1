@@ -1,20 +1,29 @@
-﻿# Plays silence as "Örnek Şarkı", so the media controls have something to show.
-$wav = "$env:TEMP\sessiz.wav"
-$sure = 240; $hiz = 8000; $boy = $sure * $hiz
-$w = New-Object IO.BinaryWriter ([IO.File]::Create($wav))
-$w.Write([Text.Encoding]::ASCII.GetBytes('RIFF')); $w.Write([int](36 + $boy)); $w.Write([Text.Encoding]::ASCII.GetBytes('WAVEfmt '))
-$w.Write([int]16); $w.Write([int16]1); $w.Write([int16]1); $w.Write([int]$hiz); $w.Write([int]$hiz); $w.Write([int16]1); $w.Write([int16]8)
-$w.Write([Text.Encoding]::ASCII.GetBytes('data')); $w.Write([int]$boy)
-$s = New-Object byte[] $boy; for ($i = 0; $i -lt 16; $i++) { $s[$i] = 128 }
-$n = 16; while ($n -lt $boy) { $k = [Math]::Min($n, $boy - $n); [Array]::Copy($s, 0, $s, $n, $k); $n += $k }
-$w.Write($s); $w.Close()
-
+﻿# Shows "Örnek Şarkı" in the Windows media controls. Nothing is really played,
+# as a build machine has no sound device.
+Add-Type -AssemblyName System.Drawing, System.Runtime.WindowsRuntime
 [void][Windows.Media.Playback.MediaPlayer, Windows.Media.Playback, ContentType = WindowsRuntime]
-[void][Windows.Media.Core.MediaSource, Windows.Media.Core, ContentType = WindowsRuntime]
-[void][Windows.Media.Playback.MediaPlaybackItem, Windows.Media.Playback, ContentType = WindowsRuntime]
-$parca = [Windows.Media.Playback.MediaPlaybackItem]::new([Windows.Media.Core.MediaSource]::CreateFromUri([Uri]$wav))
-$b = $parca.GetDisplayProperties(); $b.Type = 'Music'
-$b.MusicProperties.Title = "$([char]0xD6)rnek $([char]0x15E)ark$([char]0x131)"; $b.MusicProperties.Artist = "Sanat$([char]0xE7)$([char]0x131)"
-$parca.ApplyDisplayProperties($b)
-$c = [Windows.Media.Playback.MediaPlayer]::new(); $c.Source = $parca; $c.Play()
+[void][Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+[void][Windows.Storage.Streams.RandomAccessStreamReference, Windows.Storage.Streams, ContentType = WindowsRuntime]
+
+$kapak = "$env:TEMP\kapak.png"
+$b = New-Object Drawing.Bitmap 400, 400
+$g = [Drawing.Graphics]::FromImage($b)
+$f = New-Object Drawing.Drawing2D.LinearGradientBrush ([Drawing.Point]::new(0, 0)), ([Drawing.Point]::new(400, 400)), ([Drawing.Color]::FromArgb(127, 156, 134)), ([Drawing.Color]::FromArgb(15, 21, 18))
+$g.FillRectangle($f, 0, 0, 400, 400); $b.Save($kapak); $g.Dispose(); $b.Dispose()
+$bekle = [WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+$dosya = $bekle.MakeGenericMethod([Windows.Storage.StorageFile]).Invoke($null, @([Windows.Storage.StorageFile]::GetFileFromPathAsync($kapak))).Result
+
+$c = [Windows.Media.Playback.MediaPlayer]::new()
+$c.CommandManager.IsEnabled = $false
+$k = $c.SystemMediaTransportControls
+$k.IsEnabled = $true; $k.IsPlayEnabled = $true; $k.IsPauseEnabled = $true; $k.IsNextEnabled = $true; $k.IsPreviousEnabled = $true
+$u = $k.DisplayUpdater; $u.Type = 'Music'
+$u.MusicProperties.Title = "$([char]0xD6)rnek $([char]0x15E)ark$([char]0x131)"; $u.MusicProperties.Artist = "Sanat$([char]0xE7)$([char]0x131)"
+$u.Thumbnail = [Windows.Storage.Streams.RandomAccessStreamReference]::CreateFromFile($dosya)
+$u.Update()
+$k.PlaybackStatus = 'Playing'
+$z = [Windows.Media.SystemMediaTransportControlsTimelineProperties, Windows.Media, ContentType = WindowsRuntime]::new()
+$z.StartTime = 0; $z.MinSeekTime = 0; $z.Position = [TimeSpan]::FromSeconds(222); $z.EndTime = [TimeSpan]::FromSeconds(278); $z.MaxSeekTime = $z.EndTime
+$k.UpdateTimelineProperties($z)
+'caliyor'
 Start-Sleep 230

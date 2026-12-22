@@ -93,7 +93,9 @@ pub(super) fn tint_of(
 }
 
 fn opaque([red, green, blue]: [u8; 3]) -> Color {
-    rgba(red, green, blue, 250)
+    // Black has to be the bar's own black, or the seam between them shows.
+    let alpha = if red | green | blue == 0 { 255 } else { 250 };
+    rgba(red, green, blue, alpha)
 }
 
 /// Covers a floating popup in `tint`, as solid as the grown notch: the same
@@ -173,7 +175,13 @@ pub(super) fn merged_surface(
                 channel.saturating_add(28)
             }
         });
-        for (colour, inset) in [(edge, 0.0), (tint, line)] {
+        // The black notch has no edge at all: it is part of the bar.
+        let layers: &[_] = if tint == [0, 0, 0] {
+            &[(tint, 0.0)]
+        } else {
+            &[(edge, 0.0), (tint, line)]
+        };
+        for &(colour, inset) in layers {
             let size = Vector2::new(width - 2.0 * inset, total - inset);
             let masked = c.CreateMaskBrush()?;
             masked.SetSource(&c.CreateColorBrushWithColor(opaque(colour))?)?;

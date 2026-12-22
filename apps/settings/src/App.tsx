@@ -1146,6 +1146,15 @@ export function App() {
               {config.menuBar ? (
                 <>
                   <Card title={t.menuBarLook}>
+                    <Row label={t.menuBarHeight}>
+                      <Slider
+                        label={t.menuBarHeight}
+                        value={config.menuBarHeight ?? 28}
+                        min={24}
+                        max={40}
+                        onChange={(menuBarHeight) => update({ menuBarHeight })}
+                      />
+                    </Row>
                     <Row label={t.menuBarIconSize}>
                       <Slider
                         label={t.menuBarIconSize}
@@ -1357,6 +1366,25 @@ export function App() {
                       label={t.menuBarNotchPanel}
                       checked={config.menuBarNotchPanel ?? true}
                       onChange={(menuBarNotchPanel) => update({ menuBarNotchPanel })}
+                    />
+                  </SubRow>
+                  <SubRow label={t.menuBarNotchWidth} open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true)}>
+                    <Slider
+                      label={t.menuBarNotchWidth}
+                      value={config.menuBarNotchWidth ?? 330}
+                      min={240}
+                      max={520}
+                      onChange={(menuBarNotchWidth) => update({ menuBarNotchWidth })}
+                    />
+                  </SubRow>
+                  <SubRow label={t.menuBarPanelSize} open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true)}>
+                    <Slider
+                      label={t.menuBarPanelSize}
+                      value={config.menuBarPanelSize ?? 100}
+                      min={80}
+                      max={130}
+                      unit="%"
+                      onChange={(menuBarPanelSize) => update({ menuBarPanelSize })}
                     />
                   </SubRow>
                   {(Object.keys(NOTCH_TABS) as NotchTab[]).map((tab) => {

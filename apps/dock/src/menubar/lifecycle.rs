@@ -42,7 +42,7 @@ use crate::{
 
 use super::{
     ACCESSORIES_CHANGED, APPBAR_CALLBACK, AUDIO_CHANGED, AUDIO_TICK_PENDING, BLUETOOTH_CHANGED,
-    HEIGHT, Island, Look, MEDIA_CHANGED, MenuBar, MenuBarWidgets, Mirror, REGISTRY_CHANGED,
+    Island, Look, MEDIA_CHANGED, MenuBar, MenuBarWidgets, Mirror, REGISTRY_CHANGED,
     STATUS_CHANGED, Span, Status, TRAY_CHANGED, TRAY_REGISTRY_CHANGED, USAGE_CHANGED, keyboard,
     shelf_panel,
     window::{ISLAND_HOOK_WINDOW, bar_proc, mirror_proc, set_hit_zones},
@@ -336,7 +336,7 @@ impl MenuBar {
     pub fn tint_row(&self, screen: RECT, scale: f32) -> Option<i32> {
         self.panel
             .is_none()
-            .then(|| screen.top + Self::strip_height(scale) + 2)
+            .then(|| screen.top + Self::strip_height(self.widgets.bar_height, scale) + 2)
     }
 
     /// Takes `color`, read from the window `source`; `None` returns the bar
@@ -358,8 +358,8 @@ impl MenuBar {
     /// Hidden while an app is full screen.
     /// How tall the bar is at `scale`: the strip it keeps at the top of the
     /// primary display unless it hides itself. A side dock starts below it.
-    pub fn strip_height(scale: f32) -> i32 {
-        (HEIGHT * scale).round() as i32
+    pub fn strip_height(height: u8, scale: f32) -> i32 {
+        (f32::from(height) * scale).round() as i32
     }
 
     pub fn set_visible(&mut self, visible: bool) -> Result<()> {
