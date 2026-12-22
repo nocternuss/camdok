@@ -39,6 +39,29 @@ pub enum NotchTab {
     Unknown,
 }
 
+/// Things in the menu bar that can be left out. The microphone and camera
+/// signs are not among them: they tell that something is listening.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BarItem {
+    AppName,
+    Clock,
+    ControlCenter,
+    Search,
+    Bluetooth,
+    Network,
+    Sound,
+    Battery,
+    InputLanguage,
+    TrayIcons,
+    HiddenIcons,
+    TaskView,
+    Widgets,
+    /// From a newer version.
+    #[serde(other)]
+    Unknown,
+}
+
 /// What the Dock's clock is drawn on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

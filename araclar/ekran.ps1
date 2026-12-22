@@ -91,6 +91,19 @@ foreach ($kez in 1, 3) {
 Get-Process camdok* | ForEach-Object { "$($_.Name) $($_.Id) $([math]::Round($_.PrivateMemorySize64 / 1MB, 1)) MB" }
 Stop-Process -Id $calar.Id -ErrorAction SilentlyContinue; Start-Sleep 12
 Move-To $orta 600; Start-Sleep 1; Move-To $orta 14; Start-Sleep 2; Save-Shot '6-muzik-yok'
+$tarayici = Start-Process msedge -PassThru -ArgumentList '--no-first-run', '--start-maximized', 'about:blank'
+Start-Sleep 8; Move-To $orta 600; Start-Sleep 1; Save-Shot '7-tarayici'
+Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+# Both bars hidden until the pointer reaches them, and most items turned off.
+Start-Process "$Program\camdok.exe" '--quit' -Wait; Start-Sleep 3
+$ayar = Get-Content "$dizin\config.json" -Raw | ConvertFrom-Json
+$ayar | Add-Member -Force autoHide $true; $ayar | Add-Member -Force menuBarAutoHide $true
+$ayar | Add-Member -Force menuBarHiddenItems @('appName', 'controlCenter', 'network', 'hiddenIcons')
+$ayar | ConvertTo-Json -Depth 9 | Set-Content "$dizin\config.json" -Encoding utf8
+$is = Start-Process "$Program\camdok.exe" -PassThru; Start-Sleep 8
+Move-To $orta 600; Start-Sleep 3; Save-Shot '8-gizli'
+Move-To 300 0; Start-Sleep 2; Save-Shot '8-ust-acik'
+Move-To $orta 600; Start-Sleep 2; Move-To $orta ($ekran.Height - 1); Start-Sleep 2; Save-Shot '8-alt-acik'
 Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 40 -ErrorAction SilentlyContinue
 Start-Process "$Program\camdok.exe" '--quit' -Wait
 Stop-Process -Id $calar.Id -ErrorAction SilentlyContinue

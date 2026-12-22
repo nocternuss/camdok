@@ -43,7 +43,7 @@ mod mascot_tests;
 
 use anyhow::Result;
 use camdok_config::{
-    ClockFormat, IslandPosition, IslandStyle, Language, MenuBarIcon, NotchTab, PlayerStyle,
+    BarItem, ClockFormat, IslandPosition, IslandStyle, Language, MenuBarIcon, NotchTab, PlayerStyle,
     UsageGauge, UsageGrouping,
 };
 use camdok_shell::{
@@ -323,6 +323,8 @@ pub struct MenuBarWidgets {
     pub hub: bool,
     /// One bit per [`NotchTab`] turned off.
     pub hidden_tabs: u8,
+    /// One bit per [`BarItem`] turned off.
+    pub hidden_items: u16,
     /// The grown notch in the cover's colour.
     pub island_cover_tint: bool,
     /// Media and AI usage popups use the same deep dark surface as the island.
@@ -364,6 +366,7 @@ impl Default for MenuBarWidgets {
             island_merged: false,
             hub: false,
             hidden_tabs: 0,
+            hidden_items: 0,
             island_cover_tint: false,
             island_dark_popups: false,
             shelf: false,
@@ -374,6 +377,10 @@ impl Default for MenuBarWidgets {
 impl MenuBarWidgets {
     pub fn shows(&self, tab: NotchTab) -> bool {
         self.hidden_tabs & 1 << tab as u8 == 0
+    }
+
+    pub fn has(&self, item: BarItem) -> bool {
+        self.hidden_items & 1 << item as u16 == 0
     }
 }
 

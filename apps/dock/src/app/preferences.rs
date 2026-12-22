@@ -501,6 +501,11 @@ impl App {
                 .menu_bar_hidden_tabs
                 .iter()
                 .fold(0, |hidden, tab| hidden | 1 << *tab as u8),
+            hidden_items: self
+                .config
+                .menu_bar_hidden_items
+                .iter()
+                .fold(0, |hidden, item| hidden | 1 << *item as u16),
             island_cover_tint: self.config.menu_bar_island_cover_tint,
             island_dark_popups: self.config.menu_bar_island_dark_popups,
             shelf: self.config.menu_bar_shelf,

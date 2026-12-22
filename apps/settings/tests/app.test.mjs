@@ -491,11 +491,31 @@ test("a late initial wallpaper read cannot overwrite an explicit successful choi
 test("Bluetooth has no duplicate setting even with an old saved visibility override", () => {
   for (const language of Object.keys(texts)) for (const menuBarBluetooth of [false, true]) {
     const view = fixture("menubar", { language, menuBar: true, menuBarBluetooth });
-    assert.doesNotMatch(renderToStaticMarkup(view.body()), /Bluetooth/i);
+    // Its place in the bar's own list is the only one.
+    const controls = [...elements(view.body())].filter((node) => "checked" in node.props && /Bluetooth/i.test(node.props.label));
+    assert.deepEqual(controls.map((node) => [node.props.label, node.props.checked]), [[texts[language].barItemBluetooth, true]]);
   }
 });
 
 const NOTCH_TABS = ["Sites", "Notifications", "Clipboard", "Tools", "Controls", "Shortcuts", "Devices"].map((name) => `notchTab${name}`);
+
+const BAR_ITEMS = ["AppName", "Clock", "ControlCenter", "Search", "Bluetooth", "Network", "Sound", "Battery", "InputLanguage",
+  "TrayIcons", "HiddenIcons", "TaskView", "Widgets"].map((name) => `barItem${name}`);
+
+test("each menu bar item can be turned off and on again", async () => {
+  const view = fixture("menubar", { menuBar: true });
+  const unmount = await view.mount();
+  try {
+    view.change(texts.en.barItemClock, false);
+    view.fire(32);
+    await settle();
+    assert.deepEqual(view.calls.at(-1), { menuBarHiddenItems: ["clock"] });
+    view.change(texts.en.barItemClock, true);
+    view.fire(32);
+    await settle();
+    assert.deepEqual(view.calls.at(-1), { menuBarHiddenItems: [] });
+  } finally { unmount(); }
+});
 
 test("each notch tab saves the list of hidden ones", async () => {
   const view = fixture("island", { menuBarMusic: true });
@@ -538,6 +558,7 @@ test("retired Windows status-item overrides expose no controls and create no sav
       texts[language].menuBarNotifications, texts[language].menuBarAllDisplays,
       texts[language].menuBarDimInactive,
       texts[language].menuBarLocalMusic,
+      ...BAR_ITEMS.map((key) => texts[language][key]),
       texts[language].menuBarCircle, texts[language].menuBarCircleMenu,
       texts[language].menuBarCircleExtraActions]);
       const island = fixture("island", {

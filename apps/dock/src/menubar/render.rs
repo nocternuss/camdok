@@ -24,7 +24,7 @@ use crate::{
 };
 
 use super::{
-    Action, CIRCLE_GAP, CIRCLE_LINE, HIT_SLOP, ICON_DIP, ICON_MARGIN, ICON_PRESSED_INSET,
+    Action, BarItem, CIRCLE_GAP, CIRCLE_LINE, HIT_SLOP, ICON_DIP, ICON_MARGIN, ICON_PRESSED_INSET,
     ISLAND_EXPANDED_WIDTH, ITEM_GAP, Island, IslandAction, IslandHit, Look, MONITOR_COLUMN_GAP,
     MONITOR_FONT, MONITOR_TUCK, MenuBar, PANEL_GAP, PANEL_RADIUS, PANEL_SHADOW_MARGIN,
     PLAYER_CARD_WIDTH, SIDE_MARGIN, SQUARES_GAP, Span, animate_scale,
@@ -223,6 +223,8 @@ impl MenuBar {
             SIDE_MARGIN
         });
         let slop = px(HIT_SLOP);
+        let has = |item| look.widgets.has(item);
+        let named = has(BarItem::AppName) && !look.app_name.is_empty();
         // The right edge of the icon, while it shows.
         let mut icon_end = None;
         self.icon_center = None;
@@ -260,11 +262,11 @@ impl MenuBar {
             self.icon_center = Some((left_end + side / 2.0, top + side / 2.0));
             left_end += side;
             icon_end = Some(left_end);
-            if !look.app_name.is_empty() {
+            if named {
                 left_end += px(CIRCLE_GAP);
             }
         }
-        if !look.app_name.is_empty() {
+        if named {
             let name = gfx.text_brush_fitted(
                 &look.app_name,
                 scale,
@@ -353,19 +355,23 @@ impl MenuBar {
                 Action::Notifications,
             ));
         }
-        items.push((
-            gfx.text_brush(
-                &look.clock,
-                scale * f32::from(look.widgets.clock_size) / 13.0,
-                false,
-                ink,
-            )?,
-            Action::Clock,
-        ));
-        items.push((
-            gfx.control_center_brush(size * 0.82, ink)?,
-            Action::QuickSettings,
-        ));
+        if has(BarItem::Clock) {
+            items.push((
+                gfx.text_brush(
+                    &look.clock,
+                    scale * f32::from(look.widgets.clock_size) / 13.0,
+                    false,
+                    ink,
+                )?,
+                Action::Clock,
+            ));
+        }
+        if has(BarItem::ControlCenter) {
+            items.push((
+                gfx.control_center_brush(size * 0.82, ink)?,
+                Action::QuickSettings,
+            ));
+        }
         // Privacy indicators, as the Windows tray shows them: something is
         // using the microphone or camera right now.
         let privacy = status.privacy;
@@ -377,15 +383,16 @@ impl MenuBar {
                 items.push((symbol(&[(glyph, 1.0)])?, action));
             }
         }
-        if status.buttons.search {
+        if status.buttons.search && has(BarItem::Search) {
             items.push((symbol(&[(glyph::SEARCH, 1.0)])?, Action::Search));
         }
-        if status.bluetooth_on {
+        if status.bluetooth_on && has(BarItem::Bluetooth) {
             items.push((symbol(&[(glyph::BLUETOOTH, 1.0)])?, Action::Bluetooth));
         }
         // The control center already opens all of quick settings: the network
         // icon goes straight to the list of networks (issue #55).
         match status.network {
+            _ if !has(BarItem::Network) => {}
             Network::Wifi { bars, has_internet } => {
                 items.push((
                     gfx.wifi_brush(bars, has_internet, size, ink)?,
@@ -402,7 +409,7 @@ impl MenuBar {
                 items.push((symbol(&[(glyph::AIRPLANE, 1.0)])?, Action::Network));
             }
         }
-        if let Some(volume) = status.volume {
+        if let Some(volume) = status.volume.filter(|_| has(BarItem::Sound)) {
             let speaker = if volume.muted {
                 glyph::MUTE
             } else {
@@ -411,7 +418,7 @@ impl MenuBar {
             items.push((symbol(&[(speaker, 1.0)])?, Action::Sound));
         }
         let mut battery_label = None;
-        if let Some(battery) = look.battery {
+        if let Some(battery) = look.battery.filter(|_| has(BarItem::Battery)) {
             if status.battery_percentage {
                 battery_label = Some((
                     items.len(),
@@ -440,10 +447,11 @@ impl MenuBar {
             };
             items.push((item, Action::AccessoryIndicator));
         }
-        if let Some(language) = &look.input {
+        if let Some(language) = look.input.as_ref().filter(|_| has(BarItem::InputLanguage)) {
             items.push((gfx.input_brush(language, size, ink)?, Action::InputLanguage));
         }
-        for icon in look.tray.icons().iter().rev() {
+        let tray = look.tray.icons().iter().rev();
+        for icon in tray.filter(|_| has(BarItem::TrayIcons)) {
             let side = (15.0 * size).round();
             items.push((
                 LabelBrush {
@@ -456,11 +464,13 @@ impl MenuBar {
         }
         // The notification area (antivirus, OneDrive, apps in the background)
         // lives only in the hidden taskbar; this arrow opens its flyout.
-        items.push((symbol(&[(glyph::HIDDEN_ICONS, 1.0)])?, Action::HiddenIcons));
-        if status.buttons.task_view {
+        if has(BarItem::HiddenIcons) {
+            items.push((symbol(&[(glyph::HIDDEN_ICONS, 1.0)])?, Action::HiddenIcons));
+        }
+        if status.buttons.task_view && has(BarItem::TaskView) {
             items.push((symbol(&[(glyph::TASK_VIEW, 1.0)])?, Action::TaskView));
         }
-        if status.buttons.widgets {
+        if status.buttons.widgets && has(BarItem::Widgets) {
             items.push((symbol(&[(glyph::WIDGETS, 1.0)])?, Action::Widgets));
         }
         let mut speaker = None;

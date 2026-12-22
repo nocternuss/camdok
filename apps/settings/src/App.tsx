@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type Appearance,
   type Config,
+  type BarItem,
   type NotchTab,
   type DockPosition,
   type DockDensity,
@@ -1145,6 +1146,23 @@ export function App() {
               </Card>
               {config.menuBar ? (
                 <>
+                  <Card title={t.barItems}>
+                    {(Object.keys(BAR_ITEMS) as BarItem[]).map((item) => {
+                      const hidden = config.menuBarHiddenItems ?? [];
+                      const label = t[BAR_ITEMS[item]];
+                      return (
+                        <Row key={item} label={label}>
+                          <Toggle
+                            label={label}
+                            checked={!hidden.includes(item)}
+                            onChange={(on) => update({
+                              menuBarHiddenItems: on ? hidden.filter((other) => other !== item) : [...hidden, item],
+                            })}
+                          />
+                        </Row>
+                      );
+                    })}
+                  </Card>
                   <Card title={t.menuBarLook}>
                     <Row label={t.menuBarHeight}>
                       <Slider
@@ -1691,6 +1709,22 @@ const NOTCH_TABS = {
   shortcuts: "notchTabShortcuts",
   devices: "notchTabDevices",
 } as const satisfies Record<NotchTab, keyof Texts>;
+
+const BAR_ITEMS = {
+  appName: "barItemAppName",
+  clock: "barItemClock",
+  controlCenter: "barItemControlCenter",
+  search: "barItemSearch",
+  bluetooth: "barItemBluetooth",
+  network: "barItemNetwork",
+  sound: "barItemSound",
+  battery: "barItemBattery",
+  inputLanguage: "barItemInputLanguage",
+  trayIcons: "barItemTrayIcons",
+  hiddenIcons: "barItemHiddenIcons",
+  taskView: "barItemTaskView",
+  widgets: "barItemWidgets",
+} as const satisfies Record<BarItem, keyof Texts>;
 
 function themeName(t: Texts, theme: Appearance): string {
   switch (theme) {

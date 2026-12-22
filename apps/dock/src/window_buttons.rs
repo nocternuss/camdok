@@ -29,12 +29,12 @@ use windows::{
             },
             WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_STYLE, GetWindowLongW,
-                GetWindowRect, GetWindowThreadProcessId, HWND_TOPMOST, IDC_ARROW, IsIconic,
-                IsWindowVisible, IsZoomed, KillTimer, LoadCursorW, MA_NOACTIVATE, PostMessageW,
+                GetWindowRect, GetWindowThreadProcessId, HTCLOSE, HWND_TOPMOST, IDC_ARROW, IsIconic,
+                IsWindowVisible, IsZoomed, KillTimer, LoadCursorW, MA_NOACTIVATE, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
                 RegisterClassW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SW_HIDE,
                 SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SetTimer, SetWindowPos, ShowWindow,
                 ULW_ALPHA, UpdateLayeredWindow, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE,
-                WM_MOUSEMOVE, WM_SYSCOMMAND, WM_TIMER, WNDCLASSW, WS_CAPTION, WS_EX_LAYERED,
+                WM_MOUSEMOVE, WM_NCHITTEST, WM_SYSCOMMAND, WM_TIMER, WNDCLASSW, WS_CAPTION, WS_EX_LAYERED,
                 WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
                 WS_POPUP, WS_THICKFRAME,
             },
@@ -84,6 +84,8 @@ struct Buttons {
     pressed: Option<usize>,
     /// The last window looked up, and whether to leave it alone.
     skipped: (isize, bool),
+    /// How tall the front window's own buttons are, and for which state of it.
+    tall: Option<(isize, bool, i32)>,
 }
 
 /// Turns the buttons on or off.
@@ -163,6 +165,7 @@ impl Buttons {
             hover: false,
             pressed: None,
             skipped: (0, true),
+            tall: None,
         })
     }
 
@@ -179,7 +182,11 @@ impl Buttons {
         if self.skipped.0 != front {
             self.skipped = (front, leave_alone(pid));
         }
-        let next = if self.skipped.1 { None } else { spot(front) };
+        let next = if self.skipped.1 {
+            None
+        } else {
+            spot(front, &mut self.tall)
+        };
         if next == self.spot {
             return;
         }
@@ -321,7 +328,49 @@ fn leave_alone(pid: u32) -> bool {
         })
 }
 
-fn spot(front: isize) -> Option<Spot> {
+/// How far down from `top` the window says its close button reaches. Browsers
+/// report 30 px to Windows and draw 41, and only this question gets the truth.
+fn measure(hwnd: HWND, x: i32, top: i32, scale: f32) -> Option<i32> {
+    let closes = |down: i32| {
+        let y = top + down;
+        let point = (y as u16 as u32) << 16 | x as u16 as u32;
+        let mut answer = 0usize;
+        // SAFETY: A read-only question with a time limit, so a hung app
+        // cannot hold us.
+        let sent = unsafe {
+            SendMessageTimeoutW(
+                hwnd,
+                WM_NCHITTEST,
+                WPARAM(0),
+                LPARAM(point as i32 as isize),
+                SMTO_ABORTIFHUNG,
+                40,
+                Some(&mut answer),
+            )
+        };
+        sent.0 != 0 && answer == HTCLOSE as usize
+    };
+    reach((12.0 * scale) as i32, (64.0 * scale) as i32, closes)
+}
+
+/// The first step from `from` on where `inside` stops holding.
+fn reach(from: i32, to: i32, inside: impl Fn(i32) -> bool) -> Option<i32> {
+    if !inside(from) || inside(to) {
+        return None;
+    }
+    let (mut last, mut first_out) = (from, to);
+    while first_out - last > 1 {
+        let middle = (last + first_out) / 2;
+        if inside(middle) {
+            last = middle;
+        } else {
+            first_out = middle;
+        }
+    }
+    Some(first_out)
+}
+
+fn spot(front: isize, tall: &mut Option<(isize, bool, i32)>) -> Option<Spot> {
     let hwnd = HWND(front as *mut _);
     if hwnd.is_invalid() || tracker::is_desktop(hwnd) || tracker::is_launcher(hwnd) {
         return None;
@@ -358,7 +407,7 @@ fn spot(front: isize) -> Option<Spot> {
         return None;
     }
     let native = caption.right > caption.left && caption.bottom > caption.top;
-    let rect = if native {
+    let mut rect = if native {
         RECT {
             left: whole.left + caption.left,
             top: whole.top + caption.top,
@@ -375,6 +424,22 @@ fn spot(front: isize) -> Option<Spot> {
     } else {
         return None;
     };
+    // SAFETY: Read-only query.
+    let zoomed = unsafe { IsZoomed(hwnd).as_bool() };
+    let known = tall.filter(|&(window, state, _)| (window, state) == (front, zoomed));
+    let height = known.map(|(_, _, height)| height).or_else(|| {
+        let x = visible.right - (20.0 * scale) as i32;
+        let height = measure(hwnd, x, visible.top, scale)?;
+        *tall = Some((front, zoomed, height));
+        Some(height)
+    });
+    if let Some(height) = height {
+        rect.bottom = rect.bottom.max(visible.top + height);
+    }
+    if zoomed {
+        // Nothing of the old buttons may show at the edge of the screen.
+        rect.right = visible.right;
+    }
     let rect = clip(rect, visible)?;
     let width = (rect.right - rect.left) as f32;
     Some(Spot {
@@ -623,6 +688,15 @@ mod tests {
         let pixels = draw(&spot, [255; 3], false);
         assert!(pixels.contains(&pack(RED)));
         assert!(!pixels.contains(&pack(YELLOW)));
+    }
+
+    #[test]
+    fn the_height_of_the_old_buttons_is_found_step_by_step() {
+        assert_eq!(reach(12, 64, |down| down < 41), Some(41));
+        assert_eq!(reach(12, 64, |down| down < 13), Some(13));
+        // An app that draws its own buttons says nothing useful.
+        assert_eq!(reach(12, 64, |_| false), None);
+        assert_eq!(reach(12, 64, |_| true), None);
     }
 
     #[test]

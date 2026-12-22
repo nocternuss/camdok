@@ -712,3 +712,15 @@ fn display_scope_preserves_older_defaults_and_round_trips_without_changing_other
     );
     Ok(())
 }
+
+#[test]
+fn hidden_menu_bar_items_start_empty_and_survive_an_unknown_one() -> Result<(), serde_json::Error> {
+    assert!(Config::default().menu_bar_hidden_items.is_empty());
+    let saved = r#"{"menuBarHiddenItems":["controlCenter","trayIcons","somethingNew"]}"#;
+    let config: Config = serde_json::from_str(saved)?;
+    assert_eq!(
+        config.menu_bar_hidden_items,
+        [BarItem::ControlCenter, BarItem::TrayIcons, BarItem::Unknown]
+    );
+    Ok(())
+}

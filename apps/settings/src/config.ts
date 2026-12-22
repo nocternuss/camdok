@@ -71,6 +71,21 @@ export type NotchTab =
   | "controls"
   | "shortcuts"
   | "devices";
+/** Things in the menu bar that can be left out. */
+export type BarItem =
+  | "appName"
+  | "clock"
+  | "controlCenter"
+  | "search"
+  | "bluetooth"
+  | "network"
+  | "sound"
+  | "battery"
+  | "inputLanguage"
+  | "trayIcons"
+  | "hiddenIcons"
+  | "taskView"
+  | "widgets";
 export interface WeatherLocation {
   latitudeE2: number;
   longitudeE2: number;
@@ -280,6 +295,8 @@ export interface Config {
   menuBarNotchPanel?: boolean;
   /** Notifications and clipboard are off by default. */
   menuBarHiddenTabs?: NotchTab[];
+  /** Everything shows by default. */
+  menuBarHiddenItems?: BarItem[];
   /** Red, yellow and green buttons on the front window; off by default. */
   windowButtons?: boolean;
   menuBarIslandCoverTint?: boolean;

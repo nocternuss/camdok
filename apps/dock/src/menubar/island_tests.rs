@@ -414,6 +414,14 @@ fn native_notification_bell_takes_the_right_end_only_when_chosen() -> Result<()>
         right: 1920,
         bottom: 1080,
     };
+    // Everything off leaves an empty right side, not a broken one.
+    look.widgets.hidden_items = u16::MAX;
+    bar.apply_look(&gfx, look.clone())?;
+    let left = |action: &Action| {
+        matches!(action, Action::Clock | Action::QuickSettings | Action::Network | Action::HiddenIcons)
+    };
+    assert!(!bar.zones.iter().any(|(_, _, action)| left(action)));
+    look.widgets.hidden_items = 0;
     for notifications in [false, true, false] {
         look.widgets.notifications = notifications;
         bar.apply_look(&gfx, look.clone())?;

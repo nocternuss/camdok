@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Appearance, ClockFormat, ClockHours, DEFAULT_ICON_TILE_SCALE, DOCK_EDGE_GAP_RANGE,
+    Appearance, BarItem, ClockFormat, ClockHours, DEFAULT_ICON_TILE_SCALE, DOCK_EDGE_GAP_RANGE,
     DOCK_WINDOW_GAP_RANGE, DockApps, DockAutoHideSpeed, DockClockStyle, DockDensity, DockGroup, DockPosition, DockWidget, ExplorerIcon,
     GenieSpeed, ICON_SIZE_RANGE, ICON_TILE_SCALE_RANGE, IconPlate, IconTileStyle, IslandPosition,
     IslandStyle, MAX_ICON_TILE_COLORS, MAX_MAGNIFIED_SIZE, MascotCharacter, MenuBarIcon, NotchTab,
@@ -235,6 +235,8 @@ pub struct Config {
     /// Tabs left out of the notch panel. Nothing is copied or read for a
     /// hidden tab.
     pub menu_bar_hidden_tabs: Vec<NotchTab>,
+    /// Menu bar items the user turned off.
+    pub menu_bar_hidden_items: Vec<BarItem>,
     /// Red, yellow and green buttons over the front window's own ones.
     pub window_buttons: bool,
     /// The grown notch takes the colour of what is playing, as a solid shape,
@@ -618,6 +620,7 @@ impl Default for Config {
             menu_bar_island_merged: false,
             menu_bar_notch_panel: true,
             menu_bar_hidden_tabs: vec![NotchTab::Notifications, NotchTab::Clipboard],
+            menu_bar_hidden_items: Vec::new(),
             window_buttons: false,
             menu_bar_island_cover_tint: false,
             menu_bar_island_dark_popups: true,

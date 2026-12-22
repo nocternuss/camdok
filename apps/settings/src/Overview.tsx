@@ -79,6 +79,20 @@ export function Overview({ t, config, version, update }: OverviewProps) {
           />
         </Row>
       </Card>
+      <Card title={t.overviewHover}>
+        <Row label={t.overviewHoverTop} hint={t.overviewHoverHint}>
+          <Toggle label={t.overviewHoverTop} checked={config.menuBarAutoHide}
+            onChange={(on) => update({ menuBarAutoHide: on, menuBarSmartHide: false })} />
+        </Row>
+        <Row label={t.overviewHoverBottom} hint={t.overviewHoverHint}>
+          <Toggle label={t.overviewHoverBottom} checked={config.autoHide}
+            onChange={(on) => update({ autoHide: on, smartHide: false })} />
+        </Row>
+        <Row label={t.overviewHoverNotch}>
+          <Toggle label={t.overviewHoverNotch} checked={config.menuBarIslandHoverExpand ?? false}
+            onChange={(menuBarIslandHoverExpand) => update({ menuBarIslandHoverExpand })} />
+        </Row>
+      </Card>
       <Card title={t.overviewQuick}>
         <Row label={t.menuBarNotchPanel} hint={t.menuBarNotchPanelHint}>
           <Toggle label={t.menuBarNotchPanel} checked={config.menuBarNotchPanel ?? true}
