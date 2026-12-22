@@ -1,0 +1,49 @@
+name: Derle
+
+# Builds portable program files only: no installer, signing or release.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: derle
+  cancel-in-progress: true
+
+jobs:
+  derle:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: Swatinem/rust-cache@v2
+      - name: Settings page
+        working-directory: apps/settings
+        run: |
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE) { exit 1 }
+          pnpm build
+      - name: Tests
+        run: cargo test -p camdok-config -p camdok-core
+      - name: Programs
+        run: cargo build --release -p camdok -p camdok-hook -p camdok-settings
+      - name: Collect
+        run: |
+          New-Item -ItemType Directory paket | Out-Null
+          Copy-Item target/release/camdok.exe, target/release/camdok-settings.exe, target/release/camdok_hook.dll, LICENSE paket
+      - uses: actions/upload-artifact@v4
+        with:
+          name: camdok
+          path: paket
+          if-no-files-found: error
+          retention-days: 7
