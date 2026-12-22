@@ -82,6 +82,14 @@ $ayar.search | Add-Member launchNames $false -Force
 [IO.File]::WriteAllText("$dizin\config.json", ($ayar | ConvertTo-Json -Depth 8)); Start-Sleep 3
 [void][Fare]::Send('CamdokSearchWindow', 0x8000 + 25); Start-Sleep 2; Save-Shot '8-adsiz'
 [void][Fare]::Send('CamdokSearchWindow', 0x8000 + 25); Start-Sleep 1
+# Round icons, as on a watch; then with the pointer on one, and a held one.
+$ayar.search | Add-Member launchShape 'watch' -Force
+[IO.File]::WriteAllText("$dizin\config.json", ($ayar | ConvertTo-Json -Depth 8)); Start-Sleep 3
+[void][Fare]::Send('CamdokSearchWindow', 0x8000 + 25); Save-Motion '8-saat-acilis'; Start-Sleep 3; Save-Shot '8-saat'
+foreach ($i in 6..0) { [void][Fare]::SetCursorPos(960 + $i, 400); Start-Sleep -Milliseconds 40 }; Start-Sleep 1; Save-Shot '8-saat-uzerinde'
+[Windows.Forms.SendKeys]::SendWait('{PGDN}'); Start-Sleep 2; Save-Shot '8-saat-sayfa-2'
+[void][Fare]::Send('CamdokSearchWindow', 0x8000 + 25); Start-Sleep 6
+Get-Process camdok* | ForEach-Object { "saat $($_.Id) $([math]::Round($_.PrivateMemorySize64 / 1MB, 1)) MB" }
 function Move-Over($x) { foreach ($i in 6..0) { [void][Fare]::SetCursorPos($x + $i, 1035); Start-Sleep -Milliseconds 40 }; Start-Sleep 1 }
 Move-Over 900; Save-Shot '9-cubuk-adli'
 $ayar | Add-Member dockLabels $false -Force

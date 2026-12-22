@@ -1,12 +1,13 @@
 //! Draws the full-screen launcher.
 
+use camdok_shell::tiles;
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows::Win32::Graphics::Direct2D::D2D1_ROUNDED_RECT;
 use windows::core::Result;
 use windows_numerics::Matrix3x2;
 
 use super::{Layout, Painter, View, color, glyph, rect};
-use crate::launchpad::{self, Area, Choice, Heading, ICON, Slot};
+use crate::launchpad::{self, Area, Choice, Heading, Slot};
 use crate::search::{Entry, Kind};
 use crate::state::Launch;
 use crate::strings::Strings;
@@ -138,7 +139,7 @@ impl Painter<'_> {
                 Slot::Pinned(_) | Slot::App(_) => {
                     if let Some(app) = launch.entry(slot) {
                         let faded = launch.show_hidden && view.hidden.contains(&app.target);
-                        self.draw_app(app, area, selected, held, faded)?;
+                        self.draw_app(app, area, selected, held, faded, launch.width)?;
                     }
                 }
                 Slot::Recommended(i) => {
@@ -180,11 +181,11 @@ impl Painter<'_> {
     }
 
     /// The icon of an app being held.
-    pub(super) fn draw_held(&mut self, app: &Entry, (x, y): (f32, f32)) -> Result<()> {
+    pub(super) fn draw_held(&mut self, app: &Entry, (x, y): (f32, f32), side: f32) -> Result<()> {
         // SAFETY: Drawing on the surface of the frame in progress.
         unsafe { self.target.surface.Clear(Some(&color(0, 0, 0, 0.0))) };
         let (left, top) = (LIFT_ROOM + x, LIFT_ROOM + y);
-        let icon = rect(left, top, left + ICON, top + ICON);
+        let icon = rect(left, top, left + side, top + side);
         self.draw_tile(&launchpad::large(&app.target), icon)?;
         Ok(())
     }
@@ -196,21 +197,25 @@ impl Painter<'_> {
         selected: bool,
         held: bool,
         faded: bool,
+        width: f32,
     ) -> Result<()> {
-        let left = area.left + (area.width - ICON) / 2.0;
-        let icon = rect(left, area.top + 10.0, left + ICON, area.top + 10.0 + ICON);
+        let watch = self.look.watch;
+        let icon = of(launchpad::icon_in(area, watch));
+        let half = (icon.right - icon.left) / 2.0;
+        // The ring around the app pointed at: as round as its icon.
+        let (ring, corner) = if watch { (4.0, half + 4.0) } else { (8.0, 18.0) };
         if selected && !held {
             let around = rect(
-                icon.left - 8.0,
-                icon.top - 8.0,
-                icon.right + 8.0,
-                icon.bottom + 8.0,
+                icon.left - ring,
+                icon.top - ring,
+                icon.right + ring,
+                icon.bottom + ring,
             );
-            self.fill(around, 18.0, self.palette.chip);
-            self.outline(around, 18.0);
+            self.fill(around, corner, self.palette.chip);
+            self.outline(around, corner);
         }
         if !held && !self.draw_tile(&launchpad::large(&app.target), icon)? {
-            self.fill(icon, 16.0, self.palette.chip);
+            self.fill(icon, if watch { half } else { 16.0 }, self.palette.chip);
             self.text(
                 glyph(Kind::App),
                 &self.formats.glyph,
@@ -218,15 +223,24 @@ impl Painter<'_> {
                 self.palette.text,
             );
         }
-        if !self.look.names && !selected {
+        if watch && faded && !held {
+            self.fill(icon, half, color(0, 0, 0, 0.6));
+        }
+        // The watch's rows leave no room for names.
+        if !selected && (watch || !self.look.names) {
             return Ok(());
         }
-        let name = rect(
-            area.left + 6.0,
-            icon.bottom + 6.0,
-            area.left + area.width - 6.0,
-            icon.bottom + 28.0,
-        );
+        let name = if watch {
+            let (top, bottom) = launchpad::WATCH_NAME;
+            rect(0.0, top, width, bottom)
+        } else {
+            rect(
+                area.left + 6.0,
+                icon.bottom + 6.0,
+                area.left + area.width - 6.0,
+                icon.bottom + 28.0,
+            )
+        };
         let ink = if faded {
             self.palette.faint
         } else {
@@ -243,7 +257,11 @@ impl Painter<'_> {
         // SAFETY: Reading our own surface's density.
         unsafe { self.target.surface.GetDpi(&mut dpi, &mut unused) };
         let side = ((area.right - area.left) * dpi / 96.0).round() as u32;
-        let tile = self.look.tiles.map(|style| (style, side));
+        let tile = self.look.tiles.map(|style| {
+            // A watch's icons are bright on black, never dark ones.
+            let bright = self.look.watch && style == tiles::Style::Dark;
+            (if bright { tiles::Style::Light } else { style }, side)
+        });
         let Some(bitmap) = self.kept(key, tile)? else {
             return Ok(false);
         };

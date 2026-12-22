@@ -352,6 +352,27 @@ pub fn compose_scaled(
     style: Style,
     scale_percent: u32,
 ) -> IconImage {
+    composed(image, glyph, side, chosen, style, scale_percent, false)
+}
+
+/// Like [`compose`] with a circle for a tile, as on a watch.
+pub fn compose_round(image: &IconImage, glyph: &Glyph, side: u32, style: Style) -> IconImage {
+    let scale = camdok_config::DEFAULT_ICON_TILE_SCALE;
+    composed(image, glyph, side, None, style, scale, true)
+}
+
+/// Art in color on a circle, which has no corners to reach into.
+const ROUND_ART: f32 = 0.62;
+
+fn composed(
+    image: &IconImage,
+    glyph: &Glyph,
+    side: u32,
+    chosen: Option<[u8; 3]>,
+    style: Style,
+    scale_percent: u32,
+    round: bool,
+) -> IconImage {
     let plate = match (chosen, style) {
         (Some(color), _) => Plate::chosen(color),
         (None, Style::Light) => Plate::automatic(glyph),
@@ -375,7 +396,11 @@ pub fn compose_scaled(
     let scale = if glyph.tiled {
         tile / art_width.min(art_height)
     } else {
-        let fraction = art_fraction_for(scale_percent, white.is_some());
+        let fraction = if round {
+            ROUND_ART
+        } else {
+            art_fraction_for(scale_percent, white.is_some())
+        };
         tile * fraction / art_width.max(art_height)
     };
     let width = ((art_width * scale).round() as usize).max(1);
@@ -398,7 +423,11 @@ pub fn compose_scaled(
         top: (side as i64 - height as i64) / 2,
     };
     let glass = matches!(style, Style::Tinted(_));
-    paint(side, Tile::new(size, tile), plate, Some(&art), true, glass)
+    let mut shape = Tile::new(size, tile);
+    if round {
+        shape.radius = shape.half;
+    }
+    paint(side, shape, plate, Some(&art), true, glass)
 }
 
 /// A small tile of `color` for a menu row, premultiplied.

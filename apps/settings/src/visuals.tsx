@@ -218,6 +218,16 @@ export function LaunchStylePreview({ style }: { style: "spotlight" | "launchpad"
   </svg>;
 }
 
+export function LaunchShapePreview({ shape }: { shape: "grid" | "watch" }) {
+  const rows = shape === "watch" ? [4, 5, 4] : [5, 5, 5];
+  return <svg className="preview-speed" viewBox="0 0 120 48">
+    {rows.flatMap((count, row) => Array.from({ length: count }, (_, i) => (
+      <rect key={`${row}-${i}`} x={60 - count * 6.5 + i * 13 + 1.5} y={5 + row * 13} width="10" height="10"
+        rx={shape === "watch" ? 5 : 2.5} fill="var(--accent)" />
+    )))}
+  </svg>;
+}
+
 const TINTS = ["#0a84ff", "#bf5af2", "#ff375f", "#ff9f0a", "#30d158", "#8e8e93"];
 
 /** The colours tinted icons can take; an empty value follows Windows. */

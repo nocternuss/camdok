@@ -7,6 +7,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use camdok_config::{
+    LaunchShape,
     Appearance, Config, Glass, Hotkey, SearchConfig, SearchMonitor, SearchStyle, SearchTheme,
 };
 use camdok_shell::power;
@@ -536,6 +537,7 @@ fn look(config: &SearchConfig, appearance: Appearance, tiles: Option<tiles::Styl
         accent,
         blur: config.launch_blur,
         names: config.launch_names,
+        watch: config.launch_shape == LaunchShape::Watch,
         mirrored: false,
         dim: config.launch_dim.min(80) as f32 / 100.0,
         tiles,

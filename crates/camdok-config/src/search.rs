@@ -169,6 +169,18 @@ pub enum SearchStyle {
     Spotlight,
 }
 
+/// How the launcher arranges its apps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LaunchShape {
+    /// Round icons in staggered rows, as on a watch.
+    Watch,
+    /// Rows and columns under headings.
+    #[default]
+    #[serde(other)]
+    Grid,
+}
+
 /// Only web addresses with a place for the search words, so that a search row
 /// can never run a program.
 #[must_use]
@@ -280,6 +292,7 @@ pub struct SearchConfig {
     /// place.
     #[serde(default)]
     pub style: SearchStyle,
+    pub launch_shape: LaunchShape,
     /// Whether the wallpaper behind the launcher is blurred.
     pub launch_blur: bool,
     /// Whether the launcher writes each app's name under its icon. Without
@@ -341,6 +354,7 @@ impl Default for SearchConfig {
             keep_query: true,
             close_on_blur: true,
             style: SearchStyle::Spotlight,
+            launch_shape: LaunchShape::Grid,
             launch_blur: true,
             launch_names: true,
             launch_dim: 30,

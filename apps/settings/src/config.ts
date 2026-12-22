@@ -102,6 +102,8 @@ export interface WeatherCity { label: string; latitudeE2: number; longitudeE2: n
 
 export type SearchMonitor = "mouse" | "active" | "primary";
 export type SearchEngine = "google" | "bing" | "duckduckgo" | "brave" | "ecosia" | "startpage" | "custom";
+/** Launchpad in rows and columns, or in staggered rows of round icons. */
+export type LaunchShape = "grid" | "watch";
 export type SearchStyle = "spotlight" | "launchpad" | "both";
 export type SearchTheme = "dock" | "windows" | "light" | "dark";
 export interface SearchKeyword {
@@ -118,6 +120,7 @@ export interface SearchConfig {
   monitor: SearchMonitor;
   keepQuery: boolean;
   style: SearchStyle;
+  launchShape?: LaunchShape;
   launchBlur: boolean;
   /** Every app in Launchpad shows its name. */
   launchNames?: boolean;

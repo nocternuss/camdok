@@ -6,6 +6,7 @@ import {
   type SearchKeyword,
   type SearchMonitor,
   type SearchStatus,
+  type LaunchShape,
   type SearchStyle,
   type SearchTheme,
   SEARCH_LIMITS,
@@ -16,7 +17,7 @@ import {
   suspendSearchHotkey,
 } from "./config";
 import { Card, Row, Select, Slider, SubRow, Toggle, VisualChoices } from "./controls";
-import { LaunchStylePreview } from "./visuals";
+import { LaunchShapePreview, LaunchStylePreview } from "./visuals";
 import type { Texts } from "./i18n";
 
 /** The search process applies a change a moment after it is saved. */
@@ -248,10 +249,20 @@ export function SearchSection({ t, search, onChange, flush }: SearchSectionProps
             onChange={(style) => onChange({ style })}
           />
         </SubRow>
+        <SubRow label={t.launchShape} hint={t.launchShapeHint} stacked open={search.enabled && search.style !== "spotlight"}>
+          <VisualChoices<LaunchShape>
+            label={t.launchShape}
+            hideLabel
+            value={search.launchShape ?? "grid"}
+            options={([["grid", t.launchShapeGrid], ["watch", t.launchShapeWatch]] as const)
+              .map(([value, label]) => ({ value, label, preview: <LaunchShapePreview shape={value} /> }))}
+            onChange={(launchShape) => onChange({ launchShape })}
+          />
+        </SubRow>
         <SubRow label={t.searchBlur} hint={t.searchBlurHint} open={search.enabled && search.style !== "spotlight"}>
           <Toggle label={t.searchBlur} checked={search.launchBlur} onChange={(launchBlur) => onChange({ launchBlur })} />
         </SubRow>
-        <SubRow label={t.launchNames} hint={t.launchNamesHint} open={search.enabled && search.style !== "spotlight"}>
+        <SubRow label={t.launchNames} hint={t.launchNamesHint} open={search.enabled && search.style !== "spotlight" && search.launchShape !== "watch"}>
           <Toggle label={t.launchNames} checked={search.launchNames ?? true} onChange={(launchNames) => onChange({ launchNames })} />
         </SubRow>
         <SubRow label={t.searchBackgroundDim} open={search.enabled && search.style !== "spotlight"}>

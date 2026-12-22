@@ -14,7 +14,7 @@ pub fn large(target: &str) -> String {
 
 pub const LARGE: &str = "large|";
 
-pub const ICON: f32 = 72.0;
+const ICON: f32 = 72.0;
 const CELL_WIDTH: f32 = 140.0;
 const CELL_HEIGHT: f32 = 122.0;
 const MAX_COLUMNS: usize = 8;
@@ -26,6 +26,16 @@ const CONTENT_TOP: f32 = 116.0;
 const HEADER: f32 = 30.0;
 const RECOMMENDED_HEIGHT: f32 = 52.0;
 const RECOMMENDED_COLUMNS: usize = 3;
+/// The watch's round icons, how far apart they are in a row and how far one
+/// row is below another: touching neighbours would form even triangles.
+const WATCH_ICON: f32 = 104.0;
+const WATCH_PITCH: f32 = 122.0;
+const WATCH_ROW: f32 = 106.0;
+const WATCH_COLUMNS: usize = 11;
+/// Below the search field and the name of the app pointed at.
+const WATCH_TOP: f32 = 138.0;
+/// Where that name goes.
+pub const WATCH_NAME: (f32, f32) = (100.0, 128.0);
 /// Left free at the bottom for the page dots and the dock.
 const BOTTOM: f32 = 150.0;
 const FOOTER: f32 = 44.0;
@@ -146,15 +156,7 @@ pub fn screen(
     let bottom = height - BOTTOM;
 
     let mut screen = Screen::default();
-    screen.cells.push((
-        Slot::Search,
-        area(
-            (width - SEARCH_WIDTH) / 2.0,
-            SEARCH_TOP,
-            SEARCH_WIDTH,
-            SEARCH_HEIGHT,
-        ),
-    ));
+    screen.cells.push(search_cell(width));
 
     // The first page opens with the pinned and recommended sections, two
     // rows of each where the screen is tall enough, as Start shows them.
@@ -217,6 +219,92 @@ pub fn screen(
         .cells
         .extend((0..shown).map(|i| (Slot::App(start + i), cell(i, y))));
 
+    add_footer(&mut screen, width, bottom);
+    screen
+}
+
+fn search_cell(width: f32) -> (Slot, Area) {
+    let area = Area {
+        left: (width - SEARCH_WIDTH) / 2.0,
+        top: SEARCH_TOP,
+        width: SEARCH_WIDTH,
+        height: SEARCH_HEIGHT,
+    };
+    (Slot::Search, area)
+}
+
+/// Lays out page `page` as a watch does: round icons in staggered rows, one
+/// more in every other row, each resting between two of the row above.
+pub fn honeycomb(width: f32, height: f32, apps: usize, page: usize) -> Screen {
+    let bottom = height - BOTTOM;
+    let wide = (((width - 2.0 * SIDE) / WATCH_PITCH) as usize).clamp(2, WATCH_COLUMNS);
+    let room = bottom - WATCH_TOP;
+    let rows = (((room - WATCH_ICON) / WATCH_ROW).max(0.0) as usize) + 1;
+    let in_row = |row: usize| if row % 2 == 0 { wide - 1 } else { wide };
+    let on_page: usize = (0..rows).map(in_row).sum();
+
+    let mut screen = Screen {
+        pages: apps.div_ceil(on_page).max(1),
+        ..Screen::default()
+    };
+    let page = page.min(screen.pages - 1);
+    screen.cells.push(search_cell(width));
+
+    let start = page * on_page;
+    let shown = apps.saturating_sub(start).min(on_page);
+    let mut placed = 0;
+    let mut row = 0;
+    while placed < shown {
+        let (holds, count) = (in_row(row), in_row(row).min(shown - placed));
+        // A last row that is not full still rests between those above.
+        let skipped = (holds - count) / 2;
+        let left = (width - holds as f32 * WATCH_PITCH) / 2.0 + skipped as f32 * WATCH_PITCH;
+        screen.cells.extend((0..count).map(|i| {
+            let area = Area {
+                left: left + i as f32 * WATCH_PITCH,
+                top: WATCH_TOP + row as f32 * WATCH_ROW,
+                width: WATCH_PITCH,
+                height: WATCH_ROW,
+            };
+            (Slot::App(start + placed + i), area)
+        }));
+        placed += count;
+        row += 1;
+    }
+    // A page that is not full sits in the middle.
+    let spare = ((room - row as f32 * WATCH_ROW) / 2.0).max(0.0);
+    for (slot, area) in &mut screen.cells {
+        if matches!(slot, Slot::App(_)) {
+            area.top += spare;
+        }
+    }
+    add_footer(&mut screen, width, bottom);
+    screen
+}
+
+/// Where the icon is in an app's cell.
+pub fn icon_in(area: Area, watch: bool) -> Area {
+    let (side, top) = if watch {
+        (WATCH_ICON, (area.height - WATCH_ICON) / 2.0)
+    } else {
+        (ICON, 10.0)
+    };
+    Area {
+        left: area.left + (area.width - side) / 2.0,
+        top: area.top + top,
+        width: side,
+        height: side,
+    }
+}
+
+/// The page dots, the user and the power button.
+fn add_footer(screen: &mut Screen, width: f32, bottom: f32) {
+    let area = |left, top, width, height| Area {
+        left,
+        top,
+        width,
+        height,
+    };
     let dot = 22.0;
     let dots = if screen.pages > 1 { screen.pages } else { 0 };
     let from = (width - dots as f32 * dot) / 2.0;
@@ -235,7 +323,6 @@ pub fn screen(
         Slot::Power,
         area(width - 32.0 - FOOTER, footer, FOOTER, FOOTER),
     ));
-    screen
 }
 
 /// A small menu: the power choices, or what can be done with an item.
@@ -578,6 +665,43 @@ mod tests {
                 }
             }
             assert_eq!(seen, (0..137).collect::<Vec<_>>(), "{width}x{height}");
+        }
+    }
+
+    #[test]
+    fn a_watch_page_staggers_its_rows_and_drops_no_app() {
+        for (width, height) in [(1920.0, 1080.0), (1280.0, 720.0), (800.0, 600.0)] {
+            for apps in [1, 5, 74, 137] {
+                let pages = honeycomb(width, height, apps, 0).pages;
+                let mut seen = Vec::new();
+                for page in 0..pages {
+                    let laid = honeycomb(width, height, apps, page);
+                    let round: Vec<(usize, Area)> = laid
+                        .cells
+                        .iter()
+                        .filter_map(|&(slot, area)| match slot {
+                            Slot::App(i) => Some((i, area)),
+                            _ => None,
+                        })
+                        .collect();
+                    for (at, &(i, a)) in round.iter().enumerate() {
+                        assert!(a.left >= 0.0 && a.left + a.width <= width);
+                        assert!(a.top + a.height <= height - BOTTOM + 10.0);
+                        seen.push(i);
+                        // No icon reaches into another.
+                        for &(_, b) in &round[at + 1..] {
+                            let (dx, dy) = (a.left - b.left, a.top - b.top);
+                            assert!(dx.hypot(dy) >= WATCH_ICON, "{width}x{height}");
+                            // Rows next to each other are half an icon apart.
+                            if (dy.abs() - WATCH_ROW).abs() < 0.5 {
+                                let half = (dx / WATCH_PITCH).abs().fract();
+                                assert!((half - 0.5).abs() < 0.01, "{apps} apps");
+                            }
+                        }
+                    }
+                }
+                assert_eq!(seen, (0..apps).collect::<Vec<_>>(), "{width}x{height}");
+            }
         }
     }
 

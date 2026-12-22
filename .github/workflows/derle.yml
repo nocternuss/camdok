@@ -89,6 +89,6 @@ jobs:
         run: |
           cargo test -p camdok-config -p camdok-core -p camdok
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo test -p camdok-shell switches
+          cargo test -p camdok-shell -- switches tiles
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test -p camdok-search launchpad

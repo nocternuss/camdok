@@ -20,6 +20,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, PWSTR};
 
 use super::{Action, App};
+use camdok_config::LaunchShape;
+
 use crate::launchpad::{self, Choice, Popup, Slot};
 use crate::search::{Entry, Kind};
 use crate::state::{Held, Launch};
@@ -83,6 +85,7 @@ pub(super) fn spawn_start_reader(window: HWND, message: u32) -> (Sender<()>, Rec
 
 /// How many apps of the list, after the pinned ones, show on the first page.
 const FIRST_PAGE: usize = 40;
+const FIRST_WATCH_PAGE: usize = 74;
 
 /// One notch of a mouse wheel.
 const NOTCH: i32 = 120;
@@ -216,6 +219,7 @@ impl App {
         self.launch = Some(Launch {
             width,
             height,
+            watch: self.config.launch_shape == LaunchShape::Watch,
             pinned: Vec::new(),
             recommended: self.recommended(),
             apps: Vec::new(),
@@ -297,11 +301,15 @@ impl App {
         let mut apps = launchpad::all_apps(&self.apps);
         apps.retain(|app| !self.hidden.contains(&app.target));
         let pinned = self.pinned_entries(&apps);
+        let first = match self.config.launch_shape {
+            LaunchShape::Grid => FIRST_PAGE,
+            LaunchShape::Watch => FIRST_WATCH_PAGE,
+        };
         self.start
             .recent
             .iter()
             .chain(&pinned)
-            .chain(apps.iter().take(FIRST_PAGE))
+            .chain(apps.iter().take(first))
             .map(|entry| launchpad::large(&entry.target))
             .collect()
     }
@@ -336,6 +344,13 @@ impl App {
             return;
         };
         launch.pinned = pinned;
+        if launch.watch {
+            let pinned = &launch.pinned;
+            launch
+                .apps
+                .retain(|app| !pinned.iter().any(|pin| pin.target == app.target));
+            launch.apps.splice(0..0, pinned.iter().cloned());
+        }
         // The few recommended files first, so they are not kept waiting.
         let wanted: Vec<String> = launch
             .recommended

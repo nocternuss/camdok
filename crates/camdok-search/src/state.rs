@@ -22,6 +22,9 @@ pub struct Launch {
     /// The screen's size, in device independent pixels.
     pub width: f32,
     pub height: f32,
+    /// Round icons in staggered rows. They have no sections: the pinned apps
+    /// come first among `apps`.
+    pub watch: bool,
     pub pinned: Vec<Entry>,
     /// Files opened lately, each with when.
     pub recommended: Vec<(Entry, String)>,
@@ -40,6 +43,9 @@ pub struct Launch {
 
 impl Launch {
     pub fn screen(&self) -> Screen {
+        if self.watch {
+            return launchpad::honeycomb(self.width, self.height, self.apps.len(), self.page);
+        }
         launchpad::screen(
             self.width,
             self.height,

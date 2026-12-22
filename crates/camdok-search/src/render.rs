@@ -37,7 +37,7 @@ use launch::LIFT_ROOM;
 
 use crate::dictionary::{Definition, part_name};
 use crate::icons::Icon;
-use crate::launchpad::{Hidden, ICON, Slot};
+use crate::launchpad::{Hidden, Slot, icon_in};
 use crate::search::{Kind, Row};
 use crate::state::Launch;
 use crate::state::{DROP_MS, HOLD_MS, Held};
@@ -94,6 +94,8 @@ pub struct Look {
     pub blur: bool,
     /// Whether every app in the launcher shows its name.
     pub names: bool,
+    /// Whether its icons are round and staggered, as on a watch.
+    pub watch: bool,
     /// Whether the wallpaper is behind the launcher, in place of the windows.
     pub mirrored: bool,
     /// How much a wallpaper behind it is dimmed, from 0 to 1.
@@ -676,10 +678,11 @@ impl Renderer {
             return surface.hide_lift();
         };
         // The icon's place in its cell, with room for its shadow.
-        let side = ICON + 2.0 * LIFT_ROOM;
+        let icon = icon_in(area, launch.watch);
+        let side = icon.width + 2.0 * LIFT_ROOM;
         let at = (
-            (area.left + (area.width - side) / 2.0) * scale,
-            (area.top + 10.0 - LIFT_ROOM) * scale,
+            (icon.left - LIFT_ROOM) * scale,
+            (icon.top - LIFT_ROOM) * scale,
         );
         // On whole pixels, with the rest of the way drawn, so the icon does
         // not shift when it goes back onto the page.
@@ -690,7 +693,7 @@ impl Renderer {
             surface.hide_lift()?;
         }
         surface.draw_lift(whole, (side * scale).ceil() as i32 + 1, scale, |context| {
-            paints.on(context, bitmaps, |painter| painter.draw_held(entry, rest))
+            paints.on(context, bitmaps, |painter| painter.draw_held(entry, rest, icon.width))
         })?;
         if self.lift != Some((slot, held)) && self.slides {
             match held {
@@ -1191,7 +1194,7 @@ impl Painter<'_> {
     ) -> Result<Option<ID2D1Bitmap>> {
         let cache = match tile {
             None => key.to_string(),
-            Some((style, side)) => format!("{style:?}|{side}|{key}"),
+            Some((style, side)) => format!("{style:?}|{side}|{}|{key}", self.look.watch),
         };
         if !self.target.bitmaps.contains_key(&cache) {
             let Some(icon) = self.icons.get(key) else {
@@ -1204,7 +1207,11 @@ impl Painter<'_> {
                     bgra: icon.pixels.clone(),
                 };
                 let glyph = tiles::Glyph::measure(&image)?;
-                Some(tiles::compose(&image, &glyph, side, None, style))
+                Some(if self.look.watch {
+                    tiles::compose_round(&image, &glyph, side, style)
+                } else {
+                    tiles::compose(&image, &glyph, side, None, style)
+                })
             });
             let (width, height, pixels) = match &composed {
                 Some(image) => (image.width, image.height, &image.bgra),
@@ -1296,6 +1303,7 @@ mod tests {
             tiles: None,
             blur: true,
             names: true,
+            watch: false,
             mirrored: false,
             dim: 0.3,
         }
