@@ -63,8 +63,26 @@ pub fn normalize_id(id: &str) -> String {
     if id.starts_with(APPS_FOLDER) || is_shortcut(id) || crate::browser_profiles::is_profile(id) {
         id.to_owned()
     } else {
-        id.to_lowercase()
+        let id = id.to_lowercase();
+        // Steam's window belongs to its web helper, which opens nothing when
+        // it is started by itself.
+        match id.find("\\bin\\cef\\") {
+            Some(end) if id.ends_with("\\steamwebhelper.exe") => {
+                format!("{}\\steam.exe", &id[..end])
+            }
+            _ => id,
+        }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn steam_is_opened_by_its_own_program() {
+    assert_eq!(
+        normalize_id(r"C:\Program Files (x86)\Steam\bin\cef\cef.win64\steamwebhelper.exe"),
+        r"c:\program files (x86)\steam\steam.exe"
+    );
+    assert_eq!(normalize_id(r"D:\App\Tool.exe"), r"d:\app\tool.exe");
 }
 
 /// Lists app windows and tracks which app each window belongs to.

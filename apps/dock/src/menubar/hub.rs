@@ -7,9 +7,10 @@ use anyhow::Result;
 use camdok_config::NotchTab;
 use camdok_shell::system;
 use windows::{
+    Win32::System::SystemInformation::GetLocalTime,
     UI::{
         Color,
-        Composition::{CompositionSurfaceBrush, VisualCollection},
+        Composition::{CompositionSurfaceBrush, SpriteVisual, VisualCollection},
     },
     core::{Interface, w},
 };
@@ -22,38 +23,59 @@ use crate::{
 };
 
 use super::{
-    Island, IslandAction, IslandHit, Look, MenuBar, Span, glyph,
+    Island, IslandAction, IslandHit, Look, MenuBar, ProgressControls, Span, glyph,
     island::{
         IslandGeometry, draw_compact_player, draw_compact_usage, island_providers, track_title,
     },
+    VolumeControls, VolumeTrack, Wave,
     merged::{Reveal, content_span, merged_span, merged_surface},
-    paint::{add_panel_text, add_panel_text_right, add_rounded_box, add_visual, rgba},
+    paint::{
+        add_panel_text, add_panel_text_right, add_rounded_box, add_visual, retained_rounded_box,
+        rgba,
+    },
+    render::track_cover_tint,
+    shelf_panel,
 };
 
 /// Closed notch sticks out this much below the bar (logical px).
 pub(super) const HUB_DROP: f32 = 8.0;
 /// Tabs + page + bottom padding.
-pub(super) const HUB_BODY: f32 = 276.0;
-const OPEN_WIDTH: f32 = 600.0;
+const HUB_BODY: f32 = 172.0;
+const OPEN_WIDTH: f32 = 384.0;
 /// Rounded corners at both ends, keep content out of them.
 const SHOULDER: f32 = 12.0;
 const USAGE_WIDTH: f32 = 145.0;
-const TABS: f32 = 48.0;
-const INSET: f32 = 24.0;
-const GAP: f32 = 10.0;
+const TABS: f32 = 28.0;
+const INSET: f32 = 16.0;
+const GAP: f32 = 6.0;
 /// Notifications that fit on their page, and rows of copied texts.
 pub(super) const ROWS: usize = 3;
-const ROW: f32 = 52.0;
-const FOOTER: f32 = 36.0;
+const ROW: f32 = 34.0;
+const HEAD: f32 = 22.0;
+/// Middle of the song's line and top of the times under it.
+const LINE: f32 = 88.0;
+const TIMES: f32 = 101.0;
 
 const CARD: Color = rgba(21, 22, 25, 255);
 const PILL: Color = rgba(29, 30, 34, 255);
-const SELECTED: Color = rgba(36, 37, 42, 255);
+const TILE: Color = rgba(44, 45, 50, 255);
+const AMBER: Color = rgba(255, 159, 10, 255);
 const MUSIC_NOTE: char = '\u{EC4F}';
 const TRACK: Color = rgba(52, 53, 59, 255);
 
 /// (glyph, label, what it opens)
 type Pill = (char, &'static str, &'static str);
+
+/// How tall the open panel is. The AI usage and the shelf bring their own
+/// content, which may need more.
+pub(super) fn body(look: &Look) -> f32 {
+    match look.panel {
+        Some(Island::Usage) => TABS + look.usage_content_height().min(300.0),
+        Some(Island::Shelf) => TABS + shelf_panel::height(&look.shelf),
+        _ => 0.0,
+    }
+    .max(HUB_BODY)
+}
 
 impl Island {
     pub(super) fn is_tab(self) -> bool {
@@ -86,14 +108,17 @@ fn tabs(look: &Look) -> Vec<(Island, char)> {
     .collect()
 }
 
-fn sites() -> [Pill; 6] {
+/// A site: letter on its tile, name, address and colour.
+type Site = (&'static str, &'static str, &'static str, &'static str, [u8; 3]);
+
+fn sites() -> [Site; 6] {
     [
-        ('\u{E714}', "YouTube", "https://www.youtube.com"),
-        ('\u{E8D6}', "Spotify", "https://open.spotify.com"),
-        ('\u{E721}', "Google", "https://www.google.com"),
-        ('\u{E8BD}', "Discord", "https://discord.com/app"),
-        ('\u{E99A}', "Claude", "https://claude.ai"),
-        ('\u{E943}', "GitHub", "https://github.com"),
+        ("Y", "YouTube", "youtube.com", "https://www.youtube.com", [255, 48, 64]),
+        ("S", "Spotify", "open.spotify.com", "https://open.spotify.com", [30, 200, 96]),
+        ("G", "Google", "google.com", "https://www.google.com", [86, 140, 245]),
+        ("D", "Discord", "discord.com", "https://discord.com/app", [98, 110, 245]),
+        ("C", "Claude", "claude.ai", "https://claude.ai", [217, 119, 87]),
+        ("G", "GitHub", "github.com", "https://github.com", [150, 156, 168]),
     ]
 }
 
@@ -116,41 +141,35 @@ fn controls() -> [Pill; 6] {
     ]
 }
 
-fn shortcuts() -> [Pill; 9] {
+/// The wide buttons above the shortcuts.
+fn quick() -> [Pill; 3] {
     [
-        (
-            '\u{E8C6}',
-            say("Ekran alıntısı", "Screen snip"),
-            "ms-screenclip:",
-        ),
+        ('\u{E8C6}', say("Alıntı", "Snip"), "ms-screenclip:"),
         (
             '\u{E9D9}',
-            say("Görev Yöneticisi", "Task Manager"),
+            say("Görevler", "Tasks"),
             "taskmgr.exe",
-        ),
-        ('\u{E8EF}', say("Hesap makinesi", "Calculator"), "calc.exe"),
-        ('\u{E70B}', say("Not Defteri", "Notepad"), "notepad.exe"),
-        (
-            '\u{E896}',
-            say("İndirilenler", "Downloads"),
-            "shell:Downloads",
-        ),
-        ('\u{EB9F}', say("Resimler", "Pictures"), "shell:My Pictures"),
-        ('\u{E790}', "Paint", "mspaint.exe"),
-        (
-            '\u{E74D}',
-            say("Geri Dönüşüm Kutusu", "Recycle Bin"),
-            "shell:RecycleBinFolder",
         ),
         (
             '\u{E713}',
-            say("Windows Ayarları", "Windows Settings"),
+            say("Ayarlar", "Settings"),
             "ms-settings:",
         ),
     ]
 }
 
-fn devices() -> [Pill; 6] {
+fn shortcuts() -> [Pill; 6] {
+    [
+        ('\u{E8EF}', say("Hesap", "Calculator"), "calc.exe"),
+        ('\u{E70B}', say("Not", "Notepad"), "notepad.exe"),
+        ('\u{E790}', "Paint", "mspaint.exe"),
+        ('\u{E896}', say("İndirilen", "Downloads"), "shell:Downloads"),
+        ('\u{EB9F}', say("Resimler", "Pictures"), "shell:My Pictures"),
+        ('\u{E74D}', say("Çöp", "Bin"), "shell:RecycleBinFolder"),
+    ]
+}
+
+fn devices() -> [Pill; 3] {
     [
         (
             '\u{E7F6}',
@@ -162,23 +181,47 @@ fn devices() -> [Pill; 6] {
             say("Ses karıştırıcı", "Volume mixer"),
             "ms-settings:apps-volume",
         ),
-        (glyph::BLUETOOTH, "Bluetooth", "ms-settings:bluetooth"),
-        (
-            glyph::MICROPHONE,
-            say("Mikrofon izni", "Microphone access"),
-            "ms-settings:privacy-microphone",
-        ),
         (
             glyph::CAMERA,
             say("Kamera izni", "Camera access"),
             "ms-settings:privacy-webcam",
         ),
-        (
-            glyph::MOUSE,
-            say("Aygıtlar", "Devices"),
-            "ms-settings:connecteddevices",
-        ),
     ]
+}
+
+/// Days of the week `day` falls in, Monday first. `weekday` counts from
+/// Sunday, as Windows does.
+fn week_of(year: u16, month: u16, day: u16, weekday: u16) -> [u16; 7] {
+    let length = |year: u16, month: u16| match month {
+        2 if year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    let before = length(year, if month == 1 { 12 } else { month - 1 });
+    let this = length(year, month);
+    let monday = i32::from(day) - i32::from((weekday + 6) % 7);
+    std::array::from_fn(|index| match monday + index as i32 {
+        date if date < 1 => (date + before) as u16,
+        date if date > this => (date - this) as u16,
+        date => date as u16,
+    })
+}
+
+/// Breaks a copied text into lines for a small card.
+fn wrap(text: &str, room: usize, lines: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match out.last_mut() {
+            Some(line) if line.chars().count() + 1 + word.chars().count() <= room => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ if out.len() == lines => break,
+            _ => out.push(word.chars().take(80).collect()),
+        }
+    }
+    out
 }
 
 /// One entry of a list: a title, a fainter second line and a note at the end.
@@ -195,26 +238,26 @@ fn draw_entry(
 ) -> Result<IslandHit> {
     let px = |v| geometry.px(v);
     let c = &gfx.compositor;
-    let (scale, ink, pad) = (geometry.scale, Ink::Light, px(14.0));
-    add_rounded_box(c, layers, x, y, wide, high, px(12.0), PILL, None)?;
+    let (scale, ink, pad) = (geometry.scale, Ink::Light, px(11.0));
+    add_rounded_box(c, layers, x, y, wide, high, px(10.0), PILL, None)?;
     let mut room = wide - 2.0 * pad;
     if !note.is_empty() {
-        let label = gfx.text_brush_sized(note, scale, 11.0, false, ink)?;
+        let label = gfx.text_brush_sized(note, scale, 10.0, false, ink)?;
         add_visual(
             c,
             layers,
             &label.brush.cast()?,
             x + wide - pad - label.width,
-            y + px(9.0),
+            y + px(4.0),
             label.width,
             label.height,
         )?
         .SetOpacity(0.5)?;
         room -= label.width + px(10.0);
     }
-    let top = gfx.text_brush_fitted(title, scale, 13.0, true, ink, room.max(px(1.0)))?;
+    let top = gfx.text_brush_fitted(title, scale, 11.5, true, ink, room.max(px(1.0)))?;
     let title_y = match detail {
-        Some(_) => px(8.0),
+        Some(_) => px(2.0),
         None => (high - top.height) / 2.0,
     };
     add_visual(
@@ -228,13 +271,13 @@ fn draw_entry(
     )?;
     if let Some(detail) = detail {
         let room = (wide - 2.0 * pad).max(px(1.0));
-        let label = gfx.text_brush_fitted(detail, scale, 12.0, false, ink, room)?;
+        let label = gfx.text_brush_fitted(detail, scale, 10.5, false, ink, room)?;
         add_visual(
             c,
             layers,
             &label.brush.cast()?,
             x + pad,
-            y + px(28.0),
+            y + px(17.0),
             label.width,
             label.height,
         )?
@@ -249,13 +292,13 @@ fn draw_empty(
     geometry: IslandGeometry,
     text: &str,
 ) -> Result<()> {
-    let label = gfx.text_brush_sized(text, geometry.scale, 14.0, false, Ink::Light)?;
+    let label = gfx.text_brush_sized(text, geometry.scale, 12.0, false, Ink::Light)?;
     add_visual(
         &gfx.compositor,
         layers,
         &label.brush.cast()?,
         (geometry.width - label.width) / 2.0,
-        geometry.px(78.0),
+        geometry.px(56.0),
         label.width,
         label.height,
     )?
@@ -270,12 +313,6 @@ fn age(minutes: u32) -> String {
         60..1440 => format!("{} {}", minutes / 60, say("sa", "h")),
         _ => format!("{} {}", minutes / 1440, say("gün", "d")),
     }
-}
-
-/// Start of a text without its line breaks. The rest would not fit anyway.
-fn one_line(text: &str) -> String {
-    let words = text.split_whitespace().take(24).collect::<Vec<_>>();
-    words.join(" ").chars().take(120).collect()
 }
 
 /// Centred on the bar, pushed aside if the icons need the space.
@@ -471,7 +508,11 @@ impl MenuBar {
             self.panel_span,
             bar_height,
             height,
-            Some([0, 0, 0]),
+            None,
+            Some(match (tab, song(look)) {
+                (Island::Music, Some(track)) => track_cover_tint(Some(track), false),
+                _ => [0, 0, 0],
+            }),
         )?;
         let inner = content_span(self.panel_span, look.scale);
         let geometry = IslandGeometry {
@@ -497,19 +538,13 @@ impl MenuBar {
                 self.draw_usage_panel(gfx, &page, geometry, page_height, look, &providers)?;
             }
             Island::Shelf => self.draw_shelf_content(gfx, &page, geometry, look)?,
-            Island::Sites => self.draw_pills(gfx, &page, geometry, 0.0, &sites())?,
+            Island::Sites => self.draw_hub_sites(gfx, &page, geometry)?,
             Island::Notifications => self.draw_hub_toasts(gfx, look, &page, geometry)?,
             Island::Clipboard => self.draw_hub_clips(gfx, look, &page, geometry)?,
             Island::Tools => self.draw_hub_tools(gfx, look, &page, geometry)?,
-            Island::Controls => {
-                self.draw_hub_volume(gfx, &page, geometry)?;
-                self.draw_pills(gfx, &page, geometry, 66.0, &controls())?;
-            }
-            Island::Shortcuts => self.draw_pills(gfx, &page, geometry, 0.0, &shortcuts())?,
-            Island::Devices => {
-                self.draw_hub_volume(gfx, &page, geometry)?;
-                self.draw_pills(gfx, &page, geometry, 66.0, &devices())?;
-            }
+            Island::Controls => self.draw_hub_controls(gfx, &page, geometry)?,
+            Island::Shortcuts => self.draw_hub_shortcuts(gfx, &page, geometry)?,
+            Island::Devices => self.draw_hub_devices(gfx, look, &page, geometry)?,
             Island::Volume | Island::Notice => {}
         }
         layers.InsertAtTop(&group)?;
@@ -536,14 +571,34 @@ impl MenuBar {
             .map(|(tab, symbol)| (symbol, tab == selected, IslandAction::Show(tab)))
             .chain([('\u{E713}', false, IslandAction::Settings)])
             .collect();
-        let (wide, high, gap, top) = (px(34.0), px(28.0), px(4.0), px(8.0));
-        let total = buttons.len() as f32 * (wide + gap) - gap;
+        // Something is listening right now.
+        if look.status.privacy.microphone {
+            let dot = px(6.0);
+            add_rounded_box(c, layers, px(18.0), px(11.0), dot, dot, dot / 2.0, AMBER, None)?;
+        }
+        let (wide, high, top) = (px(21.0), px(22.0), px(3.0));
+        // The gear stands apart, behind a hairline.
+        let apart = px(9.0);
+        let total = buttons.len() as f32 * wide + apart;
+        let last = buttons.len() - 1;
         let mut x = ((geometry.width - total) / 2.0).round();
-        for (symbol, lit, action) in buttons {
-            if lit {
-                add_rounded_box(c, layers, x, top, wide, high, px(9.0), SELECTED, None)?;
+        for (index, (symbol, lit, action)) in buttons.into_iter().enumerate() {
+            if index == last {
+                let line = px(1.0).max(1.0);
+                add_rounded_box(
+                    c,
+                    layers,
+                    x + (apart - line) / 2.0,
+                    top + px(5.0),
+                    line,
+                    px(12.0),
+                    0.0,
+                    TRACK,
+                    None,
+                )?;
+                x += apart;
             }
-            let label = gfx.glyph_brush(&[(symbol, 1.0)], geometry.scale, Ink::Light)?;
+            let label = gfx.glyph_brush(&[(symbol, 1.0)], geometry.scale * 0.8, Ink::Light)?;
             add_visual(
                 c,
                 layers,
@@ -553,10 +608,16 @@ impl MenuBar {
                 label.width,
                 label.height,
             )?
-            .SetOpacity(if lit { 1.0 } else { 0.6 })?;
+            .SetOpacity(if lit { 1.0 } else { 0.55 })?;
+            if lit {
+                let dot = px(3.0);
+                let white = rgba(255, 255, 255, 255);
+                let left = x + (wide - dot) / 2.0;
+                add_rounded_box(c, layers, left, top + high, dot, dot, dot / 2.0, white, None)?;
+            }
             self.island_hits
                 .push(geometry.hit(x, top, wide, high, action));
-            x += wide + gap;
+            x += wide;
         }
         Ok(())
     }
@@ -570,146 +631,213 @@ impl MenuBar {
     ) -> Result<()> {
         let px = |v| geometry.px(v);
         let c = &gfx.compositor;
-        let ink = Ink::Light;
-        let volume_width = px(220.0);
-        let volume_left = (geometry.width - volume_width) / 2.0;
-        self.draw_card_volume(gfx, layers, geometry, volume_left, volume_width, px(188.0))?;
-        let art = px(104.0);
-        let text_left = px(INSET) + art + px(18.0);
+        let (scale, ink) = (geometry.scale, Ink::Light);
+        let wide = px(120.0);
+        let left = (geometry.width - wide) / 2.0;
+        self.draw_card_volume(gfx, layers, geometry, left, wide, px(TIMES + 9.0))?;
+        let (x, y, art) = (px(INSET + 4.0), px(6.0), px(64.0));
+        let text_left = x + art + px(16.0);
         let Some(track) = song(look) else {
-            add_rounded_box(
-                c,
-                layers,
-                px(INSET),
-                px(4.0),
-                art,
-                art,
-                px(16.0),
-                SELECTED,
-                None,
-            )?;
-            let note = gfx.glyph_brush(&[(MUSIC_NOTE, 1.0)], geometry.scale * 2.2, ink)?;
-            add_visual(
-                c,
-                layers,
-                &note.brush.cast()?,
-                px(INSET) + (art - note.width) / 2.0,
-                px(4.0) + (art - note.height) / 2.0,
-                note.width,
-                note.height,
-            )?
-            .SetOpacity(0.45)?;
-            for (text, size, bold, top, opacity) in [
-                (
-                    say("Şu an bir şey çalmıyor", "Nothing is playing"),
-                    18.0,
-                    true,
-                    30.0,
-                    1.0,
-                ),
-                (
-                    say(
-                        "Bir oynatıcıda şarkı açınca burada görünür",
-                        "Songs from any player show up here",
-                    ),
-                    13.0,
-                    false,
-                    58.0,
-                    0.6,
-                ),
-            ] {
-                let label = gfx.text_brush_sized(text, geometry.scale, size, bold, ink)?;
-                add_visual(
-                    c,
-                    layers,
-                    &label.brush.cast()?,
-                    text_left,
-                    px(top),
-                    label.width,
-                    label.height,
-                )?
-                .SetOpacity(opacity)?;
-            }
+            add_rounded_box(c, layers, x, y, art, art, px(10.0), TILE, None)?;
+            draw_glyph(gfx, layers, MUSIC_NOTE, scale * 1.5, (x, y, art, art), 0.45)?;
+            let title = say("Şu an bir şey çalmıyor", "Nothing is playing");
+            let hint = say("Şarkı açınca burada görünür", "Songs show up here");
+            let (first, second) = (px(20.0), px(41.0));
+            add_panel_text(gfx, layers, title, text_left, first, scale, 14.0, true, ink, 1.0)?;
+            add_panel_text(gfx, layers, hint, text_left, second, scale, 11.5, false, ink, 0.6)?;
             return Ok(());
         };
         if let Some((_, cover)) = &self.popup_cover {
-            let image = add_visual(c, layers, &cover.cast()?, px(INSET), px(4.0), art, art)?;
-            let corners = c.CreateRoundedRectangleGeometry()?;
-            corners.SetSize(Vector2::new(art, art))?;
-            corners.SetCornerRadius(Vector2::new(px(16.0), px(16.0)))?;
-            image.SetClip(&c.CreateGeometricClipWithGeometry(&corners)?)?;
+            let image = add_visual(c, layers, &cover.cast()?, x, y, art, art)?;
+            round_corners(gfx, &image, art, px(10.0))?;
         }
-        let room = (geometry.width - text_left - px(INSET)).max(px(1.0));
-        let title =
-            gfx.text_brush_fitted(track_title(track), geometry.scale, 18.0, true, ink, room)?;
-        add_visual(
+        // Which player it comes from, on the corner of the cover.
+        let player = track.players.iter().find(|player| player.id == track.player);
+        let spotify = player.is_some_and(|player| player.name.to_lowercase().contains("spotify"));
+        let (side, black) = (px(22.0), rgba(0, 0, 0, 255));
+        let (left, top) = (x + art - px(14.0), y + art - px(14.0));
+        add_rounded_box(c, layers, left, top, side, side, px(7.0), black, None)?;
+        let edge = px(3.0);
+        let inside = side - 2.0 * edge;
+        let colour = if spotify { rgba(30, 215, 96, 255) } else { TILE };
+        add_rounded_box(
             c,
             layers,
-            &title.brush.cast()?,
-            text_left,
-            px(8.0),
-            title.width,
-            title.height,
+            left + edge,
+            top + edge,
+            inside,
+            inside,
+            inside / 2.0,
+            colour,
+            None,
         )?;
-        let artist = gfx.text_brush_fitted(&track.artist, geometry.scale, 13.0, false, ink, room)?;
+        let note = gfx.glyph_brush(
+            &[(MUSIC_NOTE, 1.0)],
+            scale * 0.6,
+            if spotify { Ink::Dark } else { Ink::Light },
+        )?;
         add_visual(
             c,
             layers,
-            &artist.brush.cast()?,
-            text_left,
-            px(34.0),
-            artist.width,
-            artist.height,
-        )?
-        .SetOpacity(0.6)?;
-        self.draw_hub_transport(gfx, layers, geometry, track, text_left)?;
-        self.draw_progress(gfx, layers, geometry, track, true)
+            &note.brush.cast()?,
+            left + (side - note.width) / 2.0,
+            top + (side - note.height) / 2.0,
+            note.width,
+            note.height,
+        )?;
+
+        let buttons = self.draw_hub_transport(gfx, layers, geometry, track)?;
+        let room = (buttons - text_left - px(8.0)).max(px(1.0));
+        for (text, size, bold, y, opacity) in [
+            (track_title(track), 14.5, true, 18.0, 1.0),
+            (track.artist.as_str(), 12.0, false, 39.0, 0.65),
+        ] {
+            let label = gfx.text_brush_fitted(text, scale, size, bold, ink, room)?;
+            add_visual(
+                c,
+                layers,
+                &label.brush.cast()?,
+                text_left,
+                px(y),
+                label.width,
+                label.height,
+            )?
+            .SetOpacity(opacity)?;
+        }
+        self.draw_hub_line(gfx, layers, geometry, track)
     }
 
+    /// The song's line: a wave for what has played, straight for the rest.
+    fn draw_hub_line(
+        &mut self,
+        gfx: &Gfx,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+        track: &Track,
+    ) -> Result<()> {
+        let px = |v| geometry.px(v);
+        let c = &gfx.compositor;
+        let Some(timeline) = track.timeline else {
+            return Ok(());
+        };
+        let left = px(INSET + 4.0);
+        let width = (geometry.width - 2.0 * left).max(px(1.0));
+        if track.seekable() {
+            self.island_hits.push(geometry.hit(
+                left,
+                px(LINE - 9.0),
+                width,
+                px(18.0),
+                IslandAction::Seek(Span {
+                    left: geometry.left + left,
+                    right: geometry.left + left + width,
+                }),
+            ));
+        }
+        let (_, fill) = retained_rounded_box(
+            c,
+            layers,
+            left,
+            px(LINE - 1.0),
+            width,
+            px(2.0),
+            px(1.0),
+            rgba(255, 255, 255, 70),
+            None,
+        )?;
+        let high = px(9.0);
+        let wave = gfx.wave_brush(width, high, geometry.scale)?;
+        let played = add_visual(
+            c,
+            layers,
+            &wave.cast()?,
+            left,
+            px(LINE) - high / 2.0,
+            width,
+            high,
+        )?;
+        played.SetOpacity(0.75)?;
+        let cover = c.CreateInsetClip()?;
+        played.SetClip(&cover)?;
+        let (mark, _) = retained_rounded_box(
+            c,
+            layers,
+            left,
+            px(LINE - 6.0),
+            px(3.0),
+            px(12.0),
+            px(1.5),
+            rgba(255, 255, 255, 255),
+            None,
+        )?;
+        let label = gfx.text_brush_sized("0:00", geometry.scale, 11.0, false, Ink::Light)?;
+        let time = || -> Result<SpriteVisual> {
+            let visual = add_visual(
+                c,
+                layers,
+                &label.brush.cast()?,
+                left,
+                px(TIMES),
+                label.width,
+                label.height,
+            )?;
+            visual.SetOpacity(0.7)?;
+            Ok(visual)
+        };
+        let mut controls = ProgressControls {
+            fill,
+            elapsed: time()?,
+            total: time()?,
+            geometry,
+            left,
+            width,
+            wave: Some(Wave {
+                cover,
+                mark,
+                middle: LINE,
+                times: TIMES,
+            }),
+            elapsed_seconds: None,
+            total_seconds: None,
+        };
+        controls.paint(gfx, timeline, std::time::Instant::now())?;
+        self.progress_controls = Some(controls);
+        Ok(())
+    }
+
+    /// Previous, play and next at the right end. Returns where they start.
     fn draw_hub_transport(
         &mut self,
         gfx: &Gfx,
         layers: &VisualCollection,
         geometry: IslandGeometry,
         track: &Track,
-        left: f32,
-    ) -> Result<()> {
+    ) -> Result<f32> {
         let px = |v| geometry.px(v);
         let c = &gfx.compositor;
-        let (scale, ink) = (geometry.scale, Ink::Light);
-        let icon = scale * 1.2;
-        let lit = |enabled: bool| if enabled { 1.0 } else { 0.45 };
         let play = if track.playing {
             TransportGlyph::Pause
         } else {
             TransportGlyph::Play
         };
         let buttons = [
-            (
-                MediaControl::Previous,
-                gfx.transport_brush(TransportGlyph::Previous, icon, ink)?,
-                track.previous,
-                lit(track.previous),
-            ),
-            (
-                MediaControl::PlayPause,
-                gfx.transport_brush(play, icon, ink)?,
-                track.toggle,
-                lit(track.toggle),
-            ),
-            (
-                MediaControl::Next,
-                gfx.transport_brush(TransportGlyph::Next, icon, ink)?,
-                track.next,
-                lit(track.next),
-            ),
+            (MediaControl::Previous, TransportGlyph::Previous, 1.0, track.previous),
+            (MediaControl::PlayPause, play, 1.5, track.toggle),
+            (MediaControl::Next, TransportGlyph::Next, 1.0, track.next),
         ];
-        let (size, y) = (px(44.0), px(62.0));
-        let mut x = left - px(6.0);
-        for (control, symbol, enabled, opacity) in buttons {
-            if matches!(control, MediaControl::PlayPause) {
-                add_rounded_box(c, layers, x, y, size, size, size / 2.0, SELECTED, None)?;
-            }
+        let (size, y) = (px(38.0), px(19.0));
+        // Another player's song is one more step to the right.
+        let others = track
+            .players
+            .iter()
+            .filter(|player| player.id != media::LOCAL_PLAYER_ID || player.playing)
+            .count();
+        let switch = track.adjacent_player(1).filter(|_| others > 1);
+        let extra = if switch.is_some() { px(18.0) } else { 0.0 };
+        let start = geometry.width - px(INSET) - 3.0 * size - extra;
+        let mut x = start;
+        for (control, symbol, large, enabled) in buttons {
+            let symbol = gfx.transport_brush(symbol, geometry.scale * large, Ink::Light)?;
             add_visual(
                 c,
                 layers,
@@ -719,73 +847,355 @@ impl MenuBar {
                 symbol.width,
                 symbol.height,
             )?
-            .SetOpacity(opacity)?;
+            .SetOpacity(if enabled { 1.0 } else { 0.45 })?;
             if enabled {
                 self.island_hits
                     .push(geometry.hit(x, y, size, size, IslandAction::Media(control)));
             }
-            x += size + px(6.0);
+            x += size;
         }
-        // Arrows to switch players, only if more than one has something to
-        // play: the built-in player is always listed.
-        let others = track
-            .players
-            .iter()
-            .filter(|player| player.id != media::LOCAL_PLAYER_ID || player.playing)
-            .count();
-        for (direction, symbol) in [(-1, '\u{E76B}'), (1, '\u{E76C}')] {
-            if others < 2 {
-                break;
-            }
-            if let Some(id) = track.adjacent_player(direction) {
-                let label = gfx.glyph_brush(&[(symbol, 0.75)], scale, ink)?;
-                add_visual(
-                    c,
-                    layers,
-                    &label.brush.cast()?,
-                    x + (size - label.width) / 2.0,
-                    y + (size - label.height) / 2.0,
-                    label.width,
-                    label.height,
-                )?;
-                self.island_hits
-                    .push(geometry.hit(x, y, size, size, IslandAction::Player(id)));
-                x += size;
-            }
+        if let Some(id) = switch {
+            draw_glyph(gfx, layers, '\u{E76C}', geometry.scale * 0.6, (x, y, extra, size), 0.6)?;
+            self.island_hits
+                .push(geometry.hit(x, y, extra, size, IslandAction::Player(id)));
         }
-        Ok(())
+        Ok(start)
     }
 
-    fn draw_hub_volume(
+    fn draw_hub_sites(
         &mut self,
         gfx: &Gfx,
         layers: &VisualCollection,
         geometry: IslandGeometry,
     ) -> Result<()> {
         let px = |v| geometry.px(v);
-        let wide = geometry.width - 2.0 * px(INSET);
-        add_rounded_box(
-            &gfx.compositor,
-            layers,
-            px(INSET),
-            0.0,
-            wide,
-            px(54.0),
-            px(16.0),
-            CARD,
-            None,
-        )?;
-        self.draw_card_volume(
-            gfx,
-            layers,
-            geometry,
-            px(INSET + 18.0),
-            wide - px(36.0),
-            px(27.0),
-        )
+        let c = &gfx.compositor;
+        let (scale, ink) = (geometry.scale, Ink::Light);
+        let (wide, high) = (third(geometry), px(44.0));
+        for (index, (letter, name, address, target, [r, g, b])) in sites().into_iter().enumerate()
+        {
+            let x = px(INSET) + (index % 3) as f32 * (wide + px(GAP));
+            let y = px(12.0) + (index / 3) as f32 * (high + px(GAP));
+            let dim = |channel: u8| (f32::from(channel) * 0.26) as u8;
+            let back = rgba(dim(r), dim(g), dim(b), 255);
+            add_rounded_box(c, layers, x, y, wide, high, px(13.0), back, None)?;
+            let side = px(24.0);
+            let (left, top) = (x + px(8.0), y + (high - side) / 2.0);
+            add_rounded_box(
+                c,
+                layers,
+                left,
+                top,
+                side,
+                side,
+                px(7.0),
+                rgba(r, g, b, 255),
+                None,
+            )?;
+            let letter = gfx.text_brush_sized(letter, scale, 13.0, true, ink)?;
+            add_visual(
+                c,
+                layers,
+                &letter.brush.cast()?,
+                left + (side - letter.width) / 2.0,
+                top + (side - letter.height) / 2.0,
+                letter.width,
+                letter.height,
+            )?;
+            let text = left + side + px(7.0);
+            let room = (x + wide - text - px(6.0)).max(px(1.0));
+            for (value, size, bold, down, opacity) in
+                [(name, 11.5, true, 6.0, 1.0), (address, 10.0, false, 22.0, 0.6)]
+            {
+                let label = gfx.text_brush_fitted(value, scale, size, bold, ink, room)?;
+                add_visual(
+                    c,
+                    layers,
+                    &label.brush.cast()?,
+                    text,
+                    y + px(down),
+                    label.width,
+                    label.height,
+                )?
+                .SetOpacity(opacity)?;
+            }
+            self.island_hits
+                .push(geometry.hit(x, y, wide, high, IslandAction::Launch(target)));
+        }
+        Ok(())
     }
 
-    /// Clock, AI usage, CPU and RAM.
+    /// A tall volume slider and six tiles.
+    fn draw_hub_controls(
+        &mut self,
+        gfx: &Gfx,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+    ) -> Result<()> {
+        let px = |v| geometry.px(v);
+        let high = px(128.0);
+        let mut left = px(INSET);
+        if let Some(volume) = self.status.volume {
+            let wide = px(50.0);
+            self.draw_tall_volume(gfx, layers, geometry, (left, wide, high), volume.muted)?;
+            left += wide + px(GAP);
+        }
+        let gap = px(GAP);
+        let wide = ((geometry.width - px(INSET) - left - 2.0 * gap) / 3.0).floor();
+        let tall = (high - gap) / 2.0;
+        for (index, (symbol, name, target)) in controls().into_iter().enumerate() {
+            let x = left + (index % 3) as f32 * (wide + gap);
+            let y = (index / 3) as f32 * (tall + gap);
+            self.draw_tile(gfx, layers, geometry, (x, y, wide, tall), symbol, name, target)?;
+        }
+        Ok(())
+    }
+
+    fn draw_tall_volume(
+        &mut self,
+        gfx: &Gfx,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+        (left, wide, high): (f32, f32, f32),
+        muted: bool,
+    ) -> Result<()> {
+        let px = |v| geometry.px(v);
+        let c = &gfx.compositor;
+        let radius = px(14.0);
+        let percent = self.volume_target.or(self.status.volume.map(|volume| volume.percent));
+        let percent = percent.unwrap_or(0);
+        add_rounded_box(c, layers, left, 0.0, wide, high, radius, PILL, None)?;
+        let (_, fill) = retained_rounded_box(
+            c,
+            layers,
+            left,
+            0.0,
+            wide,
+            high,
+            radius,
+            rgba(240, 240, 236, 255),
+            None,
+        )?;
+        let symbol = if muted { glyph::MUTE } else { glyph::VOLUME[3] };
+        let ink = if percent > 22 { Ink::Dark } else { Ink::Light };
+        let speaker = gfx.glyph_brush(&[(symbol, 1.0)], geometry.scale * 0.9, ink)?;
+        let button = px(26.0);
+        add_visual(
+            c,
+            layers,
+            &speaker.brush.cast()?,
+            left + (wide - speaker.width) / 2.0,
+            high - px(8.0) - speaker.height,
+            speaker.width,
+            speaker.height,
+        )?;
+        self.island_hits.push(geometry.hit(
+            left + (wide - button) / 2.0,
+            high - button - px(3.0),
+            button,
+            button,
+            IslandAction::Mute,
+        ));
+        let mut controls = VolumeControls {
+            fill,
+            value: None,
+            geometry,
+            length: high,
+            thick: wide,
+            radius,
+            horizontal: false,
+            position_percent: None,
+            label_percent: percent,
+        };
+        controls.move_to(percent)?;
+        self.volume_controls = Some(controls);
+        self.island_hits.push(geometry.hit(
+            left,
+            0.0,
+            wide,
+            high,
+            IslandAction::Volume(VolumeTrack {
+                start: geometry.top + high,
+                end: geometry.top,
+                across: geometry.left + left + wide / 2.0,
+                horizontal: false,
+            }),
+        ));
+        Ok(())
+    }
+
+    /// Icon on a disc with its name under it.
+    #[expect(clippy::too_many_arguments, reason = "plain drawing helper")]
+    fn draw_tile(
+        &mut self,
+        gfx: &Gfx,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+        (x, y, wide, high): (f32, f32, f32, f32),
+        symbol: char,
+        name: &str,
+        target: &'static str,
+    ) -> Result<()> {
+        let px = |v| geometry.px(v);
+        let c = &gfx.compositor;
+        add_rounded_box(c, layers, x, y, wide, high, px(14.0), PILL, None)?;
+        let side = px(24.0);
+        let (left, top) = (x + px(9.0), y + px(8.0));
+        add_rounded_box(c, layers, left, top, side, side, side / 2.0, TILE, None)?;
+        draw_glyph(gfx, layers, symbol, geometry.scale * 0.75, (left, top, side, side), 1.0)?;
+        let room = (wide - px(16.0)).max(px(1.0));
+        let label = gfx.text_brush_fitted(name, geometry.scale, 11.0, true, Ink::Light, room)?;
+        add_visual(
+            c,
+            layers,
+            &label.brush.cast()?,
+            x + px(9.0),
+            y + high - px(8.0) - label.height,
+            label.width,
+            label.height,
+        )?;
+        self.island_hits
+            .push(geometry.hit(x, y, wide, high, IslandAction::Launch(target)));
+        Ok(())
+    }
+
+    /// Three wide buttons over a row of six.
+    fn draw_hub_shortcuts(
+        &mut self,
+        gfx: &Gfx,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+    ) -> Result<()> {
+        let px = |v| geometry.px(v);
+        let c = &gfx.compositor;
+        let (wide, high) = (third(geometry), px(34.0));
+        for (index, (symbol, name, target)) in quick().into_iter().enumerate() {
+            let x = px(INSET) + index as f32 * (wide + px(GAP));
+            let bounds = (x, px(4.0), wide, high);
+            self.draw_button(gfx, layers, geometry, bounds, symbol, name, target)?;
+        }
+        let column = (geometry.width - 2.0 * px(INSET)) / shortcuts().len() as f32;
+        for (index, (symbol, name, target)) in shortcuts().into_iter().enumerate() {
+            let (side, top) = (px(42.0), px(54.0));
+            let start = px(INSET) + index as f32 * column;
+            let x = start + (column - side) / 2.0;
+            add_rounded_box(c, layers, x, top, side, side, px(13.0), PILL, None)?;
+            draw_glyph(gfx, layers, symbol, geometry.scale, (x, top, side, side), 1.0)?;
+            let room = (column - px(2.0)).max(px(1.0));
+            let label =
+                gfx.text_brush_fitted(name, geometry.scale, 10.5, false, Ink::Light, room)?;
+            add_visual(
+                c,
+                layers,
+                &label.brush.cast()?,
+                start + (column - label.width) / 2.0,
+                top + side + px(5.0),
+                label.width,
+                label.height,
+            )?
+            .SetOpacity(0.7)?;
+            self.island_hits.push(geometry.hit(
+                start,
+                top,
+                column,
+                side + px(22.0),
+                IslandAction::Launch(target),
+            ));
+        }
+        Ok(())
+    }
+
+    /// The microphone on the left, sound and camera pages on the right.
+    fn draw_hub_devices(
+        &mut self,
+        gfx: &Gfx,
+        look: &Look,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+    ) -> Result<()> {
+        let px = |v| geometry.px(v);
+        let c = &gfx.compositor;
+        let (scale, ink) = (geometry.scale, Ink::Light);
+        let (column, side) = (px(128.0), px(58.0));
+        let x = px(INSET) + (column - side) / 2.0;
+        let used = look.status.privacy.microphone;
+        let disc = if used { AMBER } else { TILE };
+        add_rounded_box(c, layers, x, px(8.0), side, side, side / 2.0, disc, None)?;
+        draw_glyph(gfx, layers, glyph::MICROPHONE, scale * 1.3, (x, px(8.0), side, side), 1.0)?;
+        let state = if used {
+            say("Mikrofon kullanımda", "Microphone in use")
+        } else {
+            say("Mikrofon boşta", "Microphone idle")
+        };
+        let hint = say("İzinler için tıkla", "Click for access");
+        for (text, size, bold, y, opacity) in
+            [(state, 11.5, true, 76.0, 1.0), (hint, 10.5, false, 94.0, 0.55)]
+        {
+            let label = gfx.text_brush_fitted(text, scale, size, bold, ink, column)?;
+            add_visual(
+                c,
+                layers,
+                &label.brush.cast()?,
+                px(INSET) + (column - label.width) / 2.0,
+                px(y),
+                label.width,
+                label.height,
+            )?
+            .SetOpacity(opacity)?;
+        }
+        self.island_hits.push(geometry.hit(
+            px(INSET),
+            px(8.0),
+            column,
+            px(102.0),
+            IslandAction::Launch("ms-settings:privacy-microphone"),
+        ));
+        let left = px(INSET) + column + px(12.0);
+        let wide = geometry.width - px(INSET) - left;
+        for (index, (symbol, name, target)) in devices().into_iter().enumerate() {
+            let y = px(8.0) + index as f32 * px(38.0);
+            let bounds = (left, y, wide, px(32.0));
+            self.draw_button(gfx, layers, geometry, bounds, symbol, name, target)?;
+        }
+        Ok(())
+    }
+
+    /// A low button: icon and name side by side.
+    #[expect(clippy::too_many_arguments, reason = "plain drawing helper")]
+    fn draw_button(
+        &mut self,
+        gfx: &Gfx,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+        (x, y, wide, high): (f32, f32, f32, f32),
+        symbol: char,
+        name: &str,
+        target: &'static str,
+    ) -> Result<()> {
+        let px = |v| geometry.px(v);
+        let c = &gfx.compositor;
+        add_rounded_box(c, layers, x, y, wide, high, px(12.0), PILL, None)?;
+        let icon = px(18.0);
+        let bounds = (x + px(10.0), y, icon, high);
+        draw_glyph(gfx, layers, symbol, geometry.scale * 0.8, bounds, 1.0)?;
+        let left = px(10.0) + icon + px(6.0);
+        let room = (wide - left - px(8.0)).max(px(1.0));
+        let label = gfx.text_brush_fitted(name, geometry.scale, 11.5, true, Ink::Light, room)?;
+        add_visual(
+            c,
+            layers,
+            &label.brush.cast()?,
+            x + left,
+            y + (high - label.height) / 2.0,
+            label.width,
+            label.height,
+        )?;
+        self.island_hits
+            .push(geometry.hit(x, y, wide, high, IslandAction::Launch(target)));
+        Ok(())
+    }
+
+    /// This week, the time, AI usage and the load.
     fn draw_hub_tools(
         &mut self,
         gfx: &Gfx,
@@ -796,54 +1206,90 @@ impl MenuBar {
         let px = |v| geometry.px(v);
         let c = &gfx.compositor;
         let (scale, ink) = (geometry.scale, Ink::Light);
-        let wide = geometry.width - 2.0 * px(INSET);
-        let half = ((wide - px(GAP)) / 2.0).round();
-        let high = px(94.0);
-        let second = px(INSET) + half + px(GAP);
-        for x in [px(INSET), second] {
-            add_rounded_box(c, layers, x, 0.0, half, high, px(16.0), CARD, None)?;
+        let wide = ((geometry.width - 2.0 * px(INSET) - px(GAP)) / 2.0).floor();
+        let high = px(62.0);
+        let (first, second) = (px(INSET), px(INSET) + wide + px(GAP));
+        let below = high + px(GAP);
+        for (x, y) in [(first, 0.0), (second, 0.0), (first, below), (second, below)] {
+            add_rounded_box(c, layers, x, y, wide, high, px(14.0), CARD, None)?;
         }
-        let lines = system::clock_lines(w!("d MMMM dddd"));
-        let pad = px(16.0);
+        let pad = px(12.0);
         let write = |text: &str, x: f32, y: f32, size: f32, bold: bool, opacity: f32| {
-            add_panel_text(gfx, layers, text, x, y, scale, size, bold, ink, opacity).map(|_| ())
+            add_panel_text(gfx, layers, text, x, y, scale, size, bold, ink, opacity)
         };
-        write(&lines.time, px(INSET) + pad, px(14.0), 26.0, true, 1.0)?;
-        write(&lines.date, px(INSET) + pad, px(56.0), 13.0, false, 0.6)?;
-        let providers = island_providers(look);
-        match providers.first() {
-            Some((provider, usage, _)) => {
-                let percent = usage.compact_text();
-                write(&percent, second + pad, px(14.0), 26.0, true, 1.0)?;
-                let name = format!("{} {}", provider.name(), say("kullanımı", "usage"));
-                write(&name, second + pad, px(56.0), 13.0, false, 0.6)?;
+
+        // SAFETY: Returns the local time by value.
+        let now = unsafe { GetLocalTime() };
+        let month = system::clock_lines(w!("MMMM yyyy")).date;
+        write(&month, first + pad, px(5.0), 11.5, true, 1.0)?;
+        let names = if say("tr", "en") == "tr" {
+            ["P", "S", "Ç", "P", "C", "C", "P"]
+        } else {
+            ["M", "T", "W", "T", "F", "S", "S"]
+        };
+        let column = (wide - 2.0 * px(8.0)) / 7.0;
+        let days = week_of(now.wYear, now.wMonth, now.wDay, now.wDayOfWeek);
+        for (index, (name, day)) in names.into_iter().zip(days).enumerate() {
+            let x = first + px(8.0) + index as f32 * column;
+            let today = day == now.wDay;
+            if today {
+                add_rounded_box(
+                    c,
+                    layers,
+                    x,
+                    px(23.0),
+                    column,
+                    px(35.0),
+                    px(7.0),
+                    TILE,
+                    None,
+                )?;
             }
-            None => write(
-                say("Yapay zekâ verisi yok", "No AI usage"),
-                second + pad,
-                px(38.0),
-                13.0,
-                false,
-                0.6,
-            )?,
+            let day = day.to_string();
+            for (text, y, bold, opacity) in
+                [(name, 25.0, false, 0.5), (day.as_str(), 40.0, true, 0.85)]
+            {
+                let label = gfx.text_brush_sized(text, scale, 10.5, bold, ink)?;
+                add_visual(
+                    c,
+                    layers,
+                    &label.brush.cast()?,
+                    x + (column - label.width) / 2.0,
+                    px(y),
+                    label.width,
+                    label.height,
+                )?
+                .SetOpacity(if today { 1.0 } else { opacity })?;
+            }
         }
 
-        let top = high + px(GAP);
-        add_rounded_box(c, layers, px(INSET), top, wide, high, px(16.0), CARD, None)?;
+        let lines = system::clock_lines(w!("d MMMM dddd"));
+        write(&lines.time, second + pad, px(6.0), 22.0, true, 1.0)?;
+        write(&lines.date, second + pad, px(38.0), 11.0, false, 0.6)?;
+
+        let providers = island_providers(look);
+        if let Some((provider, usage, _)) = providers.first() {
+            let name = format!("{} {}", provider.name(), say("kullanımı", "usage"));
+            write(&usage.compact_text(), first + pad, below + px(6.0), 22.0, true, 1.0)?;
+            write(&name, first + pad, below + px(38.0), 11.0, false, 0.6)?;
+        } else {
+            let text = say("Yapay zekâ verisi yok", "No AI usage");
+            write(text, first + pad, below + px(23.0), 11.0, false, 0.6)?;
+        }
+
         let (cpu, memory) = look.hub_load.unwrap_or_default();
         for (row, name, value, colour) in [
-            (0.0, "CPU", cpu, rgba(224, 123, 83, 255)),
-            (1.0, "RAM", memory, rgba(240, 166, 58, 255)),
+            (0.0, "CPU", cpu, rgba(170, 170, 178, 255)),
+            (1.0, "RAM", memory, rgba(240, 146, 58, 255)),
         ] {
-            let y = top + px(18.0) + row * px(32.0);
-            let left = px(INSET) + pad;
-            add_panel_text(gfx, layers, name, left, y, scale, 13.0, false, ink, 0.6)?;
-            let right = px(INSET) + wide - pad;
+            let y = below + px(12.0) + row * px(21.0);
+            write(name, second + pad, y, 10.5, false, 0.7)?;
+            let right = second + wide - pad;
             let text = value.map_or_else(|| "—".to_owned(), |value| format!("{value}%"));
-            add_panel_text_right(gfx, layers, &text, right, y, scale, 13.0, true, ink, 1.0)?;
-            let (start, end) = (left + px(48.0), right - px(52.0));
-            let line = px(6.0);
-            let bar = y + px(7.0);
+            add_panel_text_right(gfx, layers, &text, right, y, scale, 10.5, true, ink, 1.0)?;
+            let (start, end) = (second + pad + px(34.0), right - px(36.0));
+            let line = px(3.0);
+            let bar = y + px(6.0);
             let full = (end - start).max(line);
             add_rounded_box(c, layers, start, bar, full, line, line / 2.0, TRACK, None)?;
             if let Some(value) = value {
@@ -873,7 +1319,7 @@ impl MenuBar {
             )?;
         }
         for (index, toast) in look.toasts.iter().take(ROWS).enumerate() {
-            let y = index as f32 * px(ROW + 8.0);
+            let y = px(HEAD) + index as f32 * px(ROW + 3.0);
             let detail = if toast.body.is_empty() {
                 toast.name.clone()
             } else {
@@ -892,12 +1338,12 @@ impl MenuBar {
             )?;
             self.island_hits.push(hit);
         }
-        let label = say("Bildirim merkezini aç", "Open notification centre");
-        self.draw_footer(
+        self.draw_head(
             gfx,
             layers,
             geometry,
-            label,
+            say("Bildirimler", "Notifications"),
+            say("Merkezi aç", "Open centre"),
             IslandAction::Launch("ms-actioncenter:"),
         )
     }
@@ -922,101 +1368,108 @@ impl MenuBar {
                 ),
             );
         }
-        let wide = ((geometry.width - 2.0 * px(INSET) - px(GAP)) / 2.0).floor();
+        let (wide, high) = (third(geometry), px(51.0));
         for (index, text) in look.clips.iter().enumerate() {
-            let x = px(INSET) + (index % 2) as f32 * (wide + px(GAP));
-            let y = (index / 2) as f32 * px(ROW + 8.0);
-            let hit = draw_entry(
-                gfx,
+            let x = px(INSET) + (index % 3) as f32 * (wide + px(GAP));
+            let y = px(HEAD) + (index / 3) as f32 * (high + px(4.0));
+            add_rounded_box(
+                &gfx.compositor,
                 layers,
-                geometry,
-                (x, y, wide, px(ROW)),
-                &one_line(text),
+                x,
+                y,
+                wide,
+                high,
+                px(11.0),
+                PILL,
                 None,
-                "",
-                IslandAction::Clip(index),
             )?;
-            self.island_hits.push(hit);
+            let room = wide - px(18.0);
+            for (line, text) in wrap(text, 17, 3).iter().enumerate() {
+                let label =
+                    gfx.text_brush_fitted(text, geometry.scale, 10.5, false, Ink::Light, room)?;
+                add_visual(
+                    &gfx.compositor,
+                    layers,
+                    &label.brush.cast()?,
+                    x + px(9.0),
+                    y + px(4.0) + line as f32 * px(14.0),
+                    label.width,
+                    label.height,
+                )?
+                .SetOpacity(0.9)?;
+            }
+            self.island_hits
+                .push(geometry.hit(x, y, wide, high, IslandAction::Clip(index)));
         }
-        let label = say("Temizle", "Clear");
-        self.draw_footer(gfx, layers, geometry, label, IslandAction::ClipsClear)
+        self.draw_head(
+            gfx,
+            layers,
+            geometry,
+            say("Pano", "Clipboard"),
+            say("Temizle", "Clear"),
+            IslandAction::ClipsClear,
+        )
     }
 
-    /// The wide button under a list.
-    fn draw_footer(
+    /// Title of a list with its button on the right.
+    fn draw_head(
         &mut self,
         gfx: &Gfx,
         layers: &VisualCollection,
         geometry: IslandGeometry,
-        text: &str,
+        title: &str,
+        button: &str,
         action: IslandAction,
     ) -> Result<()> {
         let px = |v| geometry.px(v);
-        let c = &gfx.compositor;
-        let label = gfx.text_brush_sized(text, geometry.scale, 12.0, true, Ink::Light)?;
-        let wide = label.width + px(32.0);
-        let x = ((geometry.width - wide) / 2.0).round();
-        let (y, high) = (ROWS as f32 * px(ROW + 8.0), px(FOOTER));
-        add_rounded_box(c, layers, x, y, wide, high, high / 2.0, PILL, None)?;
-        add_visual(
-            c,
-            layers,
-            &label.brush.cast()?,
-            x + px(16.0),
-            y + (high - label.height) / 2.0,
-            label.width,
-            label.height,
-        )?;
-        self.island_hits.push(geometry.hit(x, y, wide, high, action));
+        let (scale, ink) = (geometry.scale, Ink::Light);
+        let left = px(INSET + 4.0);
+        add_panel_text(gfx, layers, title, left, px(2.0), scale, 11.5, true, ink, 1.0)?;
+        let right = geometry.width - left;
+        let label =
+            add_panel_text_right(gfx, layers, button, right, px(2.0), scale, 11.0, false, ink, 0.7)?;
+        let wide = label.width + px(12.0);
+        self.island_hits
+            .push(geometry.hit(right - wide + px(6.0), 0.0, wide, px(HEAD - 2.0), action));
         Ok(())
     }
+}
 
-    /// Three-column button grid.
-    fn draw_pills(
-        &mut self,
-        gfx: &Gfx,
-        layers: &VisualCollection,
-        geometry: IslandGeometry,
-        top: f32,
-        pills: &[Pill],
-    ) -> Result<()> {
-        let px = |v| geometry.px(v);
-        let c = &gfx.compositor;
-        let gap = px(GAP);
-        let wide = ((geometry.width - 2.0 * px(INSET) - 2.0 * gap) / 3.0).floor();
-        let high = px(54.0);
-        for (index, &(symbol, name, target)) in pills.iter().enumerate() {
-            let x = px(INSET) + (index % 3) as f32 * (wide + gap);
-            let y = px(top) + (index / 3) as f32 * (high + gap);
-            add_rounded_box(c, layers, x, y, wide, high, px(12.0), PILL, None)?;
-            let icon = gfx.glyph_brush(&[(symbol, 1.0)], geometry.scale, Ink::Light)?;
-            add_visual(
-                c,
-                layers,
-                &icon.brush.cast()?,
-                x + px(12.0),
-                y + (high - icon.height) / 2.0,
-                icon.width,
-                icon.height,
-            )?;
-            let left = px(12.0) + icon.width + px(9.0);
-            let room = (wide - left - px(10.0)).max(px(1.0));
-            let label =
-                gfx.text_brush_fitted(name, geometry.scale, 13.0, true, Ink::Light, room)?;
-            add_visual(
-                c,
-                layers,
-                &label.brush.cast()?,
-                x + left,
-                y + (high - label.height) / 2.0,
-                label.width,
-                label.height,
-            )?;
-            self.island_hits
-                .push(geometry.hit(x, y, wide, high, IslandAction::Launch(target)));
-        }
-        Ok(())
-    }
+/// Width of one of three columns.
+fn third(geometry: IslandGeometry) -> f32 {
+    ((geometry.width - 2.0 * geometry.px(INSET) - 2.0 * geometry.px(GAP)) / 3.0).floor()
+}
+
+/// An icon in the middle of `bounds`.
+fn draw_glyph(
+    gfx: &Gfx,
+    layers: &VisualCollection,
+    symbol: char,
+    scale: f32,
+    (x, y, wide, high): (f32, f32, f32, f32),
+    opacity: f32,
+) -> Result<()> {
+    let label = gfx.glyph_brush(&[(symbol, 1.0)], scale, Ink::Light)?;
+    add_visual(
+        &gfx.compositor,
+        layers,
+        &label.brush.cast()?,
+        x + (wide - label.width) / 2.0,
+        y + (high - label.height) / 2.0,
+        label.width,
+        label.height,
+    )?
+    .SetOpacity(opacity)?;
+    Ok(())
+}
+
+fn round_corners(gfx: &Gfx, image: &SpriteVisual, side: f32, radius: f32) -> Result<()> {
+    let c = &gfx.compositor;
+    let corners = c.CreateRoundedRectangleGeometry()?;
+    corners.SetSize(Vector2::new(side, side))?;
+    corners.SetCornerRadius(Vector2::new(radius, radius))?;
+    image.SetClip(&c.CreateGeometricClipWithGeometry(&corners)?)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1045,24 +1498,30 @@ mod tests {
     }
 
     #[test]
-    fn every_hub_page_of_buttons_fits_under_the_tabs() {
+    fn every_hub_page_fits_under_the_tabs() {
         let page = HUB_BODY - TABS;
-        let bottom = |top: f32, count: usize| {
-            let rows = count.div_ceil(3) as f32;
-            top + rows * 54.0 + (rows - 1.0) * GAP
-        };
-        assert!(bottom(0.0, sites().len()) <= page);
-        assert!(bottom(0.0, shortcuts().len()) <= page);
-        assert!(bottom(66.0, controls().len()) <= page);
-        assert!(bottom(66.0, devices().len()) <= page);
-        assert!(ROWS as f32 * (ROW + 8.0) + FOOTER <= page);
-        assert!(crate::clips::KEPT.div_ceil(2) <= ROWS);
+        assert!(12.0 + 2.0 * 44.0 + GAP <= page);
+        assert!(HEAD + ROWS as f32 * (ROW + 3.0) <= page);
+        let clips = crate::clips::KEPT.div_ceil(3) as f32;
+        assert!(HEAD + clips * (51.0 + 4.0) <= page);
+        assert!(TIMES + 20.0 <= page);
+        assert_eq!((sites().len(), controls().len()), (6, 6));
     }
 
     #[test]
-    fn list_labels_stay_short() {
-        assert_eq!(one_line("  a\n\tb  c "), "a b c");
-        assert_eq!(one_line(&"x".repeat(500)).len(), 120);
+    fn a_week_runs_over_the_ends_of_a_month() {
+        assert_eq!(week_of(2026, 12, 22, 2), [21, 22, 23, 24, 25, 26, 27]);
+        assert_eq!(week_of(2027, 1, 1, 5), [28, 29, 30, 31, 1, 2, 3]);
+        assert_eq!(week_of(2028, 2, 29, 2), [28, 29, 1, 2, 3, 4, 5]);
+        // A Sunday closes its week.
+        assert_eq!(week_of(2026, 3, 1, 0), [23, 24, 25, 26, 27, 28, 1]);
+    }
+
+    #[test]
+    fn copied_texts_fill_a_few_short_lines() {
+        assert_eq!(wrap("  a\n\tb  c ", 17, 3), ["a b c"]);
+        assert_eq!(wrap("one two three", 7, 3), ["one two", "three"]);
+        assert_eq!(wrap("aaa bbb ccc", 3, 2).len(), 2);
         assert!(age(59).starts_with("59"));
         assert!(age(125).starts_with('2'));
         assert!(age(3000).starts_with('2'));

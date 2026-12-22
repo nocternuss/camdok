@@ -64,7 +64,7 @@ use windows::{
     UI::Composition::{
         CompositionBrush, CompositionRoundedRectangleGeometry, CompositionScopedBatch,
         CompositionSurfaceBrush, Compositor, ContainerVisual, Desktop::DesktopWindowTarget,
-        ShapeVisual, SpriteVisual, Visual,
+        InsetClip, ShapeVisual, SpriteVisual, Visual,
     },
     Win32::{
         Foundation::{HWND, POINT, RECT},
@@ -538,7 +538,7 @@ impl Look {
 
     fn panel_content_height(&self) -> f32 {
         if self.widgets.hub && self.panel.is_some_and(Island::is_tab) {
-            return hub::HUB_BODY * f32::from(self.widgets.panel_size) / 100.0;
+            return hub::body(self) * f32::from(self.widgets.panel_size) / 100.0;
         }
         match self.panel {
             Some(Island::Music) if self.library_open => self.player_height() + LIBRARY_HEIGHT,
@@ -793,9 +793,22 @@ struct VolumeControls {
     value: Option<SpriteVisual>,
     geometry: IslandGeometry,
     length: f32,
+    /// Across the slider: the thin line, or the wide one of the controls tab.
+    thick: f32,
+    radius: f32,
     horizontal: bool,
     position_percent: Option<u8>,
     label_percent: u8,
+}
+
+/// The played part of the line, uncovered from the left, and the mark at its
+/// end. `ProgressControls::fill` is then what is left to play.
+struct Wave {
+    cover: InsetClip,
+    mark: ShapeVisual,
+    /// Middle of the line and top of the times, in logical pixels.
+    middle: f32,
+    times: f32,
 }
 
 /// Only the progress fill and time labels change while the popup is open.
@@ -806,8 +819,8 @@ struct ProgressControls {
     geometry: IslandGeometry,
     left: f32,
     width: f32,
-    /// Times beside the line instead of under it, the right one counting down.
-    beside: bool,
+    /// The tabbed panel draws the played part as a wave.
+    wave: Option<Wave>,
     elapsed_seconds: Option<u64>,
     total_seconds: Option<u64>,
 }
@@ -817,9 +830,22 @@ impl ProgressControls {
         let position = timeline.position_at(now);
         let px = |v| self.geometry.px(v);
         let filled = self.width * (position.as_secs_f64() / timeline.duration.as_secs_f64()) as f32;
-        self.fill.SetSize(Vector2::new(filled, px(4.0)))?;
-        self.fill
-            .SetCornerRadius(Vector2::new(px(2.0).min(filled / 2.0), px(2.0)))?;
+        if let Some(wave) = &self.wave {
+            wave.cover.SetRightInset((self.width - filled).max(0.0))?;
+            wave.mark.SetOffset(Vector3::new(
+                (self.left + filled - px(1.5)).round(),
+                px(wave.middle - 6.0),
+                0.0,
+            ))?;
+            let start = filled + px(4.0);
+            self.fill.SetOffset(Vector2::new(start, 0.0))?;
+            self.fill
+                .SetSize(Vector2::new((self.width - start).max(0.0), px(2.0)))?;
+        } else {
+            self.fill.SetSize(Vector2::new(filled, px(4.0)))?;
+            self.fill
+                .SetCornerRadius(Vector2::new(px(2.0).min(filled / 2.0), px(2.0)))?;
+        }
         for (visual, cached, seconds, right) in [
             (
                 &self.elapsed,
@@ -830,7 +856,7 @@ impl ProgressControls {
             (
                 &self.total,
                 &mut self.total_seconds,
-                if self.beside {
+                if self.wave.is_some() {
                     timeline.duration.saturating_sub(position).as_secs()
                 } else {
                     timeline.duration.as_secs()
@@ -842,30 +868,22 @@ impl ProgressControls {
                 continue;
             }
             let label = gfx.text_brush_sized(
-                &if right && self.beside {
+                &if right && self.wave.is_some() {
                     format!("-{}", media_time(seconds))
                 } else {
                     media_time(seconds)
                 },
                 self.geometry.scale,
-                if self.beside { 12.0 } else { 10.0 },
+                if self.wave.is_some() { 11.0 } else { 10.0 },
                 false,
                 self.geometry.ink(),
             )?;
             visual.SetBrush(&label.brush.cast::<CompositionBrush>()?)?;
             visual.SetSize(Vector2::new(label.width, label.height))?;
-            if self.beside {
-                let x = if right {
-                    self.left + self.width + px(10.0)
-                } else {
-                    self.left - px(10.0) - label.width
-                };
-                let y = px(141.0) - label.height / 2.0;
-                visual.SetOffset(Vector3::new(x.round(), y.round(), 0.0))?;
-            } else if right {
+            if right {
                 visual.SetOffset(Vector3::new(
-                    self.left + self.width - label.width,
-                    px(148.0),
+                    (self.left + self.width - label.width).round(),
+                    px(self.wave.as_ref().map_or(148.0, |wave| wave.times)),
                     0.0,
                 ))?;
             }
@@ -887,11 +905,11 @@ impl VolumeControls {
             self.fill
                 .SetCornerRadius(Vector2::new(px(2.0).min(filled / 2.0), px(2.0)))?;
         } else {
-            self.fill.SetSize(Vector2::new(px(4.0), filled))?;
+            self.fill.SetSize(Vector2::new(self.thick, filled))?;
             self.fill
                 .SetOffset(Vector2::new(0.0, self.length - filled))?;
             self.fill
-                .SetCornerRadius(Vector2::new(px(2.0), px(2.0).min(filled / 2.0)))?;
+                .SetCornerRadius(Vector2::new(self.radius, self.radius.min(filled / 2.0)))?;
         }
         self.position_percent = Some(percent);
         Ok(())

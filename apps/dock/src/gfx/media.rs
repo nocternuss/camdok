@@ -249,6 +249,22 @@ impl Gfx {
         })
     }
 
+    /// A wavy line, for the played part of a song.
+    pub fn wave_brush(&self, width: f32, height: f32, scale: f32) -> Result<CompositionSurfaceBrush> {
+        self.draw(width.ceil() as u32, height.ceil() as u32, |dc| {
+            let pen = MediaPen::new(dc, scale, 1.0, 2.0, Ink::Light)?;
+            let (wide, high) = (width / scale, height / scale);
+            let points: Vec<(f32, f32)> = (0..=(wide * 1.5) as usize)
+                .map(|step| {
+                    let x = step as f32 / 1.5;
+                    let turn = x / 13.0 * std::f32::consts::TAU;
+                    (x, high / 2.0 + turn.sin() * (high / 2.0 - 1.5))
+                })
+                .collect();
+            pen.stroke_polyline(&points, &pen.ink, pen.stroke)
+        })
+    }
+
     /// Deterministic gradient cover art for tracks without embedded artwork.
     /// Pass `radius = side as f32 / 2.0` for circular triggers or a corner
     /// radius for rounded square popup/list thumbnails.

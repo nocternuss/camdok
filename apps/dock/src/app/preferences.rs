@@ -125,7 +125,10 @@ pub(super) fn roster_from(config: &Config) -> Roster {
                 .collect(),
         })
         .collect();
-    let mut roster = Roster::new(pinned, config.recent.clone()).with_groups(groups);
+    // Saved before a program was known by another name (see `normalize_id`).
+    let mut recent: Vec<String> = config.recent.iter().map(|id| normalize_id(id)).collect();
+    recent.retain(|id| !pinned.contains(id));
+    let mut roster = Roster::new(pinned, recent).with_groups(groups);
     apply_explorer_pin(&mut roster, config.pin_explorer);
     roster
 }

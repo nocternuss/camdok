@@ -70,9 +70,9 @@ $not = Start-Process notepad -PassThru; Start-Sleep 3
 Move-To $orta 600; Start-Sleep 1; Save-Shot '1-masaustu'
 Move-To $orta 14; Start-Sleep 2; Save-Shot '2-centik'
 # The tabs sit on one centred line under the bar.
-$n = 10; $adim = 38
+$n = 10; $adim = 21
 foreach ($i in 1..($n - 2)) {
-    Invoke-Click ([int]($orta - ($n * $adim - 4) / 2 + $i * $adim + 17)) 50
+    Invoke-Click ([int]($orta - ($n * $adim + 9) / 2 + $i * $adim + 10)) 42
     Start-Sleep -Milliseconds 900; Save-Shot ('3-sekme-{0:00}' -f $i)
 }
 Stop-Process -Id $not.Id -ErrorAction SilentlyContinue

@@ -139,6 +139,7 @@ impl MenuBar {
             bar_height,
             height,
             None,
+            None,
         )?;
         let geometry =
             IslandGeometry::new(content_span(self.panel_span, look.scale), bar_height, look);

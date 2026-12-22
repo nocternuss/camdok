@@ -71,7 +71,7 @@ New-Item -ItemType Directory -Force $dizin | Out-Null
 @{
     language = 'tr'; appearance = 'black'; menuBarAppearance = 'black'; magnifiedSize = 64
     dockEdgeGap = 14; dockClock = $true; genie = $false; windowButtons = $true; weather = $false
-    menuBarNotchPanel = $true; menuBarIslandHoverExpand = $true
+    menuBarNotchPanel = $true; menuBarIslandHoverExpand = $true; menuBarShelf = $true; menuBarHiddenTabs = @()
     pinned = @("$env:WINDIR\explorer.exe".ToLower(), "$env:WINDIR\system32\notepad.exe".ToLower())
     search = @{ enabled = $true; onDemand = $true; style = 'launchpad'; hotkey = 'Win+S' }
 } | ConvertTo-Json | Set-Content "$dizin\config.json" -Encoding utf8
@@ -94,8 +94,8 @@ foreach ($x in 720, 780, 840, 900) { Test-Click "b-dock-$x" $x $y; Move-To $orta
 Test-Click 'c-dock-tekrar' 840 $y; Move-To $orta 600
 # The notch: the page of shortcuts holds the calculator.
 Move-To $orta 14; Start-Sleep 2
-Invoke-Click ($orta - 188 + 7 * 38 + 17) 50; Start-Sleep 1
-Test-Click 'd-centik-hesap' 1137 103 6
+Invoke-Click ([int]($orta - (10 * 21 + 9) / 2 + 7 * 21 + 10)) 42; Start-Sleep 1
+Test-Click 'd-centik-not' ($orta - 88) 130 6
 Move-To $orta 600; Start-Sleep 1
 # Launchpad, from the dock's Start button: its first icon, then a typed name.
 foreach ($deneme in 1, 2) {

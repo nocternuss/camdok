@@ -185,6 +185,9 @@ pub struct Gfx {
     on_error: Option<fn(&anyhow::Error)>,
 }
 
+/// Corner of the tabbed panel, in logical pixels.
+const PANEL_CORNER: f32 = 36.0;
+
 impl Gfx {
     /// Submit deferred drawing/destruction work on the owning UI thread.
     /// Use only for coalesced idle maintenance, never per frame or per surface.
@@ -368,7 +371,19 @@ impl Gfx {
         height: f32,
         scale: f32,
     ) -> Result<CompositionSurfaceBrush> {
-        self.island_shape(width, height, scale, None)
+        self.island_shape(width, height, scale, None, 22.0, None)
+    }
+
+    /// The tabbed panel: rounder than the island and black, warming towards
+    /// the bottom into `glow`, the colour of the cover.
+    pub fn panel_shape(
+        &self,
+        width: f32,
+        height: f32,
+        scale: f32,
+        glow: [u8; 3],
+    ) -> Result<CompositionSurfaceBrush> {
+        self.island_shape(width, height, scale, None, PANEL_CORNER, Some(glow))
     }
 
     /// The same silhouette as a line `line` wide along its sides and bottom,
@@ -380,7 +395,7 @@ impl Gfx {
         scale: f32,
         line: f32,
     ) -> Result<CompositionSurfaceBrush> {
-        self.island_shape(width, height, scale, Some(line))
+        self.island_shape(width, height, scale, Some(line), 22.0, None)
     }
 
     fn island_shape(
@@ -389,6 +404,8 @@ impl Gfx {
         height: f32,
         scale: f32,
         line: Option<f32>,
+        corner: f32,
+        glow: Option<[u8; 3]>,
     ) -> Result<CompositionSurfaceBrush> {
         self.draw(width.ceil() as u32, height.ceil() as u32, |dc| {
             // Half the line inwards, so none of it falls outside the surface.
@@ -396,7 +413,7 @@ impl Gfx {
             let (width, height) = (width - 2.0 * half, height - half);
             let at = |x: f32, y: f32| Vector2 { X: x + half, Y: y };
             let shoulder = (12.0 * scale).min(width / 5.0).min(height / 2.0);
-            let corner = (22.0 * scale)
+            let corner = (corner * scale)
                 .min(width / 2.0 - shoulder)
                 .min(height - shoulder);
             // SAFETY: The geometries, sink and brush stay alive through the drawing calls.
@@ -440,9 +457,38 @@ impl Gfx {
                     D2D1_FIGURE_END_CLOSED
                 });
                 sink.Close()?;
-                match line {
-                    Some(line) => dc.DrawGeometry(&shape, &white, line, None),
-                    None => dc.FillGeometry(&shape, &white, None),
+                if let Some(glow) = glow {
+                    let [r, g, b] = glow.map(|channel| f32::from(channel) / 255.0);
+                    let at = |position: f32, share: f32| D2D1_GRADIENT_STOP {
+                        position,
+                        color: D2D1_COLOR_F {
+                            r: r * share,
+                            g: g * share,
+                            b: b * share,
+                            a: 1.0,
+                        },
+                    };
+                    let stops = dc.CreateGradientStopCollection(
+                        &[at(0.0, 0.0), at(0.3, 0.0), at(1.0, 1.0)],
+                        D2D1_COLOR_SPACE_SRGB,
+                        D2D1_COLOR_SPACE_SRGB,
+                        D2D1_BUFFER_PRECISION_8BPC_UNORM,
+                        D2D1_EXTEND_MODE_CLAMP,
+                        D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED,
+                    )?;
+                    let fill = dc.CreateLinearGradientBrush(
+                        &D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+                            startPoint: Vector2 { X: 0.0, Y: 0.0 },
+                            endPoint: Vector2 { X: 0.0, Y: height },
+                        },
+                        None,
+                        &stops,
+                    )?;
+                    dc.FillGeometry(&shape, &fill, None);
+                } else if let Some(line) = line {
+                    dc.DrawGeometry(&shape, &white, line, None);
+                } else {
+                    dc.FillGeometry(&shape, &white, None);
                 }
             }
             Ok(())

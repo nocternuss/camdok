@@ -93,9 +93,7 @@ pub(super) fn tint_of(
 }
 
 fn opaque([red, green, blue]: [u8; 3]) -> Color {
-    // Black has to be the bar's own black, or the seam between them shows.
-    let alpha = if red | green | blue == 0 { 255 } else { 250 };
-    rgba(red, green, blue, alpha)
+    rgba(red, green, blue, 250)
 }
 
 /// Covers a floating popup in `tint`, as solid as the grown notch: the same
@@ -148,6 +146,7 @@ pub(super) fn merged_surface(
     bar_height: f32,
     height: f32,
     tint: Option<[u8; 3]>,
+    glow: Option<[u8; 3]>,
 ) -> Result<(VisualCollection, ContainerVisual, MergedClip)> {
     let c = &gfx.compositor;
     let geometry = IslandGeometry::new(span, 0.0, look);
@@ -158,7 +157,10 @@ pub(super) fn merged_surface(
     let content = group.Children()?;
     let scale = geometry.scale;
     let line = scale.round().max(1.0);
-    let outline = gfx.island_mask(width, total, scale)?;
+    let outline = match glow {
+        Some(glow) => gfx.panel_shape(width, total, scale, glow)?,
+        None => gfx.island_mask(width, total, scale)?,
+    };
     content.InsertAtTop(&island_shadow(
         c,
         &outline.cast()?,
@@ -166,7 +168,10 @@ pub(super) fn merged_surface(
         geometry,
     )?)?;
 
-    if let Some(tint) = tint {
+    if glow.is_some() {
+        // Part of the bar, so without any edge.
+        add_visual(c, &content, &outline.cast()?, 0.0, 0.0, width, total)?;
+    } else if let Some(tint) = tint {
         // A hairline edge: a paler silhouette with the fill just inside it.
         let edge = tint.map(|channel| {
             if theme.light {
@@ -175,13 +180,7 @@ pub(super) fn merged_surface(
                 channel.saturating_add(28)
             }
         });
-        // The black notch has no edge at all: it is part of the bar.
-        let layers: &[_] = if tint == [0, 0, 0] {
-            &[(tint, 0.0)]
-        } else {
-            &[(edge, 0.0), (tint, line)]
-        };
-        for &(colour, inset) in layers {
+        for (colour, inset) in [(edge, 0.0), (tint, line)] {
             let size = Vector2::new(width - 2.0 * inset, total - inset);
             let masked = c.CreateMaskBrush()?;
             masked.SetSource(&c.CreateColorBrushWithColor(opaque(colour))?)?;

@@ -1039,6 +1039,7 @@ impl MenuBar {
                     // the chosen theme.
                     (look.widgets.island_cover_tint && kind == Island::Music)
                         .then(|| track_cover_tint(look.track.as_ref(), popup_light)),
+                    None,
                 )?;
                 let inner = content_span(self.panel_span, look.scale);
                 let geometry = IslandGeometry::for_island_popup(inner, bar_height, look);
@@ -1337,7 +1338,7 @@ pub(super) fn animate_island_enter(
     Ok(())
 }
 
-fn track_cover_tint(track: Option<&super::Track>, light: bool) -> [u8; 3] {
+pub(super) fn track_cover_tint(track: Option<&super::Track>, light: bool) -> [u8; 3] {
     let artwork = track.and_then(|track| track.artwork.as_deref());
     let fallback = track.map(|track| {
         let palette = crate::gfx::media::cover_palette_index(track_title(track), &track.artist);

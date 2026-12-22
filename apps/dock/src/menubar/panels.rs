@@ -433,7 +433,7 @@ impl MenuBar {
                     .push(geometry.hit(x, y, size, size, IslandAction::Media(control)));
             }
         }
-        self.draw_progress(gfx, layers, geometry, track, false)?;
+        self.draw_progress(gfx, layers, geometry, track)?;
         if look.library_open {
             self.draw_library(gfx, layers, geometry, island_height, look, track, 180.0)?;
         }
@@ -1278,7 +1278,7 @@ impl MenuBar {
             geometry,
             left: text_x,
             width,
-            beside: false,
+            wave: None,
             elapsed_seconds: None,
             total_seconds: None,
         };
@@ -1449,6 +1449,8 @@ impl MenuBar {
             value: None,
             geometry,
             length,
+            thick: px(4.0),
+            radius: px(2.0),
             horizontal: true,
             position_percent: None,
             label_percent: percent,
@@ -1549,6 +1551,8 @@ impl MenuBar {
                 value: Some(value),
                 geometry,
                 length: height,
+                thick: px(4.0),
+                radius: px(2.0),
                 horizontal: false,
                 position_percent: None,
                 label_percent: percent,
@@ -1577,11 +1581,10 @@ impl MenuBar {
         layers: &VisualCollection,
         geometry: IslandGeometry,
         track: &Track,
-        beside: bool,
     ) -> Result<()> {
         let px = |v| geometry.px(v);
         let c = &gfx.compositor;
-        let left = px(if beside { 66.0 } else { 26.0 });
+        let left = px(26.0);
         let width = (geometry.width - 2.0 * left).max(px(1.0));
         let Some(timeline) = track.timeline else {
             let text = if self.status.volume.is_some() {
@@ -1669,7 +1672,7 @@ impl MenuBar {
             geometry,
             left,
             width,
-            beside,
+            wave: None,
             elapsed_seconds: None,
             total_seconds: None,
         };
