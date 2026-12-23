@@ -28,16 +28,18 @@ use windows::{
             Controls::WM_MOUSELEAVE,
             HiDpi::GetDpiForWindow,
             Input::KeyboardAndMouse::{
-                ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+                INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
+                ReleaseCapture, SendInput, SetCapture, TME_LEAVE, TRACKMOUSEEVENT,
+                TrackMouseEvent, VK_F11,
             },
             WindowsAndMessaging::{
-                CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_STYLE, GetClassNameW, GetWindowLongW,
+                CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_STYLE, GetClassNameW, GetCursorPos, GetWindowLongW,
                 GetWindowRect, GetWindowThreadProcessId, HTCLOSE, HTHELP, HTMAXBUTTON, HTMINBUTTON, HWND_TOPMOST, IDC_ARROW, IsIconic,
                 IsWindowVisible, IsZoomed, KillTimer, LoadCursorW, MA_NOACTIVATE, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
                 RegisterClassW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SW_HIDE,
                 SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SetTimer, SetWindowPos, ShowWindow,
                 ULW_ALPHA, UpdateLayeredWindow, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE,
-                WM_MOUSEMOVE, WM_NCHITTEST, WM_SYSCOMMAND, WM_TIMER, WNDCLASSW, WS_CAPTION, WS_EX_LAYERED,
+                WM_MOUSEMOVE, WM_NCHITTEST, WM_RBUTTONUP, WM_SYSCOMMAND, WM_TIMER, WNDCLASSW, WS_CAPTION, WS_EX_LAYERED,
                 WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
                 WS_POPUP, WS_THICKFRAME,
             },
@@ -50,6 +52,28 @@ use plate::Plate;
 
 const CLASS: windows::core::PCWSTR = w!("CamdokWindowButtons");
 const COLUMN_TIMER: usize = 1;
+const CORNER_TIMER: usize = 2;
+const FULL_TIMER: usize = 3;
+/// How often to look whether the pointer is in the corner of a full screen.
+const CORNER_MS: u32 = 150;
+/// By when an app asked to go full screen has done it.
+const FULL_MS: u32 = 700;
+/// Apps that go full screen and back with F11. Others use that key for
+/// something else (Excel adds a chart sheet), so they are only maximized.
+const F11_APPS: [&str; 12] = [
+    "brave.exe",
+    "chrome.exe",
+    "code.exe",
+    "cursor.exe",
+    "discord.exe",
+    "explorer.exe",
+    "firefox.exe",
+    "msedge.exe",
+    "opera.exe",
+    "vivaldi.exe",
+    "windowsterminal.exe",
+    "zed.exe",
+];
 const WM_NCMOUSELEAVE: u32 = 0x02A2;
 /// An app that has just opened or turned a page may still be drawing its title
 /// bar, so the empty place in it is looked for again.
@@ -93,6 +117,8 @@ struct Spot {
     whole: RECT,
     visible: RECT,
     zoomed: bool,
+    /// Over a full screen, where they only come out for the pointer.
+    full: bool,
 }
 
 struct Buttons {
@@ -107,6 +133,10 @@ struct Buttons {
     pressed: Option<usize>,
     /// The last window looked up, and whether to leave it alone.
     skipped: (isize, bool),
+    /// Whether that window goes full screen with F11.
+    fills: bool,
+    /// A window asked to go full screen.
+    asked: Option<isize>,
     /// Room of the front window's own buttons, and for which state of it.
     room: Option<(isize, bool, Room)>,
 }
@@ -197,6 +227,8 @@ impl Buttons {
             hover: false,
             pressed: None,
             skipped: (0, true),
+            fills: false,
+            asked: None,
             room: None,
         })
     }
@@ -213,11 +245,12 @@ impl Buttons {
         }
         if self.skipped.0 != front {
             self.skipped = (front, leave_alone(pid));
+            self.fills = tracker::process_image(pid).is_some_and(|image| has_f11(&image));
         }
         let next = if self.skipped.1 {
             None
         } else {
-            spot(front, &mut self.room)
+            spot(front, self.fills, &mut self.room)
         };
         if next == self.spot {
             return;
@@ -229,13 +262,14 @@ impl Buttons {
             // SAFETY: Our own window.
             unsafe {
                 let _ = KillTimer(Some(self.hwnd), COLUMN_TIMER);
+                let _ = KillTimer(Some(self.hwnd), CORNER_TIMER);
             }
             return;
         };
         let size = |rect: RECT| (rect.right - rect.left, rect.bottom - rect.top);
         let same_look = self.spot.is_some_and(|old| {
-            (old.window, old.zoomed, old.scale, old.works, old.count)
-                == (next.window, next.zoomed, next.scale, next.works, next.count)
+            (old.window, old.zoomed, old.full, old.scale, old.works, old.count)
+                == (next.window, next.zoomed, next.full, next.scale, next.works, next.count)
                 && size(old.rect) == size(next.rect)
         });
         self.spot = Some(next);
@@ -245,6 +279,20 @@ impl Buttons {
         }
         self.hover = false;
         self.pressed = None;
+        if next.full {
+            // SAFETY: Our own window and timers.
+            unsafe {
+                let _ = KillTimer(Some(self.hwnd), COLUMN_TIMER);
+                SetTimer(Some(self.hwnd), CORNER_TIMER, CORNER_MS, None);
+            }
+            self.paint();
+            self.show();
+            return;
+        }
+        // SAFETY: Our own window.
+        unsafe {
+            let _ = KillTimer(Some(self.hwnd), CORNER_TIMER);
+        }
         // Until it can be seen, the place right beside the buttons.
         self.column = find_column(&next).unwrap_or(Some(3));
         self.checks = 0;
@@ -260,6 +308,11 @@ impl Buttons {
     /// neither where that cannot be done.
     fn show(&mut self) {
         let Some(spot) = self.spot else { return };
+        if spot.full {
+            self.plate.hide();
+            self.look_for_pointer();
+            return;
+        }
         let Some(beside) = self.column else {
             self.hide();
             return;
@@ -325,6 +378,63 @@ impl Buttons {
         }
     }
 
+    /// Over a full screen the buttons are out only with the pointer near them.
+    fn look_for_pointer(&self) {
+        let Some(spot) = self.spot.filter(|spot| spot.full) else {
+            return;
+        };
+        let mut pointer = POINT::default();
+        // SAFETY: Reads the pointer's place; the window is our own.
+        unsafe {
+            let near = GetCursorPos(&mut pointer).is_ok() && near_corner(&spot, pointer);
+            if near != IsWindowVisible(self.hwnd).as_bool() {
+                let _ = ShowWindow(self.hwnd, if near { SW_SHOWNOACTIVATE } else { SW_HIDE });
+            }
+        }
+    }
+
+    /// Presses F11 for the app, and checks later what came of it.
+    fn toggle_full(&mut self, spot: Spot) {
+        if tracker::foreground_window() != spot.window {
+            return;
+        }
+        let key = |flags| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VK_F11,
+                    dwFlags: flags,
+                    ..Default::default()
+                },
+            },
+        };
+        let keys = [key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)];
+        // SAFETY: Two whole key events, and a timer on our own window.
+        unsafe {
+            SendInput(&keys, size_of::<INPUT>() as i32);
+            if !spot.full {
+                self.asked = Some(spot.window);
+                SetTimer(Some(self.hwnd), FULL_TIMER, FULL_MS, None);
+            }
+        }
+    }
+
+    /// An app that did not go full screen is at least maximized.
+    fn check_full(&mut self) {
+        // SAFETY: Our own timer.
+        unsafe {
+            let _ = KillTimer(Some(self.hwnd), FULL_TIMER);
+        }
+        let asked = self.asked.take();
+        self.follow_front();
+        if let Some(spot) = self.spot
+            && asked == Some(spot.window)
+            && !spot.full
+        {
+            toggle_zoom(spot.window);
+        }
+    }
+
     fn check_column(&mut self) {
         self.checks += 1;
         // SAFETY: Our own window and timer.
@@ -373,28 +483,58 @@ impl Buttons {
         })
     }
 
-    fn press(&self, index: usize) {
-        let Some(spot) = self.spot.as_ref().filter(|spot| spot.works[index]) else {
+    fn press(&mut self, index: usize) {
+        let Some(spot) = self.spot.filter(|spot| spot.works[index]) else {
             return;
         };
-        let window = HWND(spot.window as *mut _);
-        // SAFETY: The same message the real buttons send; posted, so a hung
-        // app cannot hold us.
-        unsafe {
-            let command = match index {
-                0 => SC_CLOSE,
-                1 => SC_MINIMIZE,
-                _ if IsZoomed(window).as_bool() => SC_RESTORE,
-                _ => SC_MAXIMIZE,
-            };
-            let _ = PostMessageW(
-                Some(window),
-                WM_SYSCOMMAND,
-                WPARAM(command as usize),
-                LPARAM(0),
-            );
+        match index {
+            0 => command(spot.window, SC_CLOSE),
+            1 => command(spot.window, SC_MINIMIZE),
+            _ if self.fills => self.toggle_full(spot),
+            _ => toggle_zoom(spot.window),
         }
     }
+
+    /// The right button on the green one only maximizes, as Option does on a Mac.
+    fn press_other(&mut self, index: usize) {
+        if let Some(spot) = self.spot
+            && index == 2
+            && spot.works[index]
+            && !spot.full
+        {
+            toggle_zoom(spot.window);
+        }
+    }
+}
+
+fn toggle_zoom(window: isize) {
+    // SAFETY: Read-only query.
+    let zoomed = unsafe { IsZoomed(HWND(window as *mut _)).as_bool() };
+    command(window, if zoomed { SC_RESTORE } else { SC_MAXIMIZE });
+}
+
+fn command(window: isize, command: u32) {
+    // SAFETY: The same message the real buttons send; posted, so a hung app
+    // cannot hold us.
+    unsafe {
+        let _ = PostMessageW(
+            Some(HWND(window as *mut _)),
+            WM_SYSCOMMAND,
+            WPARAM(command as usize),
+            LPARAM(0),
+        );
+    }
+}
+
+fn has_f11(image: &str) -> bool {
+    let name = image.rsplit(['\\', '/']).next().unwrap_or(image);
+    F11_APPS.iter().any(|app| name.eq_ignore_ascii_case(app))
+}
+
+fn near_corner(spot: &Spot, pointer: POINT) -> bool {
+    let around = (24.0 * spot.scale) as i32;
+    (spot.rect.left - around..=spot.rect.right).contains(&pointer.x)
+        && (spot.rect.top..spot.rect.bottom + around).contains(&pointer.y)
 }
 
 impl Drop for Buttons {
@@ -466,7 +606,7 @@ fn reach(from: i32, to: i32, inside: impl Fn(i32) -> bool) -> Option<i32> {
     Some(first_out)
 }
 
-fn spot(front: isize, room: &mut Option<(isize, bool, Room)>) -> Option<Spot> {
+fn spot(front: isize, fills: bool, room: &mut Option<(isize, bool, Room)>) -> Option<Spot> {
     let hwnd = HWND(front as *mut _);
     if hwnd.is_invalid() || tracker::is_desktop(hwnd) || tracker::is_launcher(hwnd) {
         return None;
@@ -490,9 +630,6 @@ fn spot(front: isize, room: &mut Option<(isize, bool, Room)>) -> Option<Spot> {
         )
     };
     let has = |flags: u32| style & flags == flags;
-    if !has(WS_CAPTION.0) && !has(WS_THICKFRAME.0) {
-        return None;
-    }
     let visible = tracker::visible_rect(front)?;
     let screen = system::monitor_at(POINT {
         x: (visible.left + visible.right) / 2,
@@ -500,6 +637,10 @@ fn spot(front: isize, room: &mut Option<(isize, bool, Room)>) -> Option<Spot> {
     })?
     .screen;
     if tracker::foreground_is_fullscreen(screen) {
+        // Never over a game or a video player.
+        return fills.then(|| over_full(front, screen, scale));
+    }
+    if !has(WS_CAPTION.0) && !has(WS_THICKFRAME.0) {
         return None;
     }
     // SAFETY: Read-only query.
@@ -544,12 +685,39 @@ fn spot(front: isize, room: &mut Option<(isize, bool, Room)>) -> Option<Spot> {
         window: front,
         rect,
         scale,
-        works: [true, has(WS_MINIMIZEBOX.0), has(WS_MAXIMIZEBOX.0)],
+        works: [
+            true,
+            has(WS_MINIMIZEBOX.0),
+            has(WS_MAXIMIZEBOX.0),
+        ],
         count: if width >= 90.0 * scale { 3 } else { 1 },
         whole,
         visible,
         zoomed,
+        full: false,
     })
+}
+
+/// In the top right corner of a full screen.
+fn over_full(window: isize, screen: RECT, scale: f32) -> Spot {
+    let px = |dips: f32| (dips * scale).round() as i32;
+    let rect = RECT {
+        left: screen.right - px(2.0 * (MARGIN + STEP)),
+        top: screen.top,
+        right: screen.right,
+        bottom: screen.top + px(SLIM_HEIGHT),
+    };
+    Spot {
+        window,
+        rect,
+        scale,
+        works: [true; 3],
+        count: 3,
+        whole: screen,
+        visible: screen,
+        zoomed: true,
+        full: true,
+    }
 }
 
 fn is_slim(hwnd: HWND) -> bool {
@@ -757,7 +925,17 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
                 }
             });
         }
+        WM_RBUTTONUP => {
+            let (x, y) = at();
+            with(|buttons| {
+                if let Some(index) = buttons.button_at(x, y) {
+                    buttons.press_other(index);
+                }
+            });
+        }
         WM_TIMER if w.0 == COLUMN_TIMER => with(Buttons::check_column),
+        WM_TIMER if w.0 == CORNER_TIMER => with(|buttons| buttons.look_for_pointer()),
+        WM_TIMER if w.0 == FULL_TIMER => with(Buttons::check_full),
         // SAFETY: Everything else is standard.
         _ => return unsafe { DefWindowProcW(hwnd, msg, w, l) },
     }
@@ -784,6 +962,7 @@ mod tests {
             whole: rect,
             visible: rect,
             zoomed: false,
+            full: false,
         }
     }
 
@@ -808,6 +987,29 @@ mod tests {
         let pixels = draw(&wide(1), false);
         assert!(pixels.contains(&pack(RED, 1.0)));
         assert!(!pixels.contains(&pack(YELLOW, 1.0)));
+    }
+
+    #[test]
+    fn over_a_full_screen_they_wait_for_the_pointer_in_the_corner() {
+        let screen = RECT {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1080,
+        };
+        let spot = over_full(1, screen, 1.0);
+        assert_eq!((spot.rect.right, spot.rect.top), (1920, 0));
+        assert!(centre(&spot, 0).0 > RADIUS);
+        assert!(near_corner(&spot, POINT { x: 1919, y: 0 }));
+        assert!(!near_corner(&spot, POINT { x: 960, y: 0 }));
+        assert!(!near_corner(&spot, POINT { x: 1919, y: 200 }));
+    }
+
+    #[test]
+    fn only_apps_known_for_it_get_f11() {
+        assert!(has_f11(r"C:\Program Files\Brave\Brave.exe"));
+        assert!(!has_f11(r"C:\Office\EXCEL.EXE"));
+        assert!(!has_f11(r"C:\Games\notchrome.exe"));
     }
 
     #[test]

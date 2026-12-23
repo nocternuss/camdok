@@ -117,7 +117,7 @@
   "genieOffHint": "Kullanmak için Animasyon efektlerini açın.",
   "genieOffAction": "Windows ayarlarını aç",
   "windowButtons": "Renkli pencere düğmeleri",
-  "windowButtonsHint": "Öndeki pencerede kırmızı, sarı ve yeşil düğmeler. Yönetici olarak çalışan programlar kendi düğmelerini korur.",
+  "windowButtonsHint": "Öndeki pencerede kırmızı, sarı ve yeşil düğmeler. Yeşil tam ekran yapar, sağ tıklayınca büyütür. Yönetici olarak çalışan programlar kendi düğmelerini korur.",
   "showMinimized": "Küçültülmüş pencereleri göster",
   "showMinimizedHint": "Uygulama simgelerinden ayrı küçük resimler.",
   "clickShowsWindows": "Tıklayınca pencereleri göster",

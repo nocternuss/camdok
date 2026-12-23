@@ -117,7 +117,7 @@
   "genieOffHint": "Turn on Animation effects to use it.",
   "genieOffAction": "Open Windows settings",
   "windowButtons": "Coloured window buttons",
-  "windowButtonsHint": "Red, yellow and green buttons on the window in front. Programs running as administrator keep their own.",
+  "windowButtonsHint": "Red, yellow and green buttons on the window in front. Green goes full screen; right-click it to maximize. Programs running as administrator keep their own.",
   "showMinimized": "Show minimized windows",
   "showMinimizedHint": "Thumbnails separate from app icons.",
   "clickShowsWindows": "Click shows the windows",

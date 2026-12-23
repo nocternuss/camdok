@@ -1,5 +1,5 @@
 ﻿# Our window buttons over those of several apps, zoomed in.
-param([string]$Program = 'camdok', [string]$Cikti = 'ekran')
+param([string]$Program = 'camdok', [string]$Cikti = 'ekran', [switch]$Tarayici)
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Cikti | Out-Null
 $Program = (Resolve-Path $Program).Path
@@ -85,11 +85,26 @@ function Test-App($ad) {
         $script:ayar.windowButtons = $false; Save-Settings; Start-Sleep 1
     }
 }
+# Green goes full screen, the corner brings the buttons back, green again leaves.
+function Test-Full($ad) {
+    $script:ayar.windowButtons = $true; Save-Settings; [Fare]::Max($true); Start-Sleep 2
+    $x = $ekran.Width - 18
+    foreach ($adim in 'girdi', 'cikti') {
+        foreach ($i in 5..0) { [void][Fare]::SetCursorPos($x - $i, 16); Start-Sleep -Milliseconds 60 }
+        Start-Sleep -Milliseconds 500; [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 2
+        [void][Fare]::SetCursorPos(700, 700); Start-Sleep 1; Save-Shot "$ad-$adim"
+        [void][Fare]::SetCursorPos($x, 14); Start-Sleep 1; Save-Corner "$ad-$adim-kose"
+    }
+    $script:ayar.windowButtons = $false; Save-Settings
+}
+if (-not $Tarayici) {
 Start-Process notepad; Start-Sleep 3; Test-App 'not'
-Start-Process explorer 'C:\Windows'; Start-Sleep 3; Test-App 'gezgin'
-Start-Process msedge '--no-first-run', '--window-position=300,200', '--window-size=1000,700', 'about:blank'; Start-Sleep 6; Test-App 'edge'
-Start-Process chrome '--no-first-run', '--no-default-browser-check', '--window-position=300,200', '--window-size=1000,700', 'about:blank'; Start-Sleep 6; Test-App 'chrome'
+Start-Process explorer 'C:\Windows'; Start-Sleep 3; Test-App 'gezgin'; Test-Full 'gezgin'
 # Only a close button.
 $pencere = "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object Windows.Forms.Form; `$f.MinimizeBox = `$false; `$f.MaximizeBox = `$false; `$f.Text = 'Kutu'; [void]`$f.ShowDialog()"
 Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', $pencere; Start-Sleep 5; Test-App 'kutu'
+} else {
+Start-Process msedge '--no-first-run', '--window-position=300,200', '--window-size=1000,700', 'about:blank'; Start-Sleep 6; Test-App 'edge'; Test-Full 'edge'
+Start-Process chrome '--no-first-run', '--no-default-browser-check', '--window-position=300,200', '--window-size=1000,700', 'about:blank'; Start-Sleep 6; Test-App 'chrome'; Test-Full 'chrome'
+}
 Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 12 -Encoding utf8
