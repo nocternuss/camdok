@@ -68,6 +68,9 @@ Tell 'kaydi'; [Fare]::Wheel(-120); [Fare]::Wheel(-120); Start-Sleep -Millisecond
 [Windows.Forms.SendKeys]::SendWait('{BACKSPACE}{BACKSPACE}{BACKSPACE}'); Start-Sleep 2; Save-Shot 'g-arama-sonra'
 Toggle; Start-Sleep 8; Tell 'kapandi'; [Bellek]::Tell($isci)
 Toggle; Start-Sleep 2; Save-Shot 'g-yeniden'; Tell 'yeniden'; Toggle; Start-Sleep 2
+# Opened and closed again and again: what stays each time after it has rested.
+foreach ($i in 1..8) { Toggle; Start-Sleep -Milliseconds 1500; Toggle; Start-Sleep 5; Tell "tur-$i" }
+[Bellek]::Tell($isci)
 Stop-Process -Id $p.Id
 "cokme $(@(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000 } -ErrorAction SilentlyContinue | Where-Object Message -match 'camdok').Count)"
 Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 12 -Encoding utf8
