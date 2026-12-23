@@ -102,8 +102,8 @@ export interface WeatherCity { label: string; latitudeE2: number; longitudeE2: n
 
 export type SearchMonitor = "mouse" | "active" | "primary";
 export type SearchEngine = "google" | "bing" | "duckduckgo" | "brave" | "ecosia" | "startpage" | "custom";
-/** Launchpad in rows and columns, or in staggered rows of round icons. */
-export type LaunchShape = "grid" | "watch";
+/** Launchpad as a see-through panel, in rows and columns, or in staggered rows of round icons. */
+export type LaunchShape = "glass" | "grid" | "watch";
 export type SearchStyle = "spotlight" | "launchpad" | "both";
 export type SearchTheme = "dock" | "windows" | "light" | "dark";
 export interface SearchKeyword {
@@ -122,6 +122,8 @@ export interface SearchConfig {
   style: SearchStyle;
   launchShape?: LaunchShape;
   launchBlur: boolean;
+  /** Light runs along the edges as the see-through panel opens. */
+  launchLight?: boolean;
   /** Every app in Launchpad shows its name. */
   launchNames?: boolean;
   launchDim: number;
@@ -405,18 +407,8 @@ export const pickClockTarget = (
 export const pickMenuIcon = (current: string | null, images: string) =>
   invoke<string | null>("pick_menu_icon", { current, images });
 export const menuIconPreview = (path: string) => invoke<string | null>("menu_icon_preview", { path });
-export interface UpdateInfo {
-  version: string;
-  /** Release page with the notes, if the manifest has one. */
-  notes: string | null;
-}
-
 /** Resolves to the newer version available, or null when up to date. */
-export const checkUpdate = () => invoke<UpdateInfo | null>("check_update");
-export const openReleaseNotes = (url: string) =>
-  invoke<void>("open_release_notes", { url });
 /** Fixed project URL, opened only when the user asks. */
-export const openRepository = () => invoke<void>("open_repository");
 /** Version, Windows build, displays and settings without location or user name. */
 export const diagnostics = () => invoke<string>("diagnostics");
 /** Applies a pasted report or config.json; pinned and recent apps stay. */
@@ -472,7 +464,6 @@ export const setWallpaperSlideshow = async (enabled: boolean, intervalMinutes: n
   wallpaperSelectionRequest = undefined;
   return state;
 };
-export const installUpdate = () => invoke<void>("install_update");
 
 export interface SearchStatus {
   running: boolean;

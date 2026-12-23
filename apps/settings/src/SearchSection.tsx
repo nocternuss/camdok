@@ -216,6 +216,7 @@ export function SearchSection({ t, search, onChange, flush }: SearchSectionProps
     </>
   );
 
+  const shape = search.launchShape ?? "glass";
   const standard = [
     ["desktop", t.searchDesktop],
     ["documents", t.searchDocuments],
@@ -253,19 +254,23 @@ export function SearchSection({ t, search, onChange, flush }: SearchSectionProps
           <VisualChoices<LaunchShape>
             label={t.launchShape}
             hideLabel
-            value={search.launchShape ?? "grid"}
-            options={([["grid", t.launchShapeGrid], ["watch", t.launchShapeWatch]] as const)
+            value={shape}
+            options={([["glass", t.launchShapeGlass], ["grid", t.launchShapeGrid], ["watch", t.launchShapeWatch]] as const)
               .map(([value, label]) => ({ value, label, preview: <LaunchShapePreview shape={value} /> }))}
             onChange={(launchShape) => onChange({ launchShape })}
           />
         </SubRow>
-        <SubRow label={t.searchBlur} hint={t.searchBlurHint} open={search.enabled && search.style !== "spotlight"}>
+        <SubRow label={t.launchLight} hint={t.launchLightHint} open={search.enabled && search.style !== "spotlight" && shape === "glass"}>
+          <Toggle label={t.launchLight} checked={search.launchLight ?? true} onChange={(launchLight) => onChange({ launchLight })} />
+        </SubRow>
+        {/* The panel has the desktop behind it, neither blurred whole nor dimmed. */}
+        <SubRow label={t.searchBlur} hint={t.searchBlurHint} open={search.enabled && search.style !== "spotlight" && shape !== "glass"}>
           <Toggle label={t.searchBlur} checked={search.launchBlur} onChange={(launchBlur) => onChange({ launchBlur })} />
         </SubRow>
-        <SubRow label={t.launchNames} hint={t.launchNamesHint} open={search.enabled && search.style !== "spotlight" && search.launchShape !== "watch"}>
+        <SubRow label={t.launchNames} hint={t.launchNamesHint} open={search.enabled && search.style !== "spotlight" && shape !== "watch"}>
           <Toggle label={t.launchNames} checked={search.launchNames ?? true} onChange={(launchNames) => onChange({ launchNames })} />
         </SubRow>
-        <SubRow label={t.searchBackgroundDim} open={search.enabled && search.style !== "spotlight"}>
+        <SubRow label={t.searchBackgroundDim} open={search.enabled && search.style !== "spotlight" && shape !== "glass"}>
           <Slider label={t.searchBackgroundDim} value={search.launchDim} min={0} max={80} unit="%"
             onChange={(launchDim) => onChange({ launchDim })} />
         </SubRow>

@@ -33,7 +33,7 @@ const base = {
   showTrash: true, pinExplorer: true,
   showDownloads: true,
   showOtherWorkspaces: false,
-  menuBarIslandStyle: "notch", menuBarIslandDarkPopups: true, dockShimmer: true, checkUpdates: false, appearance: "auto",
+  menuBarNotchOnly: false, menuBarIslandStyle: "notch", menuBarIslandDarkPopups: true, dockShimmer: true, checkUpdates: false, appearance: "auto",
   pinned: [], recent: [], shortcutsFolder: null,
   search: {
     enabled: true, hotkey: "Win+S", monitor: "mouse", keepQuery: true, closeOnBlur: true,
@@ -573,6 +573,36 @@ test("retired Windows status-item overrides expose no controls and create no sav
       assert.deepEqual(view.calls, []);
       assert.equal(await view.close(), false);
     } finally { unmount(); }
+  }
+});
+
+test("with only the notch on screen, settings of the rest of the bar are not offered", () => {
+  const t = texts.en;
+  const config = { menuBarNotchOnly: true, menuBarMusic: true };
+  const row = (view, label) => [...elements(view.body())].find((node) => node.props.label === label && "open" in node.props);
+  const bar = fixture("menubar", config);
+  const labels = [...elements(bar.body())].map((node) => node.props.label);
+  assert.ok(labels.includes(t.menuBarHeight));
+  for (const key of ["menuBarSystemMonitor", "menuBarNotifications", "barItemClock", "menuBarIconSize", "menuBarCircle"]) {
+    assert.ok(!labels.includes(t[key]), key);
+  }
+  for (const key of ["menuBarHidingMode", "clockTarget", "menuBarDimInactive"]) assert.equal(row(bar, t[key]).props.open, false, key);
+  const island = fixture("island", config);
+  assert.equal(row(island, t.islandPosition).props.open, false);
+  assert.equal(row(island, t.menuBarPlayerStyle).props.open, false);
+  assert.equal(row(island, t.menuBarNotchInGames).props.open, true);
+});
+
+test("the see-through launcher offers its light and hides what cannot show in it", () => {
+  const t = texts.en;
+  for (const launchShape of [undefined, "glass", "grid", "watch"]) {
+    const view = fixture("searchSection", { search: { ...base.search, style: "launchpad", launchShape } });
+    const open = (label) => [...elements(view.render())].find((node) => node.props.label === label && "open" in node.props).props.open;
+    const glass = launchShape === undefined || launchShape === "glass";
+    assert.equal(open(t.launchLight), glass);
+    assert.equal(open(t.searchBlur), !glass);
+    assert.equal(open(t.searchBackgroundDim), !glass);
+    assert.equal(open(t.launchNames), launchShape !== "watch");
   }
 });
 

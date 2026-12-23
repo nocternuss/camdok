@@ -218,7 +218,16 @@ export function LaunchStylePreview({ style }: { style: "spotlight" | "launchpad"
   </svg>;
 }
 
-export function LaunchShapePreview({ shape }: { shape: "grid" | "watch" }) {
+export function LaunchShapePreview({ shape }: { shape: "glass" | "grid" | "watch" }) {
+  if (shape === "glass") {
+    return <svg className="preview-speed" viewBox="0 0 120 48">
+      <rect x="24" y="2" width="72" height="8" rx="4" fill="currentColor" opacity=".3" />
+      <rect x="24" y="13" width="72" height="33" rx="6" fill="currentColor" opacity=".18" stroke="currentColor" strokeOpacity=".6" />
+      {Array.from({ length: 10 }, (_, i) => (
+        <rect key={i} x={31 + (i % 5) * 12.5} y={18 + Math.floor(i / 5) * 13} width="9" height="9" rx="2.5" fill="var(--accent)" />
+      ))}
+    </svg>;
+  }
   const rows = shape === "watch" ? [4, 5, 4] : [5, 5, 5];
   return <svg className="preview-speed" viewBox="0 0 120 48">
     {rows.flatMap((count, row) => Array.from({ length: count }, (_, i) => (
