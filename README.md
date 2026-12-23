@@ -15,6 +15,8 @@ It is written in Rust and draws with the Windows compositor. There is no browser
 
 ![Launcher](docs/launcher.png)
 
+![Dock](docs/dock.png)
+
 | Notch | Control panel |
 | --- | --- |
 | ![Notch](docs/notch.png) | ![Control panel](docs/panel.png) |
@@ -87,7 +89,7 @@ The programs end up in `target/release`. The [workflow](.github/workflows/derle.
 
 ## Credits
 
-Camdok is a fork of [Muelle](https://github.com/crafter-station/Muelle) 0.1.48 by its contributors. Most of the code comes from there: the dock, the top bar, the genie effect and the settings app. Camdok adds the tabbed notch, the new right-click menu, the active app line, the clock options, the overview page and its own look.
+Camdok is a fork of [Muelle](https://github.com/crafter-station/Muelle) 0.1.48 by its contributors. Most of the code comes from there: the dock, the top bar, the genie effect and the settings app. Camdok adds the tabbed notch, the volume booster, the glass launcher, the lights, the new right-click menu, the active app line, the clock options, the overview page and its own look.
 
 Released under the [MIT License](LICENSE). Camdok is not affiliated with Muelle, Microsoft, Apple or Anthropic.
 
