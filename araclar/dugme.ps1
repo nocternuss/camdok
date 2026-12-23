@@ -25,6 +25,7 @@ public static class Fare {
   public static void Changed() { PostMessage((IntPtr)0xffff, RegisterWindowMessage("Camdok.ConfigChanged"), IntPtr.Zero, IntPtr.Zero); }
   public static void Max(bool on) { ShowWindowAsync(GetForegroundWindow(), on ? 3 : 9); }
   public static void Right() { mouse_event(8, 0, 0, 0, IntPtr.Zero); mouse_event(16, 0, 0, 0, IntPtr.Zero); }
+  public static bool Forward(string t) { return ShowWindowAsync(FindWindow(null, t), 9); }
   public static bool Minimize(string t) { return ShowWindowAsync(FindWindow(null, t), 6); }
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   public static bool Send(string c, uint m) { return PostMessage(FindWindow(c, null), m, IntPtr.Zero, IntPtr.Zero); }
@@ -131,6 +132,8 @@ static class Sahte {
   static IntPtr Go(IntPtr h, uint m, IntPtr w, IntPtr l) {
     if (m == 0x100 && (int)w == 0x7A) { Fill(h, !full); Say("F11 tam=" + full); return IntPtr.Zero; }
     if (m == 0x100 && (int)w > 0x40 && (int)w < 0x5B) { Say("tus " + (char)(int)w + " ctrl=" + (GetKeyState(0x11) < 0) + " shift=" + (GetKeyState(0x10) < 0)); return IntPtr.Zero; }
+    if (m == 0x112) Say("komut " + ((int)w & 0xFFF0).ToString("x"));
+    if (m == 0xA1) Say("yerli dugme " + (int)w);
     if (m == 0x10) { Say("WM_CLOSE"); return IntPtr.Zero; }
     if (m == 5) Say("boyut " + ((int)w == 1 ? "kucuk" : (int)w == 2 ? "buyuk" : "normal"));
     if (m == 0x14) {
@@ -164,8 +167,10 @@ foreach ($i in 9..0) { [void][Fare]::SetCursorPos(960, $ekran.Height - 1 - $i); 
 # Each button once, full screen and as a window; what the app heard is told.
 function Click-At($x, $y) { foreach ($i in 5..0) { [void][Fare]::SetCursorPos($x - $i, $y); Start-Sleep -Milliseconds 40 }; Start-Sleep -Milliseconds 400; [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 2 }
 $sag = $ekran.Width
+function Say-Heard { "duydu: $((Get-Content "$env:TEMP\sahte.txt") -join ' | ')"; Clear-Content "$env:TEMP\sahte.txt" }
+"-- tam ekran: sari"; Say-Heard; Click-At ($sag - 39) 16; Say-Heard; Save-Shot 'discord-tam-kucuk'; [void][Fare]::Forward("Sahte"); Start-Sleep 2; Say-Heard
 "-- tam ekran: kirmizi"; Click-At ($sag - 60) 16
-"-- tam ekran: yesil"; Click-At ($sag - 18) 16; [void][Fare]::SetCursorPos(900, 700); Start-Sleep 1; Save-Shot 'discord-pencere'
+"-- tam ekran: yesil"; Click-At ($sag - 18) 16; [void][Fare]::SetCursorPos(900, 700); Start-Sleep 1; Say-Heard; Save-Shot 'discord-pencere'
 "-- pencere: kirmizi"; $r = New-Object Fare+R; [void][Fare]::GetWindowRect([Fare]::GetForegroundWindow(), [ref]$r); "$($r.l) $($r.t) $($r.r) $($r.b)"
 Click-At ($r.r - 68) ($r.t + 16)
 "-- pencere: yesil iki kez"; Click-At ($r.r - 26) ($r.t + 16); Save-Shot 'discord-buyuk'; Click-At ($sag - 18) 16; "-- gorevler"
@@ -180,9 +185,9 @@ function Send-Task($is) {
     $q = Start-Process "$Program\camdok.exe" '--shell-worker' -RedirectStandardInput "$env:TEMP\istek.json" -PassThru; "gorev $is : $($q.WaitForExit(15000))"; Start-Sleep 1; "ondeki $((Get-Process | Where-Object MainWindowHandle -eq ([Fare]::GetForegroundWindow())).Name)"
 }
 $o = (Get-Process | Where-Object MainWindowTitle -match "Notepad")[0]; $q = New-Object -ComObject WScript.Shell; "not onde: $($q.AppActivate($o.Id))"; Start-Sleep 1; Save-Shot 'discord-gorev-once'; Send-Task 'mute'; Send-Task 'deafen'; Save-Shot 'discord-gorev'
-"-- pencere: sari"; [void][Fare]::SetCursorPos(($r.l + 40), ($r.t + 300)); [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 2; Click-At ($r.r - 47) ($r.t + 16); Save-Shot 'discord-kucuk'
+"-- pencere: sari"; [void][Fare]::SetCursorPos(($r.l + 40), ($r.t + 300)); [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 2; Say-Heard; Save-Shot 'discord-kucuk-once'; Click-At ($r.r - 47) ($r.t + 16); Say-Heard; Save-Shot 'discord-kucuk'
 "-- kucukken gorev"; Send-Task 'mute'; Save-Shot 'discord-kucuk-gorev'
-Get-Content "$env:TEMP\sahte.txt"; "discord sayisi: $(@(Get-Process discord).Count)"
+Say-Heard; "discord sayisi: $(@(Get-Process discord).Count)"
 Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process
 Stop-Process -Id $sahte.Id; $sahte = Start-Process "$env:LOCALAPPDATA\Temp\discord.exe" -PassThru; Start-Sleep 3
 # The song starts, stops and starts: light runs around the screen.
