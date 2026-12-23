@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: derle
+  group: derle-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:

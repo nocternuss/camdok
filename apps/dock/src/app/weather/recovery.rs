@@ -93,6 +93,7 @@ mod tests {
         let mut saved = camdok_config::Config {
             weather: true,
             icon_size: 64,
+            magnified_size: 96,
             language: camdok_config::Language::Fr,
             ..Default::default()
         };
