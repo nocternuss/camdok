@@ -57,7 +57,7 @@ New-Item -ItemType Directory -Force $dizin | Out-Null
 @{
     language = 'tr'; appearance = 'black'; menuBarAppearance = 'black'; dockEdgeGap = 14; dockClock = $true
     genie = $true; windowButtons = $true; weather = $false; iconTiles = $false; iconTileStyle = 'dark'
-    dockAutoHideSpeed = 'normal'
+    dockAutoHideSpeed = 'normal'; menuBarIslandHoverExpand = $true
     search = @{ enabled = $true; onDemand = $false; style = 'launchpad'; hotkey = 'Win+S' }
 } | ConvertTo-Json | Set-Content "$dizin\config.json" -Encoding utf8
 Start-Process "$Program\camdok.exe"
@@ -73,9 +73,13 @@ Save-Motion '1-centik-acilis' 1800; Start-Sleep 1; Save-Shot '1-centik-oyunda'
 [void][Fare]::SetCursorPos(960, 700); Save-Motion '1-centik-kapanis' 1500; Start-Sleep 1; Save-Shot '1-centik-gitti'
 # A full screen window flies to the dock and back like any other.
 "kucult $([Fare]::Minimize('Oyun'))"; Save-Motion '1-oyun-kucult' 1500; Start-Sleep 1; Save-Shot '1-oyun-kucuk'
-foreach ($i in 6..0) { [void][Fare]::SetCursorPos(937 + $i, 1035); Start-Sleep -Milliseconds 40 }
+foreach ($i in 6..0) { [void][Fare]::SetCursorPos(877 + $i, 1035); Start-Sleep -Milliseconds 40 }
 [Fare]::Button($true); [Fare]::Button($false); Save-Motion '1-oyun-geri' 1500; Start-Sleep 1; Save-Shot '1-oyun-dondu'
 [void][Fare]::SetCursorPos(960, 600); Start-Sleep 1
+# An ordinary window, to compare.
+$w = Start-Process notepad -PassThru; Start-Sleep 3
+"kucult $([Fare]::Minimize('Untitled - Notepad'))"; Save-Motion '1-not-kucult' 1200; Start-Sleep 1
+Stop-Process -Id $w.Id; Start-Sleep 2
 # Windows opened and closed over the game get their card too.
 foreach ($ad in 'notepad', 'charmap') {
     $w = Start-Process $ad -PassThru; Save-Motion "1-$ad-acilis" 2200; Start-Sleep 1
@@ -122,5 +126,14 @@ Move-Over 900; Save-Shot '9-cubuk-adli'
 $ayar | Add-Member dockLabels $false -Force
 [IO.File]::WriteAllText("$dizin\config.json", ($ayar | ConvertTo-Json -Depth 8)); [void][Fare]::SetCursorPos(960, 600); Start-Sleep 3
 Move-Over 900; Save-Shot '9-cubuk-adsiz'
+# The arrow: running apps, each with its pin and stop buttons.
+$w = Start-Process notepad -PassThru; Start-Sleep 3
+function Open-List { Move-Over 1097; [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 2 }
+Move-Over 1097; Save-Shot 'a-ok'
+Open-List; Save-Shot 'a-liste'
+[Windows.Forms.SendKeys]::SendWait('{DOWN}{RIGHT}{RIGHT}'); Start-Sleep 1; Save-Shot 'a-liste-durdur'
+[Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 2; Save-Shot 'a-soru'
+[Windows.Forms.SendKeys]::SendWait('y'); Start-Sleep 2
+"not defteri durdu: $($w.HasExited)"; Save-Shot 'a-sonra'
 Get-Process camdok* | ForEach-Object { "$($_.Name) $($_.Id) $([math]::Round($_.PrivateMemorySize64 / 1MB, 1)) MB" }
 Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 20 -Encoding utf8

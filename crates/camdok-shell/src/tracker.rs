@@ -453,7 +453,10 @@ pub fn rect_before_minimize(hwnd: isize, last_seen: Option<RECT>) -> Option<(REC
         Graphics::Gdi::{
             GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
         },
-        UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
+        UI::{
+            HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
+            WindowsAndMessaging::WS_CAPTION,
+        },
     };
     let window = HWND(hwnd as *mut _);
     let mut placement = WINDOWPLACEMENT {
@@ -477,9 +480,15 @@ pub fn rect_before_minimize(hwnd: isize, last_seen: Option<RECT>) -> Option<(REC
             return None;
         }
         let work = info.rcWork;
+        let style = GetWindowLongW(window, GWL_STYLE) as u32;
+        // With no frame at all it fills the whole screen, not only the work
+        // area: a game, or an app gone full screen while it was maximized.
+        if style & (WS_THICKFRAME.0 | WS_CAPTION.0) == 0 {
+            return Some((info.rcMonitor, info.rcMonitor));
+        }
         // Windows maximizes a resizable window with its borders past the
         // work area's edges, so that only the window itself shows.
-        let resizable = GetWindowLongW(window, GWL_STYLE) as u32 & WS_THICKFRAME.0 != 0;
+        let resizable = style & WS_THICKFRAME.0 != 0;
         let border = if resizable {
             let dpi = GetDpiForWindow(window);
             GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi)
