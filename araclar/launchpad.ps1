@@ -131,9 +131,15 @@ $w = Start-Process notepad -PassThru; Start-Sleep 3
 function Open-List { Move-Over 1097; [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 2 }
 Move-Over 1097; Save-Shot 'a-ok'
 Open-List; Save-Shot 'a-liste'
-[Windows.Forms.SendKeys]::SendWait('{DOWN}{RIGHT}{RIGHT}'); Start-Sleep 1; Save-Shot 'a-liste-durdur'
-[Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 2; Save-Shot 'a-soru'
-[Windows.Forms.SendKeys]::SendWait('y'); Start-Sleep 2
-"not defteri durdu: $($w.HasExited)"; Save-Shot 'a-sonra'
+function Point-At($x, $y) { foreach ($i in 6..0) { [void][Fare]::SetCursorPos($x + $i, $y); Start-Sleep -Milliseconds 40 }; Start-Sleep 1 }
+Point-At 1251 814; Save-Shot 'a-liste-durdur'
+[Fare]::Button($true); [Fare]::Button($false); Start-Sleep 2; Save-Shot 'a-soru'
+[Windows.Forms.SendKeys]::SendWait('y'); Start-Sleep 3
+"not defteri durdu: $($w.HasExited)"
+# One with no window stops at once.
+"tepsi once: $(@(Get-Process ServiceFabricLocalClusterManager -ErrorAction SilentlyContinue).Count)"
+Open-List; Save-Shot 'a-liste-2'; Point-At 1251 878; [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 3
+"tepsi sonra: $(@(Get-Process ServiceFabricLocalClusterManager -ErrorAction SilentlyContinue).Count)"
+Save-Shot 'a-sonra'
 Get-Process camdok* | ForEach-Object { "$($_.Name) $($_.Id) $([math]::Round($_.PrivateMemorySize64 / 1MB, 1)) MB" }
 Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 20 -Encoding utf8
