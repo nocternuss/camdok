@@ -8,7 +8,6 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod app;
-mod behind;
 mod calc;
 mod categories;
 mod contents;

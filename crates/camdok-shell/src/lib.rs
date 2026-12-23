@@ -8,6 +8,7 @@ pub mod boost;
 pub mod browser_profiles;
 mod command_line;
 mod control_panel;
+mod discord;
 pub mod dock_link;
 pub mod background;
 pub mod end_task;

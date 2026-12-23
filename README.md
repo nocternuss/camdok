@@ -39,7 +39,7 @@ It is written in Rust and draws with the Windows compositor. There is no browser
 - Genie animation when windows are minimized
 
 **Launcher**
-- See-through glass panel with every app, search and categories. Also comes as a full grid or a watch-like honeycomb
+- See-through black panel with every app, search and categories. Also comes as a full grid or a watch-like honeycomb
 - White light runs along the edges as it opens, and another follows the pointer along the top and sides of the screen. A wave of it runs around the screen when a song starts or stops. Colour, brightness and reach are yours to set
 
 **Windows**

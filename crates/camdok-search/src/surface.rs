@@ -16,18 +16,19 @@ use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
 use windows::Graphics::SizeInt32;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::{
-    CompositionDrawingSurface, CompositionGraphicsDevice, CompositionRoundedRectangleGeometry,
+    CompositionClip, CompositionDrawingSurface, CompositionGeometricClip,
+    CompositionGraphicsDevice, CompositionRoundedRectangleGeometry,
     Compositor, ContainerVisual, SpriteVisual,
 };
 use windows::Win32::Foundation::{HMODULE, HWND, POINT};
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateDevice, ID2D1DeviceContext, ID2D1RenderTarget,
+    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateDevice, ID2D1Device, ID2D1DeviceContext, ID2D1RenderTarget,
 };
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice,
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
 };
-use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+use windows::Win32::Graphics::Dxgi::{IDXGIDevice, IDXGIDevice3};
 use windows::Win32::System::WinRT::Composition::{
     ICompositionDrawingSurfaceInterop, ICompositorDesktopInterop, ICompositorInterop,
 };
@@ -55,6 +56,8 @@ pub struct Surface {
     backdrop: SpriteVisual,
     content: SpriteVisual,
     outline: CompositionRoundedRectangleGeometry,
+    /// The shape of `outline`, left out when that is the whole window.
+    clip: CompositionGeometricClip,
     /// What the visuals were last given, to change them only when they differ.
     size: (i32, i32),
     corner_radius: f32,
@@ -70,6 +73,8 @@ pub struct Surface {
     glass: glass::Glass,
     light: light::Light,
     graphics: CompositionGraphicsDevice,
+    device: ID2D1Device,
+    d3d: ID3D11Device,
 }
 
 /// A drawing surface and the size it has now.
@@ -84,7 +89,7 @@ impl Surface {
         let compositor = Compositor::new()?;
         // SAFETY: D3D writes only to the output slot, and the devices are kept
         // alive by the graphics device made from them.
-        let graphics = unsafe {
+        let (graphics, device, d3d) = unsafe {
             let mut d3d = None;
             // Drawn in software, as the dock does, to hold less memory.
             D3D11CreateDevice(
@@ -98,16 +103,19 @@ impl Surface {
                 None,
                 None,
             )?;
-            let dxgi: IDXGIDevice = d3d.ok_or_else(windows::core::Error::empty)?.cast()?;
+            let d3d: ID3D11Device = d3d.ok_or_else(windows::core::Error::empty)?;
+            let dxgi: IDXGIDevice = d3d.cast()?;
             let d2d = D2D1CreateDevice(&dxgi, None)?;
-            compositor
+            let graphics = compositor
                 .cast::<ICompositorInterop>()?
-                .CreateGraphicsDevice(&d2d)?
+                .CreateGraphicsDevice(&d2d)?;
+            (graphics, d2d, d3d)
         };
         let base = Layer::new(&graphics)?;
         let root = compositor.CreateContainerVisual()?;
         let outline = compositor.CreateRoundedRectangleGeometry()?;
-        root.SetClip(&compositor.CreateGeometricClipWithGeometry(&outline)?)?;
+        let clip = compositor.CreateGeometricClipWithGeometry(&outline)?;
+        root.SetClip(&clip)?;
         let backdrop = compositor.CreateSpriteVisual()?;
         backdrop.SetBrush(&compositor.CreateHostBackdropBrush()?)?;
         let content = compositor.CreateSpriteVisual()?;
@@ -148,6 +156,7 @@ impl Surface {
             backdrop,
             content,
             outline,
+            clip,
             size: (0, 0),
             corner_radius: -1.0,
             backdrop_visible: true,
@@ -159,6 +168,8 @@ impl Surface {
             glass,
             light,
             graphics,
+            device,
+            d3d,
         })
     }
 
@@ -187,7 +198,7 @@ impl Surface {
             self.light.go_out()?;
         }
         let away = if glass { RISE } else { ZOOM };
-        let (width, height) = self.base.size.get();
+        let (width, height) = self.size;
         self.root
             .SetCenterPoint(Vector3::new(width as f32 / 2.0, height as f32 / 2.0, 0.0))?;
         let compositor = self.root.Compositor()?;
@@ -217,20 +228,21 @@ impl Surface {
     /// device independent pixels. `radius` is in those too. `backdrop` toggles
     /// the DWM host backdrop sprite independently of the D2D fill alpha so
     /// translucent themes never render a solid black host backdrop when DWM
-    /// disables blur.
+    /// disables blur. The picture covers only `part` of the window: left, top,
+    /// width and height. Without `paint` it stays as it was.
     pub fn draw(
         &mut self,
         (width, height): (i32, i32),
+        part: (i32, i32, i32, i32),
         scale: f32,
         radius: f32,
         backdrop: bool,
-        paint: impl FnOnce(&ID2D1RenderTarget) -> Result<()>,
+        paint: Option<impl FnOnce(&ID2D1RenderTarget) -> Result<()>>,
     ) -> Result<()> {
         if (width, height) != self.size {
             let size = Vector2::new(width as f32, height as f32);
             self.root.SetSize(size)?;
             self.backdrop.SetSize(size)?;
-            self.content.SetSize(size)?;
             self.outline.SetSize(size)?;
             self.size = (width, height);
         }
@@ -242,9 +254,37 @@ impl Surface {
         if (corner_radius - self.corner_radius).abs() > f32::EPSILON {
             self.outline
                 .SetCornerRadius(Vector2::new(corner_radius, corner_radius))?;
+            // Even square, a shape has to be cut out anew for every frame.
+            if corner_radius > 0.0 {
+                self.root.SetClip(&self.clip)?;
+            } else {
+                self.root.SetClip(None::<&CompositionClip>)?;
+            }
             self.corner_radius = corner_radius;
         }
-        self.base.draw((width, height), scale, paint)
+        let Some(paint) = paint else {
+            return Ok(());
+        };
+        let (left, top, wide, tall) = part;
+        self.content
+            .SetOffset(Vector3::new(left as f32, top as f32, 0.0))?;
+        self.content.SetSize(Vector2::new(wide as f32, tall as f32))?;
+        self.base.draw((wide, tall), scale, paint)
+    }
+
+    /// Gives back what drawing left behind and nothing shows any more.
+    pub fn tidy(&self) {
+        // SAFETY: Only drops what the devices keep for reuse, once what was
+        // let go of has really gone.
+        unsafe {
+            self.device.ClearResources(0);
+            if let Ok(context) = self.d3d.GetImmediateContext() {
+                context.Flush();
+            }
+            if let Ok(dxgi) = self.d3d.cast::<IDXGIDevice3>() {
+                dxgi.Trim();
+            }
+        }
     }
 
     /// Keeps the picture of the page showing, so another can be drawn beside
@@ -322,8 +362,10 @@ impl Surface {
     }
 
     pub fn hide_pages(&self) -> Result<()> {
-        for (visual, _) in &self.pages {
+        for (visual, layer) in &self.pages {
             visual.SetIsVisible(false)?;
+            // Each is as large as the screen.
+            layer.empty()?;
         }
         Ok(())
     }
@@ -374,6 +416,17 @@ impl Layer {
                 DirectXAlphaMode::Premultiplied,
             )?,
             size: Cell::new((1, 1)),
+        })
+    }
+
+    fn empty(&self) -> Result<()> {
+        if self.size.get() == (1, 1) {
+            return Ok(());
+        }
+        self.size.set((1, 1));
+        self.drawing.Resize(SizeInt32 {
+            Width: 1,
+            Height: 1,
         })
     }
 

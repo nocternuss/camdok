@@ -37,7 +37,6 @@ use launch::LIFT_ROOM;
 
 use crate::dictionary::{Definition, part_name};
 use crate::icons::Icon;
-use crate::behind::Behind;
 use crate::launchpad::{self, Glass as Plan, Hidden, Slot, icon_in};
 use crate::search::{Entry, Kind, Row};
 use crate::state::Launch;
@@ -70,7 +69,7 @@ const PANEL_LEFT: f32 = 22.0;
 const PANEL_INDENT: f32 = 46.0;
 
 /// How the window should look, from the settings.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Look {
     pub width: f32,
     /// One line per result.
@@ -199,8 +198,8 @@ pub struct View<'a> {
     pub look: Look,
     /// Set when the window is the full-screen launcher.
     pub launch: Option<&'a Launch>,
-    /// The screen behind the glass launcher, from its bar to its panel's end.
-    pub behind: Option<&'a Behind>,
+    /// Whether some of the launcher's icons are still being read.
+    pub loading: bool,
     /// Height of the full definition row, and how far it is scrolled.
     pub panel_height: f32,
     pub panel_scroll: f32,
@@ -363,8 +362,23 @@ pub struct Renderer {
     slides: bool,
     /// What the glass launcher's sheet shows, to draw it only when it changes.
     sheet: Option<Sheet>,
+    still: Option<Still>,
     /// The held icon on screen, to animate each change once.
     lift: Option<(Slot, Held)>,
+}
+
+/// What the glass launcher's own picture shows while nothing is typed, to draw
+/// it again only when that changes.
+#[derive(PartialEq)]
+struct Still {
+    size: (i32, i32),
+    scale: f32,
+    look: Look,
+    caret: bool,
+    category: Option<usize>,
+    categories: Vec<usize>,
+    /// In the language of the rest of it.
+    hint: &'static str,
 }
 
 #[derive(PartialEq)]
@@ -436,6 +450,7 @@ impl Renderer {
                 chip_cache: (Vec::new(), Vec::new()),
                 page: None,
                 sheet: None,
+                still: None,
                 slides: false,
                 lift: None,
             })
@@ -600,6 +615,7 @@ impl Renderer {
         self.surface = None;
         self.page = None;
         self.sheet = None;
+        self.still = None;
     }
 
     pub fn has_icon(&self, key: &str) -> bool {
@@ -694,10 +710,40 @@ impl Renderer {
         let blurred = plan.is_none()
             && view.look.glass.has_backdrop()
             && (view.launch.is_none() || !view.look.mirrored || view.look.blur);
-        surface.draw(size, scale, corners, blurred, |context| {
-            paints.on(context, bitmaps, |painter| painter.draw(view, &chip_areas))
-        })?;
         let typed = !view.field.is_empty();
+        // The glass needs no picture beyond its own, except for a menu that may
+        // reach past it over a search's results.
+        let menu = typed && view.launch.is_some_and(|launch| launch.popup.is_some());
+        let part = match plan.filter(|_| !menu) {
+            Some(plan) => plan.pixels(scale),
+            None => (0, 0, size.0, size.1),
+        };
+        // Moving the pointer or scrolling changes nothing on the glass itself.
+        let still = view.launch.filter(|_| plan.is_some() && !typed).map(|launch| Still {
+            size,
+            scale,
+            look: view.look,
+            caret: view.caret_visible,
+            category: launch.category,
+            categories: launch.categories.clone(),
+            hint: view.strings.search_apps,
+        });
+        let stale = still.is_none() || self.still != still;
+        self.still = None;
+        surface.draw(
+            size,
+            part,
+            scale,
+            corners,
+            blurred,
+            stale.then_some(|context: &ID2D1RenderTarget| {
+                paints.on(context, bitmaps, |painter| {
+                    let (x, y) = (part.0 as f32 / scale, part.1 as f32 / scale);
+                    painter.shifted(-x, -y, |painter| painter.draw(view, &chip_areas))
+                })
+            }),
+        )?;
+        self.still = still;
         match plan {
             Some(plan) if typed => {
                 let chips = !view.chips.is_empty();
@@ -795,6 +841,11 @@ impl Renderer {
                 }),
             )?;
             self.sheet = Some(sheet);
+            // Every icon is on the sheet now; one copy is enough.
+            if !view.loading && bitmaps.len() > 1 {
+                bitmaps.clear();
+                surface.tidy();
+            }
             surface.scroll_bubbles(launch.scroll, self.slides)?;
             let pointed = launch
                 .selected

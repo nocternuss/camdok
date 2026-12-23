@@ -10,7 +10,7 @@ on:
       betik:
         description: Script in araclar to run
         type: choice
-        options: [ekran, tikla, launchpad, cam, oyun, dugme, dugme-tarayici]
+        options: [ekran, tikla, launchpad, cam, oyun, dugme, dugme-tarayici, izgara]
         default: ekran
 
 permissions:

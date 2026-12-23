@@ -11,6 +11,9 @@ use windows_numerics::{Vector2, Vector3};
 use super::{Layer, Surface, bubbles::Bubbles};
 use crate::launchpad::Area;
 
+/// A page of plain rows is quicker to follow than the watch's.
+const GLIDE_MS: i64 = 220;
+
 pub(super) struct Glass {
     /// What of the sheet shows.
     opening: ContainerVisual,
@@ -80,7 +83,7 @@ impl Surface {
         scale: f32,
         paint: Option<impl FnOnce(&ID2D1RenderTarget) -> Result<()>>,
     ) -> Result<()> {
-        self.bubbles.set_scale(scale);
+        self.bubbles.set_scale(scale, GLIDE_MS);
         let size = (
             (view.width * scale).ceil() as i32,
             ((tall.max(1.0) * scale).ceil() as i32).min(16_000),

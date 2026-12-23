@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use camdok_config::DockPosition;
-use camdok_core::{frame::DockEdge, layout::Rect, spring::Spring};
+use camdok_core::{frame::DockEdge, layout::Rect, shimmer, spring::Spring};
 use camdok_shell::{
     appbar::ABN_FULLSCREENAPP,
     system::{Monitor, monitor_at, monitor_rects, primary_monitor},
@@ -489,6 +489,7 @@ impl App {
             };
         }
         let mouse_down = mouse_down();
+        let full = tracker::foreground_is_fullscreen(screen);
         // Why the dock stays away, if it does.
         let refused = if self.config.dock_monitor.is_some() && self.dock_display != Some(screen) {
             Some("pantalla no seleccionada")
@@ -506,7 +507,10 @@ impl App {
             Some("botón del ratón pulsado")
         } else if monitor_at(point).is_none_or(|monitor| monitor.screen != screen) {
             Some("el puntero ya no está en esa pantalla")
-        } else if tracker::foreground_is_fullscreen(screen) {
+        } else if full
+            && !self.config.menu_bar_notch_in_games
+            && !crate::window_buttons::fills_by_key(tracker::foreground_window())
+        {
             Some("pantalla completa")
         } else {
             None
@@ -563,6 +567,16 @@ impl App {
             }
             // Intelligent hiding now judges the app in front from here.
             self.update_smart_hiding()?;
+        }
+        if full {
+            // The dock comes out over it as over any other window, from where
+            // it cannot be seen. Over a game only while the notch may as well.
+            self.summoned = true;
+            if self.fullscreen {
+                self.slide = Spring::at(1.0, self.config.dock_auto_hide_speed.omega());
+            }
+            self.slide.target = 0.0;
+            self.update_fullscreen()?;
         }
         if self
             .stage
@@ -745,6 +759,10 @@ impl App {
                 tracker::foreground_is_fullscreen(dock.screen)
             }
         });
+        // Called over a full screen, the dock stays until it has slid away.
+        let gone = self.slide.target == 1.0 && shimmer::spring_away(self.slide.value);
+        self.summoned &= fullscreen && !gone;
+        let fullscreen = fullscreen && !self.summoned;
         if let Some(bar) = &mut self.menubar {
             // A lone bar has no other display's bar to tell it from.
             let followed = self

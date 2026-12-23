@@ -36,8 +36,8 @@ use windows::{
                 CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_STYLE, GetClassNameW, GetCursorPos, GetWindowLongW,
                 GetWindowRect, GetWindowThreadProcessId, HTCLOSE, HTHELP, HTMAXBUTTON, HTMINBUTTON, HWND_TOPMOST, IDC_ARROW, IsIconic,
                 IsWindowVisible, IsZoomed, KillTimer, LoadCursorW, MA_NOACTIVATE, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
-                RegisterClassW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SW_HIDE,
-                SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SetTimer, SetWindowPos, ShowWindow,
+                RegisterClassW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SW_HIDE, SW_MINIMIZE,
+                SW_SHOWNOACTIVATE, ShowWindowAsync, WM_CLOSE, SWP_NOACTIVATE, SWP_NOSIZE, SetTimer, SetWindowPos, ShowWindow,
                 ULW_ALPHA, UpdateLayeredWindow, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE,
                 WM_MOUSEMOVE, WM_NCHITTEST, WM_RBUTTONUP, WM_SYSCOMMAND, WM_TIMER, WNDCLASSW, WS_CAPTION, WS_EX_LAYERED,
                 WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
@@ -122,6 +122,8 @@ struct Spot {
     full: bool,
     /// The app is full screen, with or without its title bar.
     fills_screen: bool,
+    /// Its title bar is that of `SLIM_CLASS`.
+    slim: bool,
 }
 
 struct Buttons {
@@ -500,9 +502,13 @@ impl Buttons {
             return;
         };
         match index {
+            // Without a frame of its own while full screen, Discord may not
+            // take the commands of a title bar, so it is asked directly.
+            0 if spot.slim => close(spot.window),
+            1 if spot.slim => minimize(spot.window),
             0 => command(spot.window, SC_CLOSE),
             1 => command(spot.window, SC_MINIMIZE),
-            _ if self.fills => self.toggle_full(spot),
+            _ if self.fills && green_fills_screen(&spot) => self.toggle_full(spot),
             _ => toggle_zoom(spot.window),
         }
     }
@@ -516,6 +522,31 @@ impl Buttons {
         {
             toggle_zoom(spot.window);
         }
+    }
+}
+
+/// Full screen, Discord and Zed look just as they do maximized, but cannot be
+/// moved. So green only maximizes them, and still ends a full screen.
+fn green_fills_screen(spot: &Spot) -> bool {
+    !spot.slim || spot.fills_screen
+}
+
+fn close(window: isize) {
+    // SAFETY: Posted, so a hung app cannot hold us.
+    unsafe {
+        let _ = PostMessageW(
+            Some(HWND(window as *mut _)),
+            WM_CLOSE,
+            WPARAM(0),
+            LPARAM(0),
+        );
+    }
+}
+
+fn minimize(window: isize) {
+    // SAFETY: Does not wait for the app.
+    unsafe {
+        let _ = ShowWindowAsync(HWND(window as *mut _), SW_MINIMIZE);
     }
 }
 
@@ -541,6 +572,14 @@ fn command(window: isize, command: u32) {
 fn has_f11(image: &str) -> bool {
     let name = image.rsplit(['\\', '/']).next().unwrap_or(image);
     F11_APPS.iter().any(|app| name.eq_ignore_ascii_case(app))
+}
+
+/// Whether the app of `window` is full screen by F11, unlike a game.
+pub fn fills_by_key(window: isize) -> bool {
+    let mut pid = 0;
+    // SAFETY: Read-only query, fine on a dead window.
+    unsafe { GetWindowThreadProcessId(HWND(window as *mut _), Some(&mut pid)) };
+    tracker::process_image(pid).is_some_and(|image| has_f11(&image))
 }
 
 fn near_corner(spot: &Spot, pointer: POINT) -> bool {
@@ -656,6 +695,7 @@ fn spot(front: isize, fills: bool, room: &mut Option<(isize, bool, Room)>) -> Op
             if is_slim(hwnd) {
                 spot.rect.left = screen.right - (SLIM_WIDTH * scale).round() as i32;
                 spot.full = false;
+                spot.slim = true;
             }
             spot
         });
@@ -715,6 +755,7 @@ fn spot(front: isize, fills: bool, room: &mut Option<(isize, bool, Room)>) -> Op
         zoomed,
         full: false,
         fills_screen: false,
+        slim,
     })
 }
 
@@ -738,6 +779,7 @@ fn over_full(window: isize, screen: RECT, scale: f32) -> Spot {
         zoomed: true,
         full: true,
         fills_screen: true,
+        slim: false,
     }
 }
 
@@ -998,7 +1040,17 @@ mod tests {
             zoomed: false,
             full: false,
             fills_screen: false,
+            slim: false,
         }
+    }
+
+    #[test]
+    fn green_never_locks_discord_in_a_full_screen() {
+        let window = Spot { slim: true, ..wide(3) };
+        assert!(!green_fills_screen(&window));
+        // Already there, it leads out again.
+        assert!(green_fills_screen(&Spot { fills_screen: true, ..window }));
+        assert!(green_fills_screen(&wide(3)));
     }
 
     #[test]

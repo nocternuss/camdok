@@ -25,6 +25,7 @@ public static class Fare {
   public static void Changed() { PostMessage((IntPtr)0xffff, RegisterWindowMessage("Camdok.ConfigChanged"), IntPtr.Zero, IntPtr.Zero); }
   public static void Max(bool on) { ShowWindowAsync(GetForegroundWindow(), on ? 3 : 9); }
   public static void Right() { mouse_event(8, 0, 0, 0, IntPtr.Zero); mouse_event(16, 0, 0, 0, IntPtr.Zero); }
+  public static bool Forward(string t) { return ShowWindowAsync(FindWindow(null, t), 9); }
   public static bool Minimize(string t) { return ShowWindowAsync(FindWindow(null, t), 6); }
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   public static bool Send(string c, uint m) { return PostMessage(FindWindow(c, null), m, IntPtr.Zero, IntPtr.Zero); }
@@ -61,7 +62,7 @@ function Save-Motion($ad, $sure = 1600) {
 
 $dizin = "$env:APPDATA\Camdok"
 New-Item -ItemType Directory -Force $dizin | Out-Null
-$ayar = @{ language = 'tr'; appearance = 'black'; menuBarAppearance = 'black'; windowButtons = $false; autoHide = $true; weather = $false }
+$ayar = @{ language = 'tr'; appearance = 'black'; menuBarAppearance = 'black'; windowButtons = $false; autoHide = $true; weather = $false; menuBarNotchOnly = $true; menuBarNotchPanel = $true; menuBarIslandHoverExpand = $true }
 function Save-Settings { [IO.File]::WriteAllText("$dizin\config.json", ($ayar | ConvertTo-Json)); [Fare]::Changed() }
 Save-Settings; Start-Process "$Program\camdok.exe"; Start-Sleep 9
 # The corner of the front window, four times its size.
@@ -107,7 +108,7 @@ Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-Comma
 [void][Fare]::SetCursorPos(800, 314); [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 1; Test-App 'kutu'
 # Stands in for Discord full screen: its toolkit's window class, no border, and
 # its own three buttons drawn in the corner.
-Add-Type -OutputType WindowsApplication -OutputAssembly "$env:TEMP\discord.exe" -ReferencedAssemblies System.Drawing, System.Windows.Forms -TypeDefinition @'
+Add-Type -OutputType WindowsApplication -OutputAssembly "$env:LOCALAPPDATA\Temp\discord.exe" -ReferencedAssemblies System.Drawing, System.Windows.Forms -TypeDefinition @'
 using System; using System.Drawing; using System.Runtime.InteropServices; using System.Windows.Forms;
 static class Sahte {
   delegate IntPtr Proc(IntPtr h, uint m, IntPtr w, IntPtr l);
@@ -117,12 +118,27 @@ static class Sahte {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr DefWindowProcW(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern int SetWindowLongW(IntPtr h, int i, int v);
+  struct RECT { public int l, t, r, b; }
+  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int g, uint f);
+  [DllImport("user32.dll")] static extern short GetKeyState(int k);
+  static void Say(string s) { System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sahte.txt"), s + "\r\n"); }
+  static bool full = true;
+  static void Fill(IntPtr h, bool on) {
+    var b = Screen.PrimaryScreen.Bounds; full = on; SetWindowLongW(h, -16, on ? 0x14000000 : 0x14cf0000);
+    if (on) SetWindowPos(h, IntPtr.Zero, 0, 0, b.Width, b.Height, 0x24); else SetWindowPos(h, IntPtr.Zero, 200, 120, 1300, 800, 0x24);
+  }
   static Proc keep = Go;
   static IntPtr Go(IntPtr h, uint m, IntPtr w, IntPtr l) {
+    if (m == 0x100 && (int)w == 0x7A) { Fill(h, !full); Say("F11 tam=" + full); return IntPtr.Zero; }
+    if (m == 0x100 && (int)w > 0x40 && (int)w < 0x5B) { Say("tus " + (char)(int)w + " ctrl=" + (GetKeyState(0x11) < 0) + " shift=" + (GetKeyState(0x10) < 0)); return IntPtr.Zero; }
+    if (m == 0x112) Say("komut " + ((int)w & 0xFFF0).ToString("x"));
+    if (m == 0xA1) Say("yerli dugme " + (int)w);
+    if (m == 0x10) { Say("WM_CLOSE"); return IntPtr.Zero; }
+    if (m == 5) Say("boyut " + ((int)w == 1 ? "kucuk" : (int)w == 2 ? "buyuk" : "normal"));
     if (m == 0x14) {
       using (var g = Graphics.FromHdc(w)) {
-        int r = Screen.PrimaryScreen.Bounds.Width;
+        RECT q; GetClientRect(h, out q); int r = q.r;
         g.Clear(Color.FromArgb(49, 51, 56)); g.FillRectangle(new SolidBrush(Color.FromArgb(30, 31, 34)), 0, 0, r, 33);
         var p = Pens.White; g.DrawLine(p, r - 96, 16, r - 86, 16); g.DrawRectangle(p, r - 59, 11, 10, 10); g.DrawLine(p, r - 23, 11, r - 13, 21); g.DrawLine(p, r - 13, 11, r - 23, 21);
       }
@@ -140,9 +156,40 @@ static class Sahte {
 }
 '@
 $ayar.windowButtons = $true; Save-Settings
-$sahte = Start-Process "$env:TEMP\discord.exe" -PassThru; Start-Sleep 3
+$sahte = Start-Process "$env:LOCALAPPDATA\Temp\discord.exe" -PassThru; Start-Sleep 3
 [void][Fare]::SetCursorPos(900, 500); [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 3; Save-Corner 'discord-tam'; Save-Shot 'discord-tam-ekran'
 [void][Fare]::SetCursorPos($ekran.Width - 40, 16); Start-Sleep 1; Save-Corner 'discord-tam-uzerinde'
+# The notch from the top and the bar from the bottom, over the full screen.
+foreach ($i in 6..0) { [void][Fare]::SetCursorPos(960 + $i, 1 + $i); Start-Sleep -Milliseconds 40 }; Start-Sleep 1; Save-Shot 'discord-centik'
+[void][Fare]::SetCursorPos(960, 600); Start-Sleep 2
+foreach ($i in 9..0) { [void][Fare]::SetCursorPos(960, $ekran.Height - 1 - $i); [Fare]::Nudge(); Start-Sleep -Milliseconds 40 }; Start-Sleep -Milliseconds 500; Save-Shot 'discord-cubuk-1'; Start-Sleep 2; Save-Shot 'discord-cubuk'; Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 8 -Encoding utf8
+[void][Fare]::SetCursorPos(960, 500); Start-Sleep 5; Save-Shot 'discord-cubuk-gitti'
+# Each button once, full screen and as a window; what the app heard is told.
+function Click-At($x, $y) { foreach ($i in 5..0) { [void][Fare]::SetCursorPos($x - $i, $y); Start-Sleep -Milliseconds 40 }; Start-Sleep -Milliseconds 400; [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 2 }
+$sag = $ekran.Width
+function Say-Heard { "duydu: $((Get-Content "$env:TEMP\sahte.txt") -join ' | ')"; Clear-Content "$env:TEMP\sahte.txt" }
+"-- tam ekran: sari"; Say-Heard; Click-At ($sag - 39) 16; Say-Heard; Save-Shot 'discord-tam-kucuk'; [void][Fare]::Forward("Sahte"); Start-Sleep 2; Say-Heard
+"-- tam ekran: kirmizi"; Click-At ($sag - 60) 16
+"-- tam ekran: yesil"; Click-At ($sag - 18) 16; [void][Fare]::SetCursorPos(900, 700); Start-Sleep 1; Say-Heard; Save-Shot 'discord-pencere'
+"-- pencere: kirmizi"; $r = New-Object Fare+R; [void][Fare]::GetWindowRect([Fare]::GetForegroundWindow(), [ref]$r); "$($r.l) $($r.t) $($r.r) $($r.b)"
+Click-At ($r.r - 68) ($r.t + 16)
+"-- pencere: yesil iki kez"; Click-At ($r.r - 26) ($r.t + 16); Save-Shot 'discord-buyuk'; Click-At ($sag - 18) 16; "-- gorevler"
+foreach ($i in 9..0) { [void][Fare]::SetCursorPos(960, $ekran.Height - 1 - $i); [Fare]::Nudge(); Start-Sleep -Milliseconds 40 }; Start-Sleep 2; Save-Shot 'discord-pencere-cubuk'; [void][Fare]::SetCursorPos(900, 500)
+# The mute task of a jump list, through the program that opens it.
+$kisa = "$env:TEMP\gorev.lnk"; $k = (New-Object -ComObject WScript.Shell).CreateShortcut($kisa); $k.TargetPath = $sahte.Path
+Start-Process notepad; Start-Sleep 3
+function Send-Task($is) {
+    $k.Arguments = "--jump-task $is"; $k.Save()
+    $istek = @{ operation = 'open_jump'; program = $sahte.Path; target = @{ kind = 'link'; stream = [int[]][IO.File]::ReadAllBytes($kisa) } } | ConvertTo-Json -Depth 4 -Compress
+    [IO.File]::WriteAllText("$env:TEMP\istek.json", $istek)
+    $q = Start-Process "$Program\camdok.exe" '--shell-worker' -RedirectStandardInput "$env:TEMP\istek.json" -PassThru; "gorev $is : $($q.WaitForExit(15000))"; Start-Sleep 1; "ondeki $((Get-Process | Where-Object MainWindowHandle -eq ([Fare]::GetForegroundWindow())).Name)"
+}
+$o = (Get-Process | Where-Object MainWindowTitle -match "Notepad")[0]; $kab = New-Object -ComObject WScript.Shell; "not onde: $($kab.AppActivate($o.Id))"; Start-Sleep 1; Save-Shot 'discord-gorev-once'; Send-Task 'mute'; Send-Task 'deafen'; Save-Shot 'discord-gorev'
+"-- pencere: sari"; Get-Process notepad | Stop-Process; Start-Sleep 1; [void]$kab.AppActivate('Sahte'); Save-Shot 'discord-kucuk-hemen'; Start-Sleep 2; Say-Heard; Save-Shot 'discord-kucuk-once'; Click-At ($r.r - 47) ($r.t + 16); Say-Heard; Save-Shot 'discord-kucuk'
+"-- kucukken gorev"; Send-Task 'mute'; Save-Shot 'discord-kucuk-gorev'
+Say-Heard; "discord sayisi: $(@(Get-Process discord).Count)"
+Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process
+Stop-Process -Id $sahte.Id; $sahte = Start-Process "$env:LOCALAPPDATA\Temp\discord.exe" -PassThru; Start-Sleep 3
 # The song starts, stops and starts: light runs around the screen.
 $calar = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$PSScriptRoot\calar.ps1"
 Start-Sleep 12; New-Item "$env:TEMP\calar-dur" -ItemType File -Force | Out-Null
