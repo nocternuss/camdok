@@ -600,7 +600,7 @@ test("the see-through launcher offers its light and hides what cannot show in it
     const open = (label) => [...elements(view.render())].find((node) => node.props.label === label && "open" in node.props).props.open;
     const glass = launchShape === undefined || launchShape === "glass";
     assert.equal(open(t.launchLight), glass);
-    assert.equal(open(t.searchBlur), !glass);
+    assert.equal(open(glass ? t.launchGlassBlur : t.searchBlur), true);
     assert.equal(open(t.searchBackgroundDim), !glass);
     assert.equal(open(t.launchNames), launchShape !== "watch");
   }

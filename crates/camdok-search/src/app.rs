@@ -110,11 +110,6 @@ const HOLD_SLACK: f32 = 8.0;
 const RAISE_TIMER: usize = 5;
 /// Moves on the fade of the wallpaper behind the launcher.
 const FADE_TIMER: usize = 8;
-/// Ends the process kept only on demand. It stays a while first, holding next
-/// to nothing, because opening again within minutes is common and starting a
-/// process is most of the wait.
-const QUIT_TIMER: usize = 9;
-const QUIT_AFTER_MS: u32 = 180_000;
 const FADE_EVERY_MS: u32 = 15;
 const RAISE_EVERY_MS: u32 = 60;
 const RAISE_TIMES: u32 = 12;
@@ -1434,7 +1429,10 @@ fn show(window: HWND, launcher: bool) {
         with_app(|app| {
             app.host_backdrop = supported;
             app.look.glass = glass;
-            app.look.frosted = supported && transparency_enabled();
+            app.look.frosted = supported
+                && app.look.blur
+                && transparency_enabled()
+                && camdok_shell::system::advanced_effects();
         });
     }
     let glass = launcher && with_app(|app| app.look.panel) == Some(true);
@@ -1444,7 +1442,6 @@ fn show(window: HWND, launcher: bool) {
     // SAFETY: Placing and timing our own window.
     unsafe {
         let _ = KillTimer(Some(window), REST_TIMER);
-        let _ = KillTimer(Some(window), QUIT_TIMER);
         let _ = KillTimer(Some(window), LEAVE_TIMER);
         // Moved into place unseen, so the first thing seen is a finished
         // picture of the right size.
@@ -1638,10 +1635,11 @@ fn rest(window: HWND) {
         return;
     }
     if !visible && with_app(|app| app.config.on_demand) == Some(true) {
-        // SAFETY: A timer on our own window.
+        // SAFETY: Our own window, with the state not borrowed.
         unsafe {
-            SetTimer(Some(window), QUIT_TIMER, QUIT_AFTER_MS, None);
+            let _ = DestroyWindow(window);
         }
+        return;
     }
     let released = !visible
         && with_app(|app| {
@@ -2016,15 +2014,6 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
         }
         WM_TIMER if wparam.0 == REST_TIMER => {
             rest(window);
-            Action::None
-        }
-        WM_TIMER if wparam.0 == QUIT_TIMER => {
-            // SAFETY: Our own window, with the state not borrowed.
-            unsafe {
-                if !IsWindowVisible(window).as_bool() && !shell::busy() {
-                    let _ = DestroyWindow(window);
-                }
-            }
             Action::None
         }
         WM_TIMER if wparam.0 == RESUME_TIMER => {

@@ -8,8 +8,8 @@ use std::f32::consts::TAU;
 use windows::Foundation::TimeSpan;
 use windows::UI::Color;
 use windows::UI::Composition::{
-    CompositionGraphicsDevice, CompositionLinearGradientBrush, Compositor, ContainerVisual,
-    SpriteVisual,
+    CompositionGraphicsDevice, CompositionLinearGradientBrush, CompositionStretch, Compositor,
+    ContainerVisual, SpriteVisual,
 };
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT,
@@ -140,7 +140,10 @@ impl Light {
             Ok(())
         })?;
         let stretched = compositor.CreateNineGridBrush()?;
-        stretched.SetSource(&compositor.CreateSurfaceBrushWithSurface(&picture.drawing)?)?;
+        let glow = compositor.CreateSurfaceBrushWithSurface(&picture.drawing)?;
+        // Otherwise it keeps its proportions, and the edges land inside.
+        glow.SetStretch(CompositionStretch::Fill)?;
+        stretched.SetSource(&glow)?;
         stretched.SetInsets((side / 2 - 1) as f32)?;
         let gradient = compositor.CreateLinearGradientBrush()?;
         for (at, shade, alpha) in [

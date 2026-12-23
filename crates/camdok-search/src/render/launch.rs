@@ -236,7 +236,7 @@ impl Painter<'_> {
     /// A pane of dark glass, paler towards the bottom, with light on its edge.
     fn draw_pane(&self, area: Area) -> Result<()> {
         // Without the blur, text needs more to stand on.
-        let cover = if self.look.frosted { 0.46 } else { 0.84 };
+        let cover = if self.look.frosted { 0.4 } else { 0.66 };
         let (right, bottom) = (area.left + area.width, area.top + area.height);
         let glass = self.gradient(
             (area.left, area.top),

@@ -474,6 +474,8 @@
   "launchShape": "Launchpad-Anordnung",
   "launchShapeHint": "Glas sammelt alle Apps in einem durchsichtigen Panel über dem Desktop. Uhr ordnet runde Symbole wabenförmig an; der Name erscheint oben, wenn du auf eine App zeigst.",
   "launchShapeGlass": "Glas",
+  "launchGlassBlur": "Milchglas",
+  "launchGlassBlurHint": "Macht unscharf, was hinter dem Panel liegt. Ausgeschaltet scheint es klar durch.",
   "launchLight": "Kantenlicht",
   "launchLightHint": "Beim Öffnen läuft weißes Licht an den Kanten von Bildschirm und Panel entlang.",
   "launchShapeGrid": "Raster",

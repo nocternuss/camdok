@@ -263,9 +263,8 @@ export function SearchSection({ t, search, onChange, flush }: SearchSectionProps
         <SubRow label={t.launchLight} hint={t.launchLightHint} open={search.enabled && search.style !== "spotlight" && shape === "glass"}>
           <Toggle label={t.launchLight} checked={search.launchLight ?? true} onChange={(launchLight) => onChange({ launchLight })} />
         </SubRow>
-        {/* The panel has the desktop behind it, neither blurred whole nor dimmed. */}
-        <SubRow label={t.searchBlur} hint={t.searchBlurHint} open={search.enabled && search.style !== "spotlight" && shape !== "glass"}>
-          <Toggle label={t.searchBlur} checked={search.launchBlur} onChange={(launchBlur) => onChange({ launchBlur })} />
+        <SubRow label={shape === "glass" ? t.launchGlassBlur : t.searchBlur} hint={shape === "glass" ? t.launchGlassBlurHint : t.searchBlurHint} open={search.enabled && search.style !== "spotlight"}>
+          <Toggle label={shape === "glass" ? t.launchGlassBlur : t.searchBlur} checked={search.launchBlur} onChange={(launchBlur) => onChange({ launchBlur })} />
         </SubRow>
         <SubRow label={t.launchNames} hint={t.launchNamesHint} open={search.enabled && search.style !== "spotlight" && shape !== "watch"}>
           <Toggle label={t.launchNames} checked={search.launchNames ?? true} onChange={(launchNames) => onChange({ launchNames })} />

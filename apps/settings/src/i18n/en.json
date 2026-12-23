@@ -474,6 +474,8 @@
   "launchShape": "Launchpad layout",
   "launchShapeHint": "Glass gathers every app in a see-through panel over the desktop. Watch arranges round icons in a honeycomb; an app's name shows at the top when you point at it.",
   "launchShapeGlass": "Glass",
+  "launchGlassBlur": "Frosted glass",
+  "launchGlassBlurHint": "Blurs what is behind the panel. Off, it shows through clearly.",
   "launchLight": "Edge light",
   "launchLightHint": "White light runs along the edges of the screen and the panel as it opens.",
   "launchShapeGrid": "Grid",

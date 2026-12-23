@@ -61,6 +61,7 @@ New-Item -ItemType Directory -Force $dizin | Out-Null
     dockAutoHideSpeed = 'normal'; menuBarIslandHoverExpand = $true; autoHide = $true
     search = @{ enabled = $true; onDemand = $true; style = 'launchpad'; hotkey = 'Win+S'; showFiles = $false; showFolders = $false }
 } | ConvertTo-Json | Set-Content "$dizin\config.json" -Encoding utf8
+"gelismis efektler: $([Windows.UI.ViewManagement.UISettings,Windows.UI.ViewManagement,ContentType=WindowsRuntime]::new().AdvancedEffectsEnabled)"
 Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize EnableTransparency 1
 # Something with colours and text, to see how much of it shows.
 $renk = @"
@@ -90,12 +91,12 @@ Point-At 960 560; Save-Shot '3-uzerinde'
 [Fare]::Wheel(-120); Save-Motion '3-kaydir' 700; [Fare]::Wheel(-120); Start-Sleep 1; Save-Shot '3-kaymis'
 foreach ($i in 1..12) { [Fare]::Wheel(-120); Start-Sleep -Milliseconds 40 }; Start-Sleep 1; Save-Shot '3-son'
 foreach ($i in 1..14) { [Fare]::Wheel(120); Start-Sleep -Milliseconds 40 }; Start-Sleep 1
-Push-At 590 338; Save-Shot '4-tur'; Push-At 590 338
+Push-At 586 262; Save-Shot '4-tur'; Push-At 586 262
 [void][Fare]::SetCursorPos(960, 560); [Fare]::Right(); Start-Sleep 1; Save-Shot '5-menu'
 [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
 [Windows.Forms.SendKeys]::SendWait('not'); Start-Sleep 2; Save-Shot '6-yazi'
 "kapat $(Switch-Pad)"; Start-Sleep 6
-Get-Process camdok* | ForEach-Object { "dinlenirken $($_.Id) $([math]::Round($_.PrivateMemorySize64 / 1MB, 1)) MB" }
+Get-Process camdok* | ForEach-Object { "kapaninca $($_.Id) $([math]::Round($_.PrivateMemorySize64 / 1MB, 1)) MB" }
 # A process started with the list and the icons already on disk.
 Get-Process camdok | Where-Object Id -ne $dok.Id | Stop-Process -Force; Start-Sleep 2
 Open-Cold; Save-Motion '7-soguk-acilis' 2400; Start-Sleep 2; Save-Shot '7-soguk'

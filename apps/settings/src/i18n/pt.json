@@ -485,6 +485,8 @@
   "launchShape": "Layout do Launchpad",
   "launchShapeHint": "Vidro reúne todos os apps em um painel transparente sobre a área de trabalho. Relógio organiza ícones redondos em favo; o nome aparece no topo ao apontar para um app.",
   "launchShapeGlass": "Vidro",
+  "launchGlassBlur": "Vidro fosco",
+  "launchGlassBlurHint": "Desfoca o que está atrás do painel. Desativado, aparece com nitidez.",
   "launchLight": "Luz nas bordas",
   "launchLightHint": "Ao abrir, uma luz branca percorre as bordas da tela e do painel.",
   "launchShapeGrid": "Grade",

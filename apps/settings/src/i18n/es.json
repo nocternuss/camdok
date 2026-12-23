@@ -485,6 +485,8 @@
   "launchShape": "Disposición de Launchpad",
   "launchShapeHint": "Cristal reúne todas las apps en un panel transparente sobre el escritorio. Reloj coloca iconos redondos en panal; el nombre aparece arriba al señalar una app.",
   "launchShapeGlass": "Cristal",
+  "launchGlassBlur": "Cristal esmerilado",
+  "launchGlassBlurHint": "Desenfoca lo que hay detrás del panel. Desactivado, se ve con nitidez.",
   "launchLight": "Luz en los bordes",
   "launchLightHint": "Al abrirse, una luz blanca recorre los bordes de la pantalla y del panel.",
   "launchShapeGrid": "Cuadrícula",

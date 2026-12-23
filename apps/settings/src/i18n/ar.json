@@ -474,6 +474,8 @@
   "launchShape": "تخطيط Launchpad",
   "launchShapeHint": "يجمع «الزجاج» كل التطبيقات في لوحة شفافة فوق سطح المكتب. يرتب «الساعة» أيقونات دائرية كخلية نحل، ويظهر الاسم في الأعلى عند الإشارة.",
   "launchShapeGlass": "زجاج",
+  "launchGlassBlur": "زجاج ضبابي",
+  "launchGlassBlurHint": "يطمس ما خلف اللوحة. عند إيقافه يظهر ما خلفها بوضوح.",
   "launchLight": "ضوء الحواف",
   "launchLightHint": "عند الفتح يجري ضوء أبيض على حواف الشاشة واللوحة.",
   "launchShapeGrid": "شبكة",
