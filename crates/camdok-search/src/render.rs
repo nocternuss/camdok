@@ -37,7 +37,8 @@ use launch::LIFT_ROOM;
 
 use crate::dictionary::{Definition, part_name};
 use crate::icons::Icon;
-use crate::launchpad::{self, GLASS_CORNER, Glass as Plan, Hidden, Slot, icon_in};
+use crate::behind::Behind;
+use crate::launchpad::{self, Glass as Plan, Hidden, Slot, icon_in};
 use crate::search::{Entry, Kind, Row};
 use crate::state::Launch;
 use crate::state::{DROP_MS, HOLD_MS, Held};
@@ -96,9 +97,8 @@ pub struct Look {
     pub names: bool,
     /// Whether its icons are round and staggered, as on a watch.
     pub watch: bool,
-    /// Whether it is a see-through panel, and the desktop blurred behind it.
+    /// Whether it is a see-through panel.
     pub panel: bool,
-    pub frosted: bool,
     /// Whether the wallpaper is behind the launcher, in place of the windows.
     pub mirrored: bool,
     /// How much a wallpaper behind it is dimmed, from 0 to 1.
@@ -199,6 +199,8 @@ pub struct View<'a> {
     pub look: Look,
     /// Set when the window is the full-screen launcher.
     pub launch: Option<&'a Launch>,
+    /// The screen behind the glass launcher, from its bar to its panel's end.
+    pub behind: Option<&'a Behind>,
     /// Height of the full definition row, and how far it is scrolled.
     pub panel_height: f32,
     pub panel_scroll: f32,
@@ -704,13 +706,13 @@ impl Renderer {
                     height: rows.height,
                     ..plan.bar
                 };
-                surface.place_panes(&[area], GLASS_CORNER, scale, view.look.frosted)?;
+                surface.place_panes(&[area], scale)?;
             }
             Some(plan) => {
                 let areas = [plan.bar, plan.panel];
-                surface.place_panes(&areas, GLASS_CORNER, scale, view.look.frosted)?;
+                surface.place_panes(&areas, scale)?;
             }
-            None => surface.place_panes(&[], GLASS_CORNER, scale, false)?,
+            None => surface.place_panes(&[], scale)?,
         }
         if typed || plan.is_none() {
             surface.hide_sheet()?;
@@ -1474,7 +1476,6 @@ mod tests {
             names: true,
             watch: false,
             panel: false,
-            frosted: false,
             mirrored: false,
             dim: 0.3,
         }

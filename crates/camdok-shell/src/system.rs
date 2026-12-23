@@ -223,15 +223,6 @@ pub fn uses_light_theme() -> bool {
     personalize(w!("SystemUsesLightTheme")).is_some_and(|value| value != 0)
 }
 
-/// Whether Windows draws its blur at all: not on slow graphics nor with battery
-/// saver, where a backdrop comes out black whatever the setting says.
-#[must_use]
-pub fn advanced_effects() -> bool {
-    windows::UI::ViewManagement::UISettings::new()
-        .and_then(|settings| settings.AdvancedEffectsEnabled())
-        .unwrap_or(false)
-}
-
 /// Returns `true` while Windows draws see-through surfaces: "Transparency
 /// effects" is on, energy saver is off (it turns them off), and the host OS
 /// supports `CreateHostBackdropBrush`. Otherwise the system backdrop brush

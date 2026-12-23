@@ -61,7 +61,6 @@ New-Item -ItemType Directory -Force $dizin | Out-Null
     dockAutoHideSpeed = 'normal'; menuBarIslandHoverExpand = $true; autoHide = $true
     search = @{ enabled = $true; onDemand = $true; style = 'launchpad'; hotkey = 'Win+S'; showFiles = $false; showFolders = $false }
 } | ConvertTo-Json | Set-Content "$dizin\config.json" -Encoding utf8
-"gelismis efektler: $([Windows.UI.ViewManagement.UISettings,Windows.UI.ViewManagement,ContentType=WindowsRuntime]::new().AdvancedEffectsEnabled)"
 Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize EnableTransparency 1
 # Something with colours and text, to see how much of it shows.
 $renk = @"

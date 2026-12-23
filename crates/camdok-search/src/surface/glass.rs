@@ -1,9 +1,8 @@
-//! The see-through panes of the glass launcher and the sheet of apps that
-//! scrolls inside the larger one. The sheet is one picture, which Windows
-//! moves by itself, so scrolling redraws nothing.
+//! The glass launcher's sheet of apps, which scrolls inside its panel. It is
+//! one picture, which Windows moves by itself, so scrolling redraws nothing.
 
 use windows::UI::Composition::{
-    CompositionGraphicsDevice, CompositionRoundedRectangleGeometry, Compositor, ContainerVisual, SpriteVisual,
+    CompositionGraphicsDevice, Compositor, ContainerVisual, SpriteVisual,
 };
 use windows::Win32::Graphics::Direct2D::ID2D1RenderTarget;
 use windows::core::{Result, h};
@@ -13,9 +12,6 @@ use super::{Layer, Surface, bubbles::Bubbles};
 use crate::launchpad::Area;
 
 pub(super) struct Glass {
-    /// The blurred desktop, only where a pane is.
-    behind: ContainerVisual,
-    panes: Vec<(SpriteVisual, CompositionRoundedRectangleGeometry)>,
     /// What of the sheet shows.
     opening: ContainerVisual,
     /// Around the app pointed at, beneath the picture.
@@ -29,17 +25,6 @@ impl Glass {
         graphics: &CompositionGraphicsDevice,
         bubbles: &Bubbles,
     ) -> Result<Self> {
-        let behind = compositor.CreateContainerVisual()?;
-        let mut panes = Vec::new();
-        for _ in 0..2 {
-            let pane = compositor.CreateSpriteVisual()?;
-            pane.SetBrush(&compositor.CreateHostBackdropBrush()?)?;
-            let shape = compositor.CreateRoundedRectangleGeometry()?;
-            pane.SetClip(&compositor.CreateGeometricClipWithGeometry(&shape)?)?;
-            pane.SetIsVisible(false)?;
-            behind.Children()?.InsertAtTop(&pane)?;
-            panes.push((pane, shape));
-        }
         let opening = compositor.CreateContainerVisual()?;
         opening.SetClip(&compositor.CreateInsetClip()?)?;
         opening.SetIsVisible(false)?;
@@ -59,16 +44,10 @@ impl Glass {
         let ring = sprite()?;
         let picture = sprite()?;
         Ok(Self {
-            behind,
-            panes,
             opening,
             ring,
             picture,
         })
-    }
-
-    pub(super) fn behind(&self) -> &ContainerVisual {
-        &self.behind
     }
 
     pub(super) fn opening(&self) -> &ContainerVisual {
@@ -88,23 +67,8 @@ fn place(visual: &SpriteVisual, area: Area, scale: f32) -> Result<Vector2> {
 }
 
 impl Surface {
-    /// Puts the panes at `areas`, the desktop blurred in them if `blurred`,
-    /// and none where there is no area.
-    pub fn place_panes(
-        &mut self,
-        areas: &[Area],
-        radius: f32,
-        scale: f32,
-        blurred: bool,
-    ) -> Result<()> {
-        for (index, (pane, shape)) in self.glass.panes.iter().enumerate() {
-            let area = areas.get(index);
-            if let Some(&area) = area {
-                shape.SetSize(place(pane, area, scale)?)?;
-                shape.SetCornerRadius(Vector2::new(radius * scale, radius * scale))?;
-            }
-            pane.SetIsVisible(blurred && area.is_some())?;
-        }
+    /// Keeps the light on the edges of the panes, wherever they are.
+    pub fn place_panes(&self, areas: &[Area], scale: f32) -> Result<()> {
         self.light.frame(areas, scale)
     }
 

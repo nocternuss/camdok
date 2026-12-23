@@ -5,7 +5,7 @@ use anyhow::Result;
 use camdok_config::{IslandPosition, IslandStyle, MenuBarIcon, PlayerStyle, UsageGauge};
 use camdok_shell::{accessories::Kind as AccessoryKind, status::Network, system};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use windows::{
     Foundation::TimeSpan,
     UI::Composition::{

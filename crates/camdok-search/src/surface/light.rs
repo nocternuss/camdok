@@ -8,7 +8,7 @@ use std::f32::consts::TAU;
 use windows::Foundation::TimeSpan;
 use windows::UI::Color;
 use windows::UI::Composition::{
-    CompositionGraphicsDevice, CompositionLinearGradientBrush, CompositionStretch, Compositor,
+    CompositionGraphicsDevice, CompositionLinearGradientBrush, CompositionStretch,
     ContainerVisual, SpriteVisual,
 };
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -18,7 +18,7 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_BITMAP_PROPERTIES,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::core::{Interface, Result, h};
+use windows::core::{Result, h};
 use windows_numerics::{Vector2, Vector3};
 
 use super::{LEAVE_MS, Layer, Surface};

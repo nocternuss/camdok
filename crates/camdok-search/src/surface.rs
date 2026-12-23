@@ -124,7 +124,6 @@ impl Surface {
         root.Children()?.InsertAtTop(&icons)?;
         let bubbles = bubbles::Bubbles::new(icons)?;
         let glass = glass::Glass::new(&compositor, &graphics, &bubbles)?;
-        root.Children()?.InsertAbove(glass.behind(), &backdrop)?;
         root.Children()?.InsertAtTop(glass.opening())?;
         let lift = page()?;
         let pages = [page()?, page()?];
