@@ -567,7 +567,7 @@ test("retired Windows status-item overrides expose no controls and create no sav
       });
       assert.deepEqual([...elements(island.body())].filter((node) => "checked" in node.props).map((node) => node.props.label),
         [texts[language].islandShow, texts[language].menuBarIslandAiNotices, texts[language].menuBarShelf, texts[language].menuBarUsageSeparate, texts[language].islandHoverExpand,
-        texts[language].musicVisualizer, texts[language].menuBarNotchPanel, texts[language].menuBarNotchOnly, texts[language].menuBarNotchInGames, texts[language].menuBarNotchCompact, ...NOTCH_TABS.map((key) => texts[language][key]), texts[language].menuBarIslandMerged, texts[language].menuBarIslandCoverTint, texts[language].menuBarIslandDarkPopups, texts[language].menuBarUsagePercent, texts[language].menuBarUsageWeekly, texts[language].menuBarUsageManualSpacing]);
+        texts[language].musicVisualizer, texts[language].menuBarNotchPanel, texts[language].menuBarNotchOnly, texts[language].menuBarNotchInGames, texts[language].menuBarNotchCompact, texts[language].menuBarIslandMerged, texts[language].menuBarIslandCoverTint, texts[language].menuBarIslandDarkPopups, texts[language].menuBarUsagePercent, texts[language].menuBarUsageWeekly, texts[language].menuBarUsageManualSpacing, ...NOTCH_TABS.map((key) => texts[language][key])]);
       view.fire(32);
       await settle();
       assert.deepEqual(view.calls, []);
@@ -651,7 +651,9 @@ test("the Island section explains what it needs instead of going blank", () => {
         const row = (label) => nodes.find((node) => node.props.label === label && "open" in node.props);
         const open = (label) => row(label).props.open;
         assert.deepEqual(nodes.filter((node) => node.props.title).map((node) => node.props.title),
-          shown ? [t.groupBehavior, t.appearance] : [t.groupBehavior]);
+          !shown ? [t.groupBehavior]
+            : menuBarIslandStyle === "bubble" ? [t.groupBehavior, t.appearance]
+              : [t.groupBehavior, t.appearance, t.menuBarNotchPanel]);
         if (shown) {
           assert.equal(open(t.islandStyle), true);
         } else {

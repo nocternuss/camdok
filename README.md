@@ -13,11 +13,19 @@ Camdok replaces the Windows taskbar with a glass dock at the bottom and a slim b
 
 It is written in Rust and draws with the Windows compositor. There is no browser engine running in the background: the control panel is a separate program that only uses memory while its window is open.
 
+![Launcher](docs/launcher.png)
+
+| Notch | Control panel |
+| --- | --- |
+| ![Notch](docs/notch.png) | ![Control panel](docs/panel.png) |
+
 ## Features
 
 **Notch**
 - Song and AI usage at a glance, right in the bar
 - Opens into tabs: music, AI usage, sites, notifications, file shelf, clipboard, tools, controls, shortcuts and sound. Each one can be hidden
+- Volume booster beside the song: 150, 200 or 300% for the app that is playing, with a limiter so loud parts do not crackle
+- Stays reachable over borderless full screen games
 
 **Dock**
 - Icons grow under the pointer, the focused app gets a line and other open apps a dot
@@ -26,8 +34,12 @@ It is written in Rust and draws with the Windows compositor. There is no browser
 - Drag icons to put them in the order you like
 - Genie animation when windows are minimized
 
+**Launcher**
+- See-through glass panel with every app, search and categories. Also comes as a full grid or a watch-like honeycomb
+- White light runs along the edges as it opens, and another follows the pointer at the top of the screen. Colour, brightness and reach are yours to set
+
 **Windows**
-- Optional red, yellow and green buttons on the window in front
+- Optional red, yellow and green buttons on the window in front, over that app's own live title bar. Green goes full screen, right-click on it maximizes
 - Light, dark, frosted, clear, liquid glass and plain black themes, for the dock and the top bar separately
 
 **Control panel**
@@ -48,7 +60,8 @@ Uninstalling brings the Windows taskbar back. If you ever need it back in a hurr
 ## Good to know
 
 - The genie animation loads a small DLL into other programs. Turn it off before playing games with anti-cheat.
-- Camdok hides its bars while an app is full screen.
+- Camdok hides its bars while an app is full screen. The notch can stay reachable in games (a setting), but not over exclusive full screen.
+- The volume booster delays sound by about 40 ms, and boosts a browser as a whole, not a single tab.
 - It has no telemetry. What goes online, and how to turn it off, is in [PRIVACY.md](PRIVACY.md).
 
 ## Build
@@ -87,7 +100,9 @@ Camdok, Windows görev çubuğunun yerine altta cam bir çubuk, üstte ince siya
 **Neler var?**
 - Çentikte müzik, yapay zekâ kullanımı, siteler, bildirimler, dosya rafı, pano, araçlar, kontroller, kısayollar ve ses sekmeleri
 - Üzerine gelince büyüyen simgeler, öndeki uygulamanın altında çizgi
-- Sürükleyerek sıralanan simgeler, simsiyah tema, öndeki pencerede kırmızı, sarı ve yeşil düğmeler
+- Sürükleyerek sıralanan simgeler, simsiyah tema, öndeki pencerede kırmızı, sarı ve yeşil düğmeler (yeşil tam ekran yapar)
+- Arkası görünen cam uygulama menüsü, açılırken kenarlarda dolaşan ışık ve ekranın üstünde fareyi izleyen ışık
+- Müzik panelinde ses yükseltici: %150, %200, %300
 - Rengi ve biçimi değişen saat, yenilenmiş sağ tık menüsü, pencere küçültme animasyonu
 - Canlı RAM kullanımını gösteren ve arka plan işlerini tek düğmeyle kapatan yönetim paneli
 

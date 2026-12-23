@@ -168,7 +168,7 @@ impl Light {
             (1.0, 255, 230),
         ] {
             let [red, green, blue] =
-                color.map(|part| (u16::from(part) * u16::from(shade) / 255) as u8);
+                color.map(|part| (u16::from(part) * shade / 255) as u8);
             let colour = Color {
                 A: alpha,
                 R: red,
