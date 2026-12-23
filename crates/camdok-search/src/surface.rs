@@ -7,6 +7,8 @@ mod bubbles;
 mod glass;
 mod light;
 
+pub use light::Shade;
+
 pub use bubbles::{Face, ROOM, Spot};
 
 use windows::Foundation::{IClosable, Size, TimeSpan};

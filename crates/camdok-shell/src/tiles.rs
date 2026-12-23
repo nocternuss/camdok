@@ -108,7 +108,8 @@ impl Style {
 }
 
 /// `#rrggbb` as red, green and blue.
-fn hex(text: &str) -> Option<[u8; 3]> {
+#[must_use]
+pub fn hex(text: &str) -> Option<[u8; 3]> {
     let digits = text.strip_prefix('#').filter(|d| d.len() == 6)?;
     let [_, r, g, b] = u32::from_str_radix(digits, 16).ok()?.to_be_bytes();
     Some([r, g, b])
@@ -353,6 +354,34 @@ pub fn compose_scaled(
     scale_percent: u32,
 ) -> IconImage {
     composed(image, glyph, side, chosen, style, scale_percent, false)
+}
+
+/// The art alone in the middle of a square that just fits it. Apps leave very
+/// different borders around their icons, which in a grid look like icons of
+/// different sizes.
+#[must_use]
+pub fn trimmed(image: &IconImage, glyph: &Glyph) -> IconImage {
+    let [left, top, right, bottom] = glyph.bounds.map(|edge| edge as i32);
+    let art = (right - left).max(bottom - top);
+    // Room for soft edges and a bit of the shadow.
+    let side = art + 2 * (art / 32).max(1);
+    let (from_x, from_y) = (
+        left - (side - (right - left)) / 2,
+        top - (side - (bottom - top)) / 2,
+    );
+    let mut bgra = vec![0; (side * side * 4) as usize];
+    for (at, pixel) in bgra.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = (from_x + at as i32 % side, from_y + at as i32 / side);
+        if (0..image.width as i32).contains(&x) && (0..image.height as i32).contains(&y) {
+            let start = ((y * image.width as i32 + x) * 4) as usize;
+            pixel.copy_from_slice(&image.bgra[start..start + 4]);
+        }
+    }
+    IconImage {
+        width: side as u32,
+        height: side as u32,
+        bgra,
+    }
 }
 
 /// Like [`compose`] with a circle for a tile, as on a watch.
@@ -976,6 +1005,26 @@ mod tests {
                 }
             })
         })
+    }
+
+    #[test]
+    fn trimming_centres_small_art_and_keeps_its_pixels() {
+        let mut image = IconImage {
+            width: 64,
+            height: 64,
+            bgra: vec![0; 64 * 64 * 4],
+        };
+        for y in 4..36 {
+            for x in 40..56 {
+                image.bgra[(y * 64 + x) * 4..][..4].copy_from_slice(&[10, 20, 30, 255]);
+            }
+        }
+        let glyph = Glyph::measure(&image).unwrap_or_else(|| unreachable!());
+        let small = trimmed(&image, &glyph);
+        assert_eq!((small.width, small.height), (34, 34));
+        let at = |x: usize, y: usize| small.bgra[(y * 34 + x) * 4 + 3];
+        assert_eq!((at(17, 1), at(9, 17), at(24, 17), at(17, 32)), (255, 255, 255, 255));
+        assert_eq!((at(17, 0), at(8, 17), at(25, 17), at(17, 33)), (0, 0, 0, 0));
     }
 
     #[test]

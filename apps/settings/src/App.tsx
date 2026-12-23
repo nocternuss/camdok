@@ -16,7 +16,6 @@ import {
   type ExplorerIcon,
   type StartIcon,
   type GenieSpeed,
-  type MascotCharacter,
   type IslandStyle, type IslandPosition, type PlayerStyle,
   type UsageGrouping, type UsageGauge, type ClockFormat, type ClockHours, type DockClockStyle,
   type Language,
@@ -52,7 +51,7 @@ import {
 import { Card, FeatureTile, FeatureTiles, Row, Segmented, Select, Slider, SubRow, Toggle, VisualChoices } from "./controls";
 import {
   AccessoriesTilePreview, DisplaysTilePreview, DockClockPreview, DockDensityPreview, DockIconsPreview, DockItemPreview, DockPreview, dockWidgets, HidingPreview, HoverPreview,
-  IslandPreview, MascotPreview, MenuIconPreview, MonitorTilePreview, MusicTilePreview, MusicVisualizerPreview, NotificationsTilePreview, PlayerStylePreview, SettingIcon,
+  IslandPreview, MenuIconPreview, MonitorTilePreview, MusicTilePreview, MusicVisualizerPreview, NotificationsTilePreview, PlayerStylePreview, SettingIcon,
   SpeedPreview, ThemePreview, UsageGaugePreview, UsageTilePreview, IconStylePreview, TintSwatches,
 } from "./visuals";
 import { type SectionId, SectionIcon } from "./icons";
@@ -85,7 +84,6 @@ export function App() {
   const [wallpaper, setWallpaper] = useState<string | null>(null);
   const wallpaperRevision = useRef(0);
   const pending = useRef<Partial<Config> | null>(null);
-  const pendingMascotPreview = useRef(false);
   const writes = useRef(Promise.resolve(true));
   const timer = useRef<number | undefined>(undefined);
   const resetTimer = useRef<number | undefined>(undefined);
@@ -100,16 +98,12 @@ export function App() {
         const latest = pending.current;
         if (!latest) return true;
         pending.current = null;
-        const previewMascot = pendingMascotPreview.current;
-        pendingMascotPreview.current = false;
         try {
-          await saveConfig(latest, previewMascot);
+          await saveConfig(latest);
           setFailed(null);
           return true;
         } catch (error) {
-          const newerMascotChoice = pending.current && "mascotCharacter" in pending.current;
           pending.current = Object.assign({}, latest, pending.current);
-          if (!newerMascotChoice) pendingMascotPreview.current ||= previewMascot;
           setFailed(String(error));
           return false;
         }
@@ -223,7 +217,7 @@ export function App() {
 
   // Shows the change at once and saves the latest value shortly after, so a
   // slider drag does not write the file on every pixel.
-  const update = useCallback((patch: Partial<Config>, previewMascot = false) => {
+  const update = useCallback((patch: Partial<Config>) => {
     setConfig((current) => {
       if (!current) return current;
       const next = { ...current, ...patch };
@@ -231,7 +225,6 @@ export function App() {
       return next;
     });
     pending.current = { ...pending.current, ...patch };
-    if ("mascotCharacter" in patch) pendingMascotPreview.current = previewMascot;
     if (timer.current === undefined) {
       timer.current = window.setTimeout(() => void flushSettings(), SAVE_INTERVAL_MS);
     }
@@ -381,6 +374,8 @@ export function App() {
   const displays = windowsPreferences?.displays ?? [];
   const selectedDisplay = displays.find((display) => display.id.toLowerCase() === config.dockMonitor?.toLowerCase());
   const allDisplaysValue = "__all_displays__";
+  const glassLauncher = config.search.enabled && config.search.style !== "spotlight" && (config.search.launchShape ?? "glass") === "glass";
+  const lightShown = (config.lightFollow ?? true) || (glassLauncher && (config.search.launchLight ?? true));
   const tileColorCount = Object.keys(config.iconTileColors ?? {}).length;
   const monitorChoices = [
     { value: "", label: t.dockMonitorAutomatic },
@@ -510,6 +505,23 @@ export function App() {
                     />
                   </Row>
                 ) : null}
+              </Card>
+              <Card title={t.light}>
+                <Row label={t.lightFollow} hint={t.lightFollowHint}>
+                  <Toggle label={t.lightFollow} checked={config.lightFollow ?? true} onChange={(lightFollow) => update({ lightFollow })} />
+                </Row>
+                <SubRow label={t.launchLight} hint={t.launchLightHint} open={glassLauncher}>
+                  <Toggle label={t.launchLight} checked={config.search.launchLight ?? true} onChange={(launchLight) => update({ search: { ...config.search, launchLight } })} />
+                </SubRow>
+                <SubRow label={t.lightColor} open={lightShown}>
+                  <TintSwatches value={config.lightColor ?? ""} auto={t.lightColorWhite} custom={t.iconTintCustom} onChange={(lightColor) => update({ lightColor })} />
+                </SubRow>
+                <SubRow label={t.lightStrength} open={lightShown}>
+                  <Slider label={t.lightStrength} value={config.lightStrength ?? 80} min={10} max={100} unit="%" onChange={(lightStrength) => update({ lightStrength })} />
+                </SubRow>
+                <SubRow label={t.lightSize} open={lightShown}>
+                  <Slider label={t.lightSize} value={config.lightSize ?? 100} min={50} max={200} unit="%" onChange={(lightSize) => update({ lightSize })} />
+                </SubRow>
               </Card>
               <WallpaperGallery texts={t} onApplied={(image) => {
                 wallpaperRevision.current += 1;
@@ -745,46 +757,6 @@ export function App() {
                     onChange={(dockShimmer) => update({ dockShimmer })}
                   />
                 </Row>
-                <Row icon={<SettingIcon name="mascot" />} label={t.mascot} hint={t.mascotHint}>
-                  <Toggle
-                    label={t.mascot}
-                    checked={config.mascot}
-                    onChange={(mascot) => update({ mascot })}
-                  />
-                </Row>
-                <SubRow label={t.mascotCharacter} stacked open={config.mascot}>
-                  <VisualChoices<MascotCharacter>
-                    label={t.mascotCharacter}
-                    hideLabel
-                    columns={4}
-                    value={config.mascotCharacter ?? "santa"}
-                    options={[
-                      { value: "santa", label: t.mascotSanta, preview: <MascotPreview character="santa" enabled={animations && config.mascot} /> },
-                      { value: "crab", label: t.mascotCrab, preview: <MascotPreview character="crab" enabled={animations && config.mascot} /> },
-                      { value: "cat", label: t.mascotCat, preview: <MascotPreview character="cat" enabled={animations && config.mascot} /> },
-                      { value: "fox", label: t.mascotFox, preview: <MascotPreview character="fox" enabled={animations && config.mascot} /> },
-                      { value: "capybara", label: t.mascotCapybara, preview: <MascotPreview character="capybara" enabled={animations && config.mascot} /> },
-                      { value: "mochi", label: t.mascotMochi, preview: <MascotPreview character="mochi" enabled={animations && config.mascot} /> },
-                      { value: "girl", label: t.mascotGirl, preview: <MascotPreview character="girl" enabled={animations && config.mascot} /> },
-                    ]}
-                    onChange={(mascotCharacter) => update({ mascotCharacter }, true)}
-                    onReselect={(mascotCharacter) => update({ mascotCharacter }, true)}
-                  />
-                </SubRow>
-                <SubRow label={t.mascotAlwaysVisible} hint={t.mascotAlwaysVisibleHint} open={config.mascot}>
-                  <Toggle
-                    label={t.mascotAlwaysVisible}
-                    checked={config.mascotAlwaysVisible ?? true}
-                    onChange={(mascotAlwaysVisible) => update({ mascotAlwaysVisible })}
-                  />
-                </SubRow>
-                <SubRow label={t.mascotBreak} hint={t.mascotBreakHint} open={config.mascot}>
-                  <Toggle
-                    label={t.mascotBreak}
-                    checked={config.mascotBreakReminder ?? false}
-                    onChange={(mascotBreakReminder) => update({ mascotBreakReminder })}
-                  />
-                </SubRow>
                 <Row icon={<SettingIcon name="labels" />} label={t.dockLabels} hint={t.dockLabelsHint}>
                   <Toggle
                     label={t.dockLabels}
@@ -1359,26 +1331,6 @@ export function App() {
                       onChange={(menuBarPanelSize) => update({ menuBarPanelSize })}
                     />
                   </SubRow>
-                  {(Object.keys(NOTCH_TABS) as NotchTab[]).map((tab) => {
-                    const hidden = config.menuBarHiddenTabs ?? HIDDEN_TABS;
-                    const label = t[NOTCH_TABS[tab]];
-                    return (
-                      <SubRow
-                        key={tab}
-                        label={label}
-                        hint={tab === "notifications" ? t.notchTabNotificationsHint : tab === "clipboard" ? t.notchTabClipboardHint : undefined}
-                        open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true)}
-                      >
-                        <Toggle
-                          label={label}
-                          checked={!hidden.includes(tab)}
-                          onChange={(on) => update({
-                            menuBarHiddenTabs: on ? hidden.filter((other) => other !== tab) : [...hidden, tab],
-                          })}
-                        />
-                      </SubRow>
-                    );
-                  })}
                   <SubRow
                     label={t.menuBarIslandMerged}
                     hint={t.menuBarIslandMergedHint}
@@ -1491,6 +1443,30 @@ export function App() {
                       onChange={(menuBarUsageInnerSpacing) => update({ menuBarUsageInnerSpacing })}
                     />
                   </SubRow>
+                </Card>
+              ) : null}
+              {islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true) ? (
+                <Card title={t.menuBarNotchPanel}>
+                  {(Object.keys(NOTCH_TABS) as NotchTab[]).map((tab) => {
+                    const hidden = config.menuBarHiddenTabs ?? HIDDEN_TABS;
+                    const label = t[NOTCH_TABS[tab]];
+                    return (
+                      <SubRow
+                        key={tab}
+                        label={label}
+                        hint={tab === "notifications" ? t.notchTabNotificationsHint : tab === "clipboard" ? t.notchTabClipboardHint : undefined}
+                        open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true)}
+                      >
+                        <Toggle
+                          label={label}
+                          checked={!hidden.includes(tab)}
+                          onChange={(on) => update({
+                            menuBarHiddenTabs: on ? hidden.filter((other) => other !== tab) : [...hidden, tab],
+                          })}
+                        />
+                      </SubRow>
+                    );
+                  })}
                 </Card>
               ) : null}
             </>

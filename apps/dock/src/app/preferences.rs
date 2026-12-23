@@ -315,6 +315,7 @@ impl App {
             self.sync()?;
         }
         self.apply_menu_bar_setting();
+        self.sync_edge_light();
         self.watch_win_key();
         self.update_menu_bar_app()?;
         self.calm_windows();

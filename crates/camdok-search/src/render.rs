@@ -43,7 +43,7 @@ use crate::search::{Entry, Kind, Row};
 use crate::state::Launch;
 use crate::state::{DROP_MS, HOLD_MS, Held};
 use crate::strings::Strings;
-use crate::surface::{Face, ROOM, Spot, Surface};
+use crate::surface::{Face, ROOM, Shade, Spot, Surface};
 use crate::textfield::TextField;
 use camdok_shell::icons::IconImage;
 use camdok_shell::tiles;
@@ -607,10 +607,10 @@ impl Renderer {
     }
 
     /// Lights the edges of the glass launcher up.
-    pub fn shine(&mut self, launch: &Launch, scale: f32, moving: bool) {
+    pub fn shine(&mut self, launch: &Launch, shade: Shade, scale: f32, moving: bool) {
         if let (Some(surface), Some(plan)) = (&mut self.surface, launch.plan()) {
             // Only ornament, so a failure is not worth a word.
-            let _ = surface.shine(&[plan.bar, plan.panel], scale, moving);
+            let _ = surface.shine(&[plan.bar, plan.panel], shade, scale, moving);
         }
     }
 
@@ -1371,19 +1371,23 @@ impl Painter<'_> {
             let Some(icon) = self.icons.get(key) else {
                 return Ok(None);
             };
-            let composed = tile.and_then(|(style, side)| {
+            let bare = tile.is_none() && key.starts_with(crate::launchpad::LARGE);
+            let composed = (bare || tile.is_some()).then(|| {
                 let image = IconImage {
                     width: icon.width,
                     height: icon.height,
                     bgra: icon.pixels.clone(),
                 };
                 let glyph = tiles::Glyph::measure(&image)?;
-                Some(if self.look.watch {
-                    tiles::compose_round(&image, &glyph, side, style)
-                } else {
-                    tiles::compose(&image, &glyph, side, None, style)
+                Some(match tile {
+                    None => tiles::trimmed(&image, &glyph),
+                    Some((style, side)) if self.look.watch => {
+                        tiles::compose_round(&image, &glyph, side, style)
+                    }
+                    Some((style, side)) => tiles::compose(&image, &glyph, side, None, style),
                 })
             });
+            let composed = composed.flatten();
             let (width, height, pixels) = match &composed {
                 Some(image) => (image.width, image.height, &image.bgra),
                 None => (icon.width, icon.height, &icon.pixels),

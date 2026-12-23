@@ -31,6 +31,15 @@ const RESTING: f32 = 0.5;
 /// How far the glass's glow reaches past it.
 const REACH: f32 = 44.0;
 
+/// What the settings make of the light.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shade {
+    pub color: [u8; 3],
+    /// Both 1 for the light as it was drawn.
+    pub strength: f32,
+    pub size: f32,
+}
+
 /// The glow about the edge of a rounded square of `side` pixels.
 #[derive(Clone, Copy)]
 struct Glow {
@@ -83,8 +92,8 @@ pub(super) struct Light {
     layer: ContainerVisual,
     screen: Option<Edge>,
     rims: Vec<Edge>,
-    /// The density the pictures were made for.
-    scale: f32,
+    /// What the pictures were made for.
+    made_for: Option<(f32, Shade)>,
 }
 
 impl Light {
@@ -93,11 +102,16 @@ impl Light {
             layer,
             screen: None,
             rims: Vec::new(),
-            scale: 0.0,
+            made_for: None,
         }
     }
 
-    fn edge(&self, graphics: &CompositionGraphicsDevice, glow: Glow) -> Result<Edge> {
+    fn edge(
+        &self,
+        graphics: &CompositionGraphicsDevice,
+        glow: Glow,
+        color: [u8; 3],
+    ) -> Result<Edge> {
         let compositor = self.layer.Compositor()?;
         let picture = Layer::new(graphics)?;
         let side = glow.side;
@@ -153,11 +167,13 @@ impl Light {
             (0.74, 210, 120),
             (1.0, 255, 230),
         ] {
+            let [red, green, blue] =
+                color.map(|part| (u16::from(part) * u16::from(shade) / 255) as u8);
             let colour = Color {
                 A: alpha,
-                R: shade,
-                G: shade,
-                B: shade,
+                R: red,
+                G: green,
+                B: blue,
             };
             let stop = compositor.CreateColorGradientStopWithOffsetAndColor(at, colour)?;
             gradient.ColorStops()?.Append(&stop)?;
@@ -228,7 +244,7 @@ impl Edge {
     }
 
     /// Turns the light once and lets it come to rest at `rest` brightness.
-    fn run(&self, rest: f32) -> Result<()> {
+    fn run(&self, strength: f32, rest: f32) -> Result<()> {
         let compositor = self.visual.Compositor()?;
         let steady = compositor.CreateLinearEasingFunction()?;
         let start = compositor.CreateVector2KeyFrameAnimation()?;
@@ -242,8 +258,8 @@ impl Edge {
         }
         let glow = compositor.CreateScalarKeyFrameAnimation()?;
         glow.InsertKeyFrame(0.0, 0.0)?;
-        glow.InsertKeyFrame(0.2, 1.0)?;
-        glow.InsertKeyFrame(0.45, 0.95)?;
+        glow.InsertKeyFrame(0.2, strength)?;
+        glow.InsertKeyFrame(0.45, 0.95 * strength)?;
         glow.InsertKeyFrame(1.0, rest)?;
         let duration = TimeSpan {
             Duration: RUN_MS * 10_000,
@@ -260,13 +276,19 @@ impl Edge {
 impl Surface {
     /// Lights the edges up around `areas`. Without `moving` the glass has its
     /// light from the start and the screen gets none.
-    pub fn shine(&mut self, areas: &[Area], scale: f32, moving: bool) -> Result<()> {
-        if self.light.scale != scale {
+    pub fn shine(
+        &mut self,
+        areas: &[Area],
+        shade: Shade,
+        scale: f32,
+        moving: bool,
+    ) -> Result<()> {
+        if self.light.made_for != Some((scale, shade)) {
             self.light.layer.Children()?.RemoveAll()?;
             self.light.screen = None;
             self.light.rims.clear();
             let radius = 46.0 * scale;
-            let within = 22.0 * scale;
+            let within = 22.0 * scale * shade.size;
             let screen = Glow {
                 side: 2 * (radius + 5.0 * within).ceil() as u32,
                 margin: 0.0,
@@ -280,15 +302,16 @@ impl Surface {
                 margin: (REACH * scale).round(),
                 radius: GLASS_CORNER * scale,
                 within: 1.1 * scale,
-                beyond: 9.0 * scale,
+                // No further than the picture's border.
+                beyond: 9.0 * scale * shade.size.min(1.2),
                 halo: 0.42,
             };
-            self.light.screen = Some(self.light.edge(&self.graphics, screen)?);
+            self.light.screen = Some(self.light.edge(&self.graphics, screen, shade.color)?);
             for _ in 0..2 {
-                let edge = self.light.edge(&self.graphics, rim)?;
+                let edge = self.light.edge(&self.graphics, rim, shade.color)?;
                 self.light.rims.push(edge);
             }
-            self.light.scale = scale;
+            self.light.made_for = Some((scale, shade));
         }
         self.light.layer.StopAnimation(h!("Opacity"))?;
         self.light.layer.SetOpacity(1.0)?;
@@ -297,7 +320,7 @@ impl Surface {
                 .visual
                 .SetSize(Vector2::new(self.size.0 as f32, self.size.1 as f32))?;
             if moving {
-                screen.run(0.0)?;
+                screen.run(shade.strength, 0.0)?;
             } else {
                 screen.visual.StopAnimation(h!("Opacity"))?;
                 screen.visual.SetOpacity(0.0)?;
@@ -305,9 +328,9 @@ impl Surface {
         }
         for rim in &self.light.rims {
             if moving {
-                rim.run(RESTING)?;
+                rim.run(shade.strength, RESTING * shade.strength)?;
             } else {
-                rim.visual.SetOpacity(RESTING)?;
+                rim.visual.SetOpacity(RESTING * shade.strength)?;
             }
         }
         self.light.frame(areas, scale)

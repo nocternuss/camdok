@@ -912,6 +912,17 @@ impl App {
         Ok(())
     }
 
+    /// The light on the top edge, as the settings have it.
+    pub(super) fn sync_edge_light(&self) {
+        let config = &self.config;
+        crate::edge_light::set_bar(self.menubar.as_ref().map(|bar| bar.window()));
+        crate::edge_light::set(config.light_follow.then(|| crate::edge_light::Look {
+            color: camdok_shell::tiles::hex(&config.light_color).unwrap_or([255; 3]),
+            strength: config.light_strength as f32 / 100.0,
+            size: config.light_size as f32 / 100.0,
+        }));
+    }
+
     pub(super) fn sync_desktop_corner(&mut self) {
         let Some(monitor) = primary_monitor() else {
             return;

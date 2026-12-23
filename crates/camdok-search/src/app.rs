@@ -69,6 +69,7 @@ use crate::search::{
 use crate::state::{DROP_MS, HOLD_MS, Held, Launch};
 use crate::snapshot::Snapshot;
 use crate::strings::{self, Strings};
+use crate::surface::Shade;
 use crate::textfield::TextField;
 use crate::uninstall::{self, Removal};
 use crate::{dates, hotkey, shell, surface};
@@ -186,6 +187,7 @@ struct App {
     appearance: Appearance,
     /// The icons' tiles, which the dock's settings choose for both.
     tiles: Option<tiles::Style>,
+    light: Shade,
     strings: &'static Strings,
     config_path: PathBuf,
     /// When the settings file was last changed, as of reading it.
@@ -411,6 +413,7 @@ fn install(window: HWND, config: Config, config_path: PathBuf, dock: u32) -> Res
     let strings = strings::for_language(config.language);
     let appearance = config.appearance;
     let tiles = chosen_tiles(&config);
+    let light = chosen_light(&config);
     let dock_pins = config.pinned;
     let config = config.search;
     let look = look(&config, appearance, tiles);
@@ -426,6 +429,7 @@ fn install(window: HWND, config: Config, config_path: PathBuf, dock: u32) -> Res
         config,
         appearance,
         tiles,
+        light,
         strings,
         hidden: Hidden::load(config_path.with_file_name("launchpad-hidden.txt")),
         config_path,
@@ -571,11 +575,20 @@ fn look(config: &SearchConfig, appearance: Appearance, tiles: Option<tiles::Styl
     }
 }
 
-/// What the launcher's icons are on: the material chosen for the dock's. A
-/// grid of this many apps looks untidy with each icon in a shape of its own,
-/// so here they get a tile even while the dock's have none.
+/// What the launcher's icons are on: the material chosen for the dock's. On the
+/// glass they are bare while the dock's are; the other shapes need a tile.
 fn chosen_tiles(config: &Config) -> Option<tiles::Style> {
-    Some(tiles::Style::of(config))
+    (config.icon_tiles || config.search.launch_shape != LaunchShape::Glass)
+        .then(|| tiles::Style::of(config))
+}
+
+/// The colour, brightness and reach of the light, as the settings have it.
+fn chosen_light(config: &Config) -> Shade {
+    Shade {
+        color: tiles::hex(&config.light_color).unwrap_or([255; 3]),
+        strength: config.light_strength as f32 / 100.0,
+        size: config.light_size as f32 / 100.0,
+    }
 }
 
 /// Leaves the window's shape to the renderer and enables host backdrop once
@@ -691,6 +704,7 @@ impl App {
         self.strings = strings;
         self.appearance = config.appearance;
         self.tiles = chosen_tiles(&config);
+        self.light = chosen_light(&config);
         self.dock_pins = config.pinned;
         self.config = config.search;
         self.sync_hotkey();
@@ -1539,7 +1553,7 @@ fn show(window: HWND, launcher: bool) {
             && glass
             && app.config.launch_light
         {
-            app.renderer.shine(launch, app.scale, animate);
+            app.renderer.shine(launch, app.light, app.scale, animate);
         }
     });
     if launcher {
@@ -1720,6 +1734,7 @@ fn reload(window: HWND) {
         let same = config.search == app.config
             && config.appearance == app.appearance
             && chosen_tiles(&config) == app.tiles
+            && chosen_light(&config) == app.light
             && std::ptr::eq(strings::for_language(config.language), app.strings)
             && app.hotkey.is_some() == app.config.spotlight();
         if !same {

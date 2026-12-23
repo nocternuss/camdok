@@ -31,14 +31,6 @@ export type GenieSpeed = "normal" | "fast" | "faster";
 export type WindowPreviews = "always" | "multiple" | "never";
 /** A card at the Dock's end, after the apps. */
 export type DockWidget = "weather" | "clock";
-export type MascotCharacter =
-  | "crab"
-  | "cat"
-  | "fox"
-  | "capybara"
-  | "mochi"
-  | "girl"
-  | "santa";
 export type DockPosition = "left" | "bottom" | "right";
 export type DockApps = "all" | "display";
 export type DockDensity = "compact" | "normal" | "spacious";
@@ -197,6 +189,12 @@ export interface Config {
   dockDensity: DockDensity;
   /** Every app, folder and the Trash on the same rounded tile (#195). */
   iconTiles?: boolean;
+  /** Light on the top edge that follows the pointer. */
+  lightFollow?: boolean;
+  /** `#rrggbb` for that light and the launcher's; empty is white. */
+  lightColor?: string;
+  lightStrength?: number;
+  lightSize?: number;
   iconTileStyle?: IconTileStyle;
   explorerIcon?: ExplorerIcon;
   startIcon?: StartIcon;
@@ -330,9 +328,6 @@ export interface Config {
   /** The soft highlight that sweeps across the Dock's glass. */
   dockShimmer?: boolean;
   mascot: boolean;
-  mascotCharacter?: MascotCharacter;
-  mascotAlwaysVisible?: boolean;
-  mascotBreakReminder?: boolean;
   checkUpdates: boolean;
   autoUpdate: boolean;
   language: Language;
@@ -366,8 +361,8 @@ export const logError = (context: string) => (error: unknown) => {
 export const takeSettingsTarget = () =>
   invoke<"weather" | null>("settings_target");
 export const defaultConfig = () => invoke<Config>("default_config");
-export const saveConfig = (patch: Partial<Config>, previewMascot = false) =>
-  invoke<Config>("set_config", { patch, previewMascot });
+export const saveConfig = (patch: Partial<Config>) =>
+  invoke<Config>("set_config", { patch });
 export const getAutostart = () => invoke<boolean>("get_autostart");
 /** Current Windows values for display only; never merge these into Config. */
 export interface WindowsPreferences {

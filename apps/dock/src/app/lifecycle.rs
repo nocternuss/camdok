@@ -540,6 +540,7 @@ pub fn run() -> Result<()> {
         app.sync_taskband();
         app.sync_desktop_corner();
         crate::window_buttons::set_enabled(app.config.window_buttons);
+        app.sync_edge_light();
         // The day's greeting, or a new version's celebration; and again
         // after an unlock (see `on_session_change`).
         app.arm_welcome();

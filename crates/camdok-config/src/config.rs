@@ -249,6 +249,14 @@ pub struct Config {
     pub menu_bar_hidden_items: Vec<BarItem>,
     /// Red, yellow and green buttons over the front window's own ones.
     pub window_buttons: bool,
+    /// Light on the top edge of the screen that follows the pointer.
+    pub light_follow: bool,
+    /// The colour of that light and of the launcher's as `#rrggbb`; empty is
+    /// white.
+    pub light_color: String,
+    /// How bright both are and how far they reach, per cent.
+    pub light_strength: u32,
+    pub light_size: u32,
     /// The grown notch takes the colour of what is playing, as a solid shape,
     /// instead of the theme's material.
     pub menu_bar_island_cover_tint: bool,
@@ -417,6 +425,8 @@ impl Config {
     #[must_use]
     pub fn sanitized(mut self) -> Self {
         self.icon_size = self.icon_size.clamp(ICON_SIZE_RANGE.0, ICON_SIZE_RANGE.1);
+        self.light_strength = self.light_strength.clamp(10, 100);
+        self.light_size = self.light_size.clamp(50, 200);
         self.icon_tile_scale = self
             .icon_tile_scale
             .clamp(ICON_TILE_SCALE_RANGE.0, ICON_TILE_SCALE_RANGE.1);
@@ -649,6 +659,10 @@ impl Default for Config {
             menu_bar_hidden_tabs: vec![NotchTab::Notifications, NotchTab::Clipboard],
             menu_bar_hidden_items: Vec::new(),
             window_buttons: false,
+            light_follow: true,
+            light_color: String::new(),
+            light_strength: 80,
+            light_size: 100,
             menu_bar_island_cover_tint: false,
             menu_bar_island_dark_popups: true,
             menu_bar_island_ai_notices: false,
@@ -680,7 +694,7 @@ impl Default for Config {
             separate_pinned: true,
             bounce_on_open: true,
             dock_shimmer: true,
-            mascot: true,
+            mascot: false,
             mascot_character: MascotCharacter::Santa,
             mascot_always_visible: true,
             mascot_break_reminder: false,

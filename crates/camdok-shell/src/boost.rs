@@ -439,12 +439,18 @@ impl Capture {
 
     /// Waits for sound and adds it to `into`. A paused app sends none.
     fn read(&self, into: &mut Vec<[f32; 2]>) -> Result<()> {
+        // SAFETY: An event of ours.
+        if unsafe { WaitForSingleObject(self.event.0, 100) } != WAIT_OBJECT_0 {
+            return Ok(());
+        }
+        self.take(into)
+    }
+
+    /// Adds what has come so far to `into`.
+    fn take(&self, into: &mut Vec<[f32; 2]>) -> Result<()> {
         // SAFETY: Each buffer is read within the frames Windows reports for it
         // and released before the next one.
         unsafe {
-            if WaitForSingleObject(self.event.0, 100) != WAIT_OBJECT_0 {
-                return Ok(());
-            }
             while self.packets.GetNextPacketSize()? > 0 {
                 let (mut data, mut frames, mut flags) = (std::ptr::null_mut(), 0, 0);
                 self.packets
@@ -578,10 +584,17 @@ fn boost(source: &str, level: &AtomicU32) -> Result<()> {
     let mut output = Output::on(&device)?;
     let mut amplifier = Amplifier::new();
     let (mut sound, mut packets) = (Vec::with_capacity(4 * PACKET), 0u32);
+    // Without it we are only as loud as Windows lets us be.
+    // SAFETY: Always succeeds.
+    let echo = Capture::of(unsafe { GetCurrentProcessId() }).ok();
+    let (mut heard, mut loss) = (Vec::with_capacity(4 * PACKET), Loss::known());
     let hushed = Hushed::new(&session)?;
     // SAFETY: COM calls on live objects.
     unsafe {
         capture.client.Start()?;
+        if let Some(echo) = &echo {
+            echo.client.Start()?;
+        }
         output.client.Start()?;
     }
     loop {
@@ -596,10 +609,16 @@ fn boost(source: &str, level: &AtomicU32) -> Result<()> {
         if percent == 0 && sound.is_empty() {
             break;
         }
+        amplifier.wanted_back = 1.0 / loss.factor;
         if amplifier.run(&mut sound, hushed.before, percent as f32 / 100.0) == Heard::TooLoud {
             hushed.again()?;
         }
         output.play(&sound)?;
+        if let Some(echo) = &echo {
+            heard.clear();
+            echo.take(&mut heard)?;
+            loss.compare(&sound, &heard);
+        }
         packets += 1;
         if packets.is_multiple_of(100) {
             // SAFETY: As above.
@@ -613,6 +632,9 @@ fn boost(source: &str, level: &AtomicU32) -> Result<()> {
     unsafe {
         let _ = output.client.Stop();
         let _ = capture.client.Stop();
+        if let Some(echo) = &echo {
+            let _ = echo.client.Stop();
+        }
     }
     drop(hushed);
     Ok(())
@@ -627,9 +649,80 @@ enum Heard {
     TooLoud,
 }
 
+/// What Windows takes off a sound on its way to the speakers.
+///
+/// Some systems play everything at a fraction of its level (0.21 on the one
+/// this was found on). The app has lost that much before we get its sound, and
+/// ours would lose it once more. So we listen to ourselves and make up for it.
+struct Loss {
+    factor: f32,
+    sent: f64,
+    heard: f64,
+    frames: usize,
+    last: Option<f32>,
+}
+
+/// The factor found last, as bits, so the next start has it at once.
+static KNOWN: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
+
+impl Loss {
+    /// Half a second, so that the way there and back hardly counts.
+    const WINDOW: usize = 50 * PACKET;
+    /// Less than this is a sound that went elsewhere, and making up for it
+    /// would be a bang.
+    const LEAST: f32 = 0.15;
+
+    fn known() -> Self {
+        Self {
+            factor: f32::from_bits(KNOWN.load(Ordering::Relaxed)),
+            sent: 0.0,
+            heard: 0.0,
+            frames: 0,
+            last: None,
+        }
+    }
+
+    fn compare(&mut self, sent: &[[f32; 2]], heard: &[[f32; 2]]) {
+        let power = |sound: &[[f32; 2]]| -> f64 {
+            sound
+                .iter()
+                .map(|[left, right]| f64::from(left * left + right * right))
+                .sum()
+        };
+        self.sent += power(sent);
+        self.heard += power(heard);
+        self.frames += sent.len();
+        if self.frames < Self::WINDOW {
+            return;
+        }
+        let loud_enough = self.sent / self.frames as f64 > 1e-8;
+        let ratio = (self.heard / self.sent.max(f64::MIN_POSITIVE)).sqrt() as f32;
+        (self.sent, self.heard, self.frames) = (0.0, 0.0, 0);
+        let near = |a: f32, b: f32| (a / b - 1.0).abs() < 0.1;
+        // Trusted once two in a row agree.
+        let last = self.last.take();
+        if !loud_enough || !(Self::LEAST..1.2).contains(&ratio) {
+            return;
+        }
+        self.last = Some(ratio);
+        if let Some(last) = last
+            && near(ratio, last)
+        {
+            let both = ((ratio + last) / 2.0).min(1.0);
+            // Small differences are the music's, not Windows'.
+            let step = if near(both, self.factor) { 0.2 } else { 1.0 };
+            self.factor += (both - self.factor) * step;
+            KNOWN.store(self.factor.to_bits(), Ordering::Relaxed);
+        }
+    }
+}
+
 /// Undoes [`HUSH`], adds the gain asked for and limits.
 struct Amplifier {
     gain: f32,
+    /// Makes up for [`Loss`], after the limiter: what is heard has the ceiling.
+    back: f32,
+    wanted_back: f32,
     /// Frames still to be left out, while what comes may be from before the app
     /// was turned down.
     wait: usize,
@@ -643,6 +736,8 @@ impl Amplifier {
     fn new() -> Self {
         Self {
             gain: 0.0,
+            back: 1.0,
+            wanted_back: 1.0,
             wait: Self::WAIT,
             limiter: Limiter::new(),
         }
@@ -672,7 +767,11 @@ impl Amplifier {
             }
             // Reaches a new volume in about 50 ms, without a click.
             self.gain += (wanted - self.gain) * 0.002;
-            *frame = self.limiter.next(frame.map(|part| part / HUSH * self.gain));
+            self.back += (self.wanted_back - self.back) * 0.002;
+            *frame = self
+                .limiter
+                .next(frame.map(|part| part / HUSH * self.gain))
+                .map(|part| part * self.back);
         }
         heard
     }
@@ -772,6 +871,25 @@ mod tests {
         }
         // And it lets go again.
         assert!(limiter.sum / AHEAD as f64 > 0.95);
+    }
+
+    #[test]
+    fn what_windows_takes_off_is_found_and_silence_is_not_mistaken_for_it() {
+        let mut loss = Loss {
+            factor: 1.0,
+            ..Loss::known()
+        };
+        let (sent, quiet) = (tone(PACKET, 0.5), tone(PACKET, 0.5 * 0.21));
+        let silence = vec![[0.0; 2]; PACKET];
+        for _ in 0..200 {
+            loss.compare(&sent, &silence);
+            loss.compare(&silence, &silence);
+        }
+        assert_eq!(loss.factor, 1.0);
+        for _ in 0..200 {
+            loss.compare(&sent, &quiet);
+        }
+        assert!((loss.factor - 0.21).abs() < 0.005, "{}", loss.factor);
     }
 
     #[test]

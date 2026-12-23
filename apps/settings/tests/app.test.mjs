@@ -61,7 +61,7 @@ function fixture(section = "menubar", config = {}, save = async () => { }, galle
   const gallery = section === "gallery";
   const weather = section === "weather";
   const weatherCalls = [];
-  const wallpaperCalls = [], wallpaperPreviews = [], slideshowCalls = [], clockPicks = [], mascotPreviews = [], iconPicks = [];
+  const wallpaperCalls = [], wallpaperPreviews = [], slideshowCalls = [], clockPicks = [], iconPicks = [];
   const browser = {
     addEventListener(event, callback) { assert.ok(!listeners.has(event)); listeners.set(event, callback); },
     removeEventListener(event) { listeners.delete(event); },
@@ -123,7 +123,7 @@ function fixture(section = "menubar", config = {}, save = async () => { }, galle
           }
           case "pick_clock_target": clockPicks.push({ ...args }); return galleryNative.clockTarget ?? null;
           case "default_config": return { ...base, autoHide: false, smartHide: true };
-          case "set_config": calls.push({ ...args.patch }); mascotPreviews.push(args.previewMascot ?? false); return save(args.patch);
+          case "set_config": calls.push({ ...args.patch }); return save(args.patch);
           case "search_status": return { running: true, hotkey: loaded.search.hotkey, dictionary: true };
           case "suspend_search_hotkey": galleryNative.suspends?.push(args.suspend); return;
           default: throw new Error(`Unexpected native call: ${command}`);
@@ -165,7 +165,7 @@ function fixture(section = "menubar", config = {}, save = async () => { }, galle
   }
   function find(predicate) { const node = [...elements(render())].find(predicate); assert.ok(node); return node; }
   return {
-    calls, timers, render, module: (name) => load(path.join(source, name)), themes: nativeWindow.themes, wallpaperCalls, wallpaperPreviews, slideshowCalls, clockPicks, mascotPreviews, iconPicks, weatherCalls,
+    calls, timers, render, module: (name) => load(path.join(source, name)), themes: nativeWindow.themes, wallpaperCalls, wallpaperPreviews, slideshowCalls, clockPicks, iconPicks, weatherCalls,
     external(patch) { Object.assign(loaded, patch); },
     async focus() { listeners.get("focus")?.(); await settle(); },
     async weatherTarget() { settingsTarget = "weather"; nativeEvents.get("settings-navigation")?.(); await settle(); },
@@ -593,13 +593,22 @@ test("with only the notch on screen, settings of the rest of the bar are not off
   assert.equal(row(island, t.menuBarNotchInGames).props.open, true);
 });
 
-test("the see-through launcher offers its light and hides what cannot show in it", () => {
+test("the light has its colour and strength while any light is on", () => {
+  const t = texts.en;
+  for (const [lightFollow, launchLight, shown] of [[true, true, true], [true, false, true], [false, true, true], [false, false, false]]) {
+    const view = fixture("appearance", { lightFollow, search: { ...base.search, style: "launchpad", launchShape: "glass", launchLight } });
+    const open = (label) => [...elements(view.body())].find((node) => node.props.label === label && "open" in node.props).props.open;
+    assert.equal(open(t.launchLight), true);
+    for (const label of [t.lightColor, t.lightStrength, t.lightSize]) assert.equal(open(label), shown);
+  }
+});
+
+test("the see-through launcher hides what cannot show in it", () => {
   const t = texts.en;
   for (const launchShape of [undefined, "glass", "grid", "watch"]) {
     const view = fixture("searchSection", { search: { ...base.search, style: "launchpad", launchShape } });
     const open = (label) => [...elements(view.render())].find((node) => node.props.label === label && "open" in node.props).props.open;
     const glass = launchShape === undefined || launchShape === "glass";
-    assert.equal(open(t.launchLight), glass);
     assert.equal(open(glass ? t.launchGlassBlur : t.searchBlur), true);
     assert.equal(open(t.searchBackgroundDim), !glass);
     assert.equal(open(t.launchNames), launchShape !== "watch");
@@ -1014,78 +1023,6 @@ test("reset selects the new intelligent default without changing pinned apps", a
     assert.equal(view.calls.at(-1).autoHide, false);
     assert.equal(view.calls.at(-1).smartHide, true);
     assert.ok(!("pinned" in view.calls.at(-1)));
-  } finally { unmount(); }
-});
-
-test("Santa is the default mascot, all saved choices stay available, and the picker follows visibility", async () => {
-  const picker = (view) => [...elements(view.body())].find((node) =>
-    node.props.label === texts.en.mascotCharacter && "value" in node.props);
-  const off = fixture("dock", { mascot: false, mascotCharacter: undefined });
-  const unmountOff = await off.mount();
-  try {
-    // Folded away (inert) while the mascot is off.
-    const folded = [...elements(off.body())].find((node) =>
-      node.props.label === texts.en.mascotCharacter && "open" in node.props);
-    assert.equal(folded.props.open, false);
-  } finally { unmountOff(); }
-  const view = fixture("dock", { mascot: true, mascotCharacter: undefined });
-  const unmount = await view.mount();
-  try {
-    assert.equal(picker(view).props.columns, 4);
-    assert.equal(picker(view).props.value, "santa");
-    assert.deepEqual(picker(view).props.options.map((option) => option.value), ["santa", "crab", "cat", "fox", "capybara", "mochi", "girl"]);
-    // The break reminder is off unless chosen.
-    const reminder = [...elements(view.body())].find((node) =>
-      node.props.label === texts.en.mascotBreak && "checked" in node.props);
-    assert.equal(reminder.props.checked, false);
-    const companion = [...elements(view.body())].find((node) =>
-      node.props.label === texts.en.mascotAlwaysVisible && "checked" in node.props);
-    // On by default, as in the dock.
-    assert.equal(companion.props.checked, true);
-    view.change(texts.en.mascotCharacter, "cat");
-    view.change(texts.en.mascotAlwaysVisible, false);
-    view.change(texts.en.mascotBreak, true);
-    view.fire(32);
-    await settle();
-    assert.deepEqual(view.calls, [{ mascotCharacter: "cat", mascotAlwaysVisible: false, mascotBreakReminder: true }]);
-  } finally { unmount(); }
-});
-
-test("mascot selections and reselects request one preview of the latest choice only", async () => {
-  const view = fixture("dock", { mascot: true, mascotCharacter: "crab" });
-  const unmount = await view.mount();
-  try {
-    assert.deepEqual(view.mascotPreviews, [], "opening Settings must not play a preview");
-    view.change(texts.en.mascotCharacter, "cat");
-    view.change(texts.en.mascotCharacter, "santa");
-    view.fire(32); await settle();
-    assert.deepEqual(view.calls, [{ mascotCharacter: "santa" }]);
-    assert.deepEqual(view.mascotPreviews, [true]);
-    const picker = [...elements(view.body())].find((node) =>
-      node.props.label === texts.en.mascotCharacter && "onReselect" in node.props);
-    picker.props.onReselect("santa");
-    view.fire(32); await settle();
-    assert.deepEqual(view.mascotPreviews, [true, true]);
-    view.change(texts.en.mascotBreak, true);
-    view.fire(32); await settle();
-    assert.deepEqual(view.mascotPreviews, [true, true, false]);
-  } finally { unmount(); }
-});
-
-test("a failed mascot save retries its preview with the newer selected character", async () => {
-  let fail = true;
-  const view = fixture("dock", { mascot: true, mascotCharacter: "crab" }, async () => {
-    if (fail) throw new Error("fixture write failure");
-  });
-  const unmount = await view.mount();
-  try {
-    view.change(texts.en.mascotCharacter, "cat");
-    view.fire(32); await settle();
-    fail = false;
-    view.change(texts.en.mascotCharacter, "girl");
-    view.fire(32); await settle();
-    assert.deepEqual(view.calls, [{ mascotCharacter: "cat" }, { mascotCharacter: "girl" }]);
-    assert.deepEqual(view.mascotPreviews, [true, true]);
   } finally { unmount(); }
 });
 

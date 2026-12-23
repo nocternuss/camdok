@@ -22,6 +22,7 @@ mod clips;
 mod clock;
 mod desktop_corner;
 mod drop;
+mod edge_light;
 mod edge_watch;
 mod flight;
 mod launch_card;
