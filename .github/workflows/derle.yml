@@ -111,7 +111,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Tests
         run: |
-          cargo test -p camdok-config -p camdok-core -p camdok
+          cargo test --no-fail-fast -p camdok-config -p camdok-core -p camdok
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test -p camdok-shell -- switches tiles background overflow_layout boost sample
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

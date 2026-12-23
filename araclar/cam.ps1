@@ -83,7 +83,7 @@ function Point-At($x, $y) { foreach ($i in 6..0) { [void][Fare]::SetCursorPos($x
 function Push-At($x, $y) { Point-At $x $y; [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 1 }
 if (-not $Oyun) {
 Save-Shot '0-once'
-Point-At 560 3; Save-Shot '0-isik'; Point-At 700 30; Save-Shot '0-isik-uzak'
+Point-At 560 3; Save-Shot '0-isik'; Point-At 700 30; Save-Shot '0-isik-uzak'; Point-At 790 3; Save-Shot '0-isik-centik'
 [void][Fare]::SetCursorPos(960, 1000); Start-Sleep 1; Save-Shot '0-isik-sondu'
 Open-Cold; Save-Motion '1-ilk-acilis' 3500; Start-Sleep 1; Save-Shot '1-panel'
 "kapat $(Switch-Pad)"; Save-Motion '1-kapanis' 900; Start-Sleep 1

@@ -223,10 +223,10 @@ fn the_menu_bar_stays_visible_unless_another_mode_is_chosen() -> Result<(), serd
 }
 
 #[test]
-fn santa_is_enabled_by_default_without_replacing_saved_mascot_choices()
+fn the_mascot_is_off_by_default_without_replacing_saved_mascot_choices()
 -> Result<(), serde_json::Error> {
     assert_eq!(Config::default().mascot_character, MascotCharacter::Santa);
-    assert!(Config::default().mascot);
+    assert!(!Config::default().mascot);
     assert!(!Config::default().mascot_break_reminder);
     let saved: Config = serde_json::from_str(r#"{"mascot":false,"mascotCharacter":"crab"}"#)?;
     assert!(!saved.mascot);

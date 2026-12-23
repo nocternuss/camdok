@@ -609,7 +609,7 @@ impl Default for Config {
             show_running: true,
             show_downloads: true,
             pin_explorer: true,
-            magnified_size: 77,
+            magnified_size: 54,
             genie: true,
             genie_speed: GenieSpeed::Fast,
             show_minimized: false,

@@ -57,6 +57,8 @@ const CEILING: f32 = 0.89;
 const AHEAD: usize = 240;
 /// 10 ms of sound, what Windows hands over at a time.
 const PACKET: usize = 480;
+/// What is kept in front of the speakers.
+const CUSHION: usize = 2 * PACKET;
 
 /// One app being made louder. Dropped, the app sounds as before.
 pub struct Booster {
@@ -510,11 +512,19 @@ impl Output {
     fn play(&mut self, sound: &[[f32; 2]]) -> Result<()> {
         self.waiting.extend(sound);
         // Behind by more than this, the picture of a video would run ahead.
-        let late = self.waiting.len().saturating_sub(4 * PACKET);
+        let late = self.waiting.len().saturating_sub(2 * PACKET);
         self.waiting.drain(..late);
         // SAFETY: Only the frames asked for are written, then handed over.
         unsafe {
-            let free = self.room - self.client.GetCurrentPadding()?.min(self.room);
+            let ahead = self.client.GetCurrentPadding()?;
+            if ahead == 0 && !self.waiting.is_empty() {
+                // Nothing left to play, or not begun. Packets come a little
+                // early or late, and without this each late one is a gap.
+                for _ in 0..CUSHION {
+                    self.waiting.push_front([0.0; 2]);
+                }
+            }
+            let free = self.room - ahead.min(self.room);
             let frames = (free as usize).min(self.waiting.len());
             if frames == 0 {
                 return Ok(());
@@ -720,7 +730,8 @@ impl Loss {
 /// Undoes [`HUSH`], adds the gain asked for and limits.
 struct Amplifier {
     gain: f32,
-    /// Makes up for [`Loss`], after the limiter: what is heard has the ceiling.
+    /// Makes up for [`Loss`], before the limiter: should Windows stop taking
+    /// that off, what we send is still within the ceiling.
     back: f32,
     wanted_back: f32,
     /// Frames still to be left out, while what comes may be from before the app
@@ -768,10 +779,8 @@ impl Amplifier {
             // Reaches a new volume in about 50 ms, without a click.
             self.gain += (wanted - self.gain) * 0.002;
             self.back += (self.wanted_back - self.back) * 0.002;
-            *frame = self
-                .limiter
-                .next(frame.map(|part| part / HUSH * self.gain))
-                .map(|part| part * self.back);
+            let louder = self.gain * self.back / HUSH;
+            *frame = self.limiter.next(frame.map(|part| part * louder));
         }
         heard
     }
@@ -890,6 +899,16 @@ mod tests {
             loss.compare(&sent, &quiet);
         }
         assert!((loss.factor - 0.21).abs() < 0.005, "{}", loss.factor);
+    }
+
+    #[test]
+    fn making_up_for_windows_never_goes_over_the_ceiling() {
+        let mut amplifier = Amplifier::new();
+        amplifier.wanted_back = 4.7;
+        let mut sound = tone(48_000, 0.9 * HUSH);
+        amplifier.run(&mut sound, 1.0, 3.0);
+        assert!(peak(&sound) <= CEILING);
+        assert!(peak(&sound[40_000..]) > 0.8 * CEILING);
     }
 
     #[test]

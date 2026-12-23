@@ -596,6 +596,7 @@ impl App {
                 eprintln!("camdok: barra superior: {error:#}");
             }
         }
+        crate::edge_light::set_bar(self.menubar.as_ref().map(|bar| bar.window()));
         self.sync_menu_bar_displays();
         self.apply_edge_settings();
     }

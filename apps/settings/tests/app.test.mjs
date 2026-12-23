@@ -27,7 +27,7 @@ const texts = Object.fromEntries(["en", "es", "fr", "de", "zh", "hi", "ar", "bn"
 ]));
 const base = {
   language: "en", menuBar: true, smartHide: false,
-  iconSize: 48, magnifiedSize: 77,
+  iconSize: 48, magnifiedSize: 54,
   magnification: true, dockPosition: "bottom", genie: true, genieSpeed: "normal",
   dockDensity: "normal", dockAutoHideSpeed: "fast", showStart: true,
   showTrash: true, pinExplorer: true,
