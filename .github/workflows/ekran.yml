@@ -29,6 +29,9 @@ jobs:
           path: camdok
           run-id: ${{ inputs.calisma }}
           github-token: ${{ github.token }}
+      # Without speakers there is no volume to show.
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+        if: inputs.betik == 'ekran'
       - name: Pictures
         shell: powershell
         env:

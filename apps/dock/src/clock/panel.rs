@@ -71,6 +71,8 @@ impl Default for Countdown {
 impl Countdown {
     pub fn press(&mut self, action: Action) {
         match action {
+            // Not drawn while it runs.
+            Action::Less | Action::More if self.until.is_some() => {}
             Action::Less => self.minutes = (self.minutes - STEP).max(SHORTEST),
             Action::More => self.minutes = (self.minutes + STEP).min(LONGEST),
             Action::Count => {
@@ -437,6 +439,8 @@ mod tests {
         assert!(!countdown.ended());
         countdown.press(Action::Count);
         assert!(countdown.left() > Some(Duration::from_secs(239 * 60)));
+        countdown.press(Action::Less);
+        assert_eq!(countdown.minutes, LONGEST);
         assert!(!countdown.ended());
         countdown.until = Some(Instant::now());
         assert!(countdown.ended() && !countdown.ended());

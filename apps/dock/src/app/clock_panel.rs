@@ -14,6 +14,18 @@ use windows::Win32::{
 
 pub(super) const OPEN: u32 = WM_APP + 115;
 
+/// Both halves of a point, also on a monitor left of the first one.
+fn pack(x: i32, y: i32) -> isize {
+    (i64::from(x as u32) | i64::from(y) << 32) as isize
+}
+
+fn unpack(at: isize) -> POINT {
+    POINT {
+        x: at as i32,
+        y: (at as i64 >> 32) as i32,
+    }
+}
+
 /// The clock of the menu bar `source` was clicked; it is at `x`, `y`.
 pub(crate) fn signal(source: HWND, x: i32, y: i32) {
     // SAFETY: Posting two numbers to our own window.
@@ -22,18 +34,14 @@ pub(crate) fn signal(source: HWND, x: i32, y: i32) {
             Some(HWND(MAIN_WINDOW.load(Ordering::Relaxed) as *mut _)),
             OPEN,
             WPARAM(source.0 as usize),
-            LPARAM((x as i64 | i64::from(y) << 32) as isize),
+            LPARAM(pack(x, y)),
         );
     }
 }
 
 impl App {
     pub(super) fn clock_panel_from_bar(&mut self, at: isize) -> Result<()> {
-        let at = POINT {
-            x: at as i32,
-            y: (at as i64 >> 32) as i32,
-        };
-        self.toggle_clock_panel(None, at)
+        self.toggle_clock_panel(None, unpack(at))
     }
 
     /// Over `card`, or under `at` in the menu bar.
@@ -148,6 +156,17 @@ impl App {
                     let _ = KillTimer(Some(self.input), CLOCK_PANEL_TIMER);
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_click_keeps_its_place_on_every_monitor() {
+        for (x, y) in [(0, 0), (1900, 12), (-1200, 14), (300, -1066), (-5, -7)] {
+            let at = super::unpack(super::pack(x, y));
+            assert_eq!((at.x, at.y), (x, y));
         }
     }
 }

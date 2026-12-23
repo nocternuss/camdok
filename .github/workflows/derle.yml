@@ -134,3 +134,17 @@ jobs:
           name: ses-testi
           path: ses
           retention-days: 3
+
+  # The tests that need speakers, with a quiet tone to make louder.
+  ses:
+    needs: testler
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+      - uses: actions/download-artifact@v4
+        with:
+          name: ses-testi
+          path: ses
+      - run: ./araclar/ses.ps1 -Test ses/ses-testi.exe

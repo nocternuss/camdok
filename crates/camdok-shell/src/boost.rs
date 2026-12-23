@@ -171,6 +171,38 @@ struct Lift {
     most: f32,
 }
 
+/// Where the level of raised speakers is written down, for after a crash:
+/// before, as we left them, and which.
+fn lift_note() -> Option<PathBuf> {
+    note().map(|path| path.with_file_name("boost-speakers"))
+}
+
+fn parse_lift(text: &str) -> Option<(f32, f32, &str)> {
+    let mut parts = text.trim_end().splitn(3, '\t');
+    let before: f32 = parts.next()?.parse().ok()?;
+    let now: f32 = parts.next()?.parse().ok()?;
+    (before.is_finite() && before <= now).then_some((before, now, parts.next()?))
+}
+
+/// Turns speakers down that a run of ours which crashed left turned up.
+fn restore_speakers() {
+    let Some(path) = lift_note() else { return };
+    let Ok(text) = fs::read_to_string(&path) else { return };
+    if let Some((before, now, id)) = parse_lift(&text) {
+        let Ok((device, _)) = speakers().and_then(|found| {
+            // Others now: these keep their note until they are back.
+            if found.1 == id { Ok(found) } else { Err(failed("other speakers")) }
+        }) else {
+            return;
+        };
+        if let Ok(mut lift) = Lift::of(&device, id) {
+            (lift.before, lift.now) = (before, now);
+            drop(lift);
+        }
+    }
+    let _ = fs::remove_file(path);
+}
+
 impl Lift {
     fn of(device: &IMMDevice, id: &str) -> Result<Self> {
         // SAFETY: COM calls on live objects and values of ours.
@@ -203,13 +235,23 @@ impl Lift {
             self.before = unsafe { self.volume.GetMasterVolumeLevel()? };
         }
         let (level, rest) = lifted(self.before, self.most, percent);
+        self.write(level)?;
         // SAFETY: As above.
         unsafe {
             self.volume.SetMasterVolumeLevel(level, std::ptr::null())?;
             // Speakers have steps: this is where they really are.
             self.now = self.volume.GetMasterVolumeLevel()?;
         }
+        self.write(self.now)?;
         Ok(rest)
+    }
+
+    /// Louder than asked for is not to outlast us, so without a note we do not.
+    fn write(&self, now: f32) -> Result<()> {
+        let text = format!("{}\t{now}\t{}", self.before, self.device);
+        lift_note()
+            .and_then(|path| fs::write(path, text).ok())
+            .ok_or_else(|| failed("the level of the speakers could not be written down"))
     }
 }
 
@@ -221,6 +263,9 @@ impl Drop for Lift {
             unsafe {
                 let _ = self.volume.SetMasterVolumeLevel(self.before, std::ptr::null());
             }
+        }
+        if let Some(path) = lift_note() {
+            let _ = fs::remove_file(path);
         }
     }
 }
@@ -593,13 +638,15 @@ fn restore_sessions() {
 /// Puts back the volume of apps a Camdok that crashed had turned down. Without a
 /// note, which is nearly always, this only looks for one file.
 pub fn restore() {
-    if note().is_none_or(|path| !path.exists()) {
+    if [note(), lift_note()].iter().flatten().all(|path| !path.exists()) {
         return;
     }
     let _ = std::thread::spawn(|| {
         // SAFETY: This thread's own COM apartment.
         unsafe {
             if CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() {
+                // Before the apps are heard at their own volume again.
+                restore_speakers();
                 restore_sessions();
                 CoUninitialize();
             }
@@ -1076,7 +1123,7 @@ fn boost(source: &Source, level: &AtomicU32, lift: &mut Option<Lift>) -> Result<
     // Without it we are only as loud as Windows lets us be.
     // SAFETY: Always succeeds.
     let echo = Capture::of(unsafe { GetCurrentProcessId() }).ok();
-    let (mut heard, mut loss) = (Vec::with_capacity(4 * PACKET), Loss::known());
+    let (mut heard, mut loss) = (Vec::with_capacity(4 * PACKET), Loss::known(&device_id));
     // SAFETY: COM calls on live objects.
     unsafe {
         if let Some(echo) = &echo {
@@ -1187,6 +1234,8 @@ enum Heard {
 /// this was found on). The app has lost that much before we get its sound, and
 /// ours would lose it once more. So we listen to ourselves and make up for it.
 struct Loss {
+    /// The speakers it is of.
+    device: String,
     factor: f32,
     sent: f64,
     heard: f64,
@@ -1194,8 +1243,17 @@ struct Loss {
     last: Option<f32>,
 }
 
-/// The factor found last, as bits, so the next start has it at once.
-static KNOWN: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
+/// The factor found last and for which speakers, so the next start has it at
+/// once. Others may lose nothing, and making up for it there would be a bang.
+fn loss_note() -> Option<PathBuf> {
+    note().map(|path| path.with_file_name("boost-loss"))
+}
+
+fn parse_loss(text: &str, device: &str) -> Option<f32> {
+    let (factor, id) = text.trim_end().split_once('\t')?;
+    let factor: f32 = factor.parse().ok()?;
+    (id == device && (Loss::LEAST..=1.0).contains(&factor)).then_some(factor)
+}
 
 impl Loss {
     /// Half a second, so that the way there and back hardly counts.
@@ -1204,9 +1262,17 @@ impl Loss {
     /// would be a bang.
     const LEAST: f32 = 0.15;
 
-    fn known() -> Self {
+    fn known(device: &str) -> Self {
+        let factor = loss_note()
+            .and_then(|path| fs::read_to_string(path).ok())
+            .and_then(|text| parse_loss(&text, device));
+        Self::new(device, factor.unwrap_or(1.0))
+    }
+
+    fn new(device: &str, factor: f32) -> Self {
         Self {
-            factor: f32::from_bits(KNOWN.load(Ordering::Relaxed)),
+            device: device.to_owned(),
+            factor,
             sent: 0.0,
             heard: 0.0,
             frames: 0,
@@ -1242,9 +1308,14 @@ impl Loss {
         {
             let both = ((ratio + last) / 2.0).min(1.0);
             // Small differences are the music's, not Windows'.
-            let step = if near(both, self.factor) { 0.2 } else { 1.0 };
-            self.factor += (both - self.factor) * step;
-            KNOWN.store(self.factor.to_bits(), Ordering::Relaxed);
+            if near(both, self.factor) {
+                self.factor += (both - self.factor) * 0.2;
+            } else {
+                self.factor = both;
+                if let Some(path) = loss_note() {
+                    let _ = fs::write(path, format!("{both}\t{}", self.device));
+                }
+            }
         }
     }
 }
@@ -1529,10 +1600,7 @@ mod tests {
 
     #[test]
     fn what_windows_takes_off_is_found_and_silence_is_not_mistaken_for_it() {
-        let mut loss = Loss {
-            factor: 1.0,
-            ..Loss::known()
-        };
+        let mut loss = Loss::new("", 1.0);
         let (sent, quiet) = (tone(PACKET, 0.5), tone(PACKET, 0.5 * 0.21));
         let silence = vec![[0.0; 2]; PACKET];
         for _ in 0..200 {
@@ -1559,11 +1627,12 @@ mod tests {
     #[test]
     fn the_mixer_turned_up_by_hand_is_silence_not_a_bang() {
         let mut amplifier = Amplifier::new();
-        amplifier.run(&mut tone(48_000, 0.5 * HUSH), 1.0, 3.0);
+        let mut before = tone(48_000, 0.2 * HUSH);
+        amplifier.run(&mut before, 1.0, 3.0);
         let mut sound = tone(PACKET, 0.8);
         assert_eq!(amplifier.run(&mut sound, 1.0, 3.0), Heard::TooLoud);
         // What was under way before comes out, and nothing after it.
-        assert!(peak(&sound) <= CEILING);
+        assert!(peak(&sound) <= 1.01 * peak(&before[40_000..]));
         assert!(peak(&sound[AHEAD + 30..]) == 0.0);
     }
 
@@ -1590,6 +1659,78 @@ mod tests {
         drop(booster);
         println!("stopped in {} ms", since.elapsed().as_millis());
         assert!(read_note().is_empty(), "the volume was not put back");
+    }
+
+    /// As above: the slider of an app sets the app's own volume, also while it is
+    /// held down to be made louder.
+    #[test]
+    #[ignore = "plays sound"]
+    fn an_apps_own_volume_is_set_and_kept_through_a_boost() {
+        let source = std::env::var("BOOST_SOURCE").unwrap_or_default();
+        // SAFETY: This thread's own COM apartment, for the whole test.
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let mixer = || {
+            let (device, _) = speakers().expect("speakers");
+            let found = find(&device, &source).expect("an app that plays");
+            // SAFETY: A plain query of a live COM object.
+            unsafe { found[0].volume.GetMasterVolume() }.expect("its volume")
+        };
+        let before = mixer();
+        let app = AppVolume::of(&source).expect("an app that plays");
+        app.set_percent(40);
+        assert_eq!(app.get(), Some((40, false)));
+        assert!((mixer() - 0.4).abs() < 0.01);
+
+        let booster = Booster::start(Source::App(source.clone()), 300);
+        std::thread::sleep(Duration::from_secs(1));
+        assert!(mixer() < 0.05, "not turned down");
+        assert_eq!(app.get(), Some((40, false)), "shows how far it is held down");
+        app.set_percent(60);
+        std::thread::sleep(Duration::from_millis(500));
+        assert_eq!(app.get(), Some((60, false)));
+        assert!(mixer() < 0.05, "let go by the slider");
+        drop(booster);
+        assert!((mixer() - 0.6).abs() < 0.01, "{} after it", mixer());
+        app.set_percent((before * 100.0).round() as u8);
+    }
+
+    /// As above: speakers left turned up by a crash are turned down again.
+    #[test]
+    #[ignore = "plays sound"]
+    fn raised_speakers_are_put_back_after_a_crash() {
+        // SAFETY: As above.
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let (device, id) = speakers().expect("speakers");
+        let mut lift = Lift::of(&device, &id).expect("their volume");
+        // SAFETY: A plain call on a live COM object.
+        unsafe { lift.volume.SetMasterVolumeLevelScalar(0.3, std::ptr::null()) }.expect("set");
+        let first = lift.before;
+        let volume = lift.volume.clone();
+        // SAFETY: As above.
+        let level = || unsafe { volume.GetMasterVolumeLevel() }.expect("level");
+        let start = level();
+        lift.now = start;
+        lift.before = start;
+        lift.to(150).expect("raised");
+        assert!(level() > start + 1.0, "not raised");
+        std::mem::forget(lift);
+        restore();
+        assert!((level() - start).abs() < 0.4, "{} from {start}", level());
+        assert!(lift_note().is_some_and(|path| !path.exists()));
+        // SAFETY: As above.
+        let _ = unsafe { volume.SetMasterVolumeLevel(first, std::ptr::null()) };
+    }
+
+    #[test]
+    fn notes_are_only_for_the_speakers_they_name() {
+        assert_eq!(parse_lift("-8.5\t-0.5\t{0.0}.{a}"), Some((-8.5, -0.5, "{0.0}.{a}")));
+        assert_eq!(parse_lift("-0.5\t-8.5\tx"), None);
+        assert_eq!(parse_lift("NaN\t0\tx"), None);
+        assert_eq!(parse_lift("-8.5"), None);
+        assert_eq!(parse_loss("0.21\ta", "a"), Some(0.21));
+        assert_eq!(parse_loss("0.21\ta", "b"), None);
+        assert_eq!(parse_loss("0.001\ta", "a"), None);
+        assert_eq!(parse_loss("", "a"), None);
     }
 
     #[test]
