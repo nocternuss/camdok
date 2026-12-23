@@ -236,7 +236,7 @@ impl MenuBar {
 
     /// Finds the player the music card shows in Windows' mixer. Other tabs, and
     /// a player without sound of its own, have the volume of the speakers.
-    pub(super) fn sync_player_volume(&mut self, look: &Look) {
+    pub(super) fn sync_player_volume(&mut self, look: &super::Look) {
         let name = (look.panel == Some(Island::Music))
             .then(|| super::hub::song(look).and_then(super::hub::player_name))
             .flatten();

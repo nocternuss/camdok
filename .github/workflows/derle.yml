@@ -85,6 +85,15 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Says in a minute or two what does not compile.
+  denetim:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --tests -p camdok-shell -p camdok-config -p camdok
+
   panel-testleri:
     runs-on: windows-latest
     timeout-minutes: 20
