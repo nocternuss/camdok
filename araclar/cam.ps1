@@ -97,13 +97,15 @@ Push-At 586 262; Save-Shot '4-tur'; Push-At 586 262
 "kapat $(Switch-Pad)"; Start-Sleep 6
 Get-Process camdok* | ForEach-Object { "kapaninca $($_.Id) $([math]::Round($_.PrivateMemorySize64 / 1MB, 1)) MB" }
 # A process started with the list and the icons already on disk.
-Get-Process camdok | Where-Object Id -ne $dok.Id | Stop-Process -Force; Start-Sleep 2
 Open-Cold; Save-Motion '7-soguk-acilis' 2400; Start-Sleep 2; Save-Shot '7-soguk'
 "kapat $(Switch-Pad)"; Start-Sleep 2
 $ayar = Get-Content "$dizin\config.json" -Raw | ConvertFrom-Json
 $ayar.search | Add-Member launchNames $false -Force
 [IO.File]::WriteAllText("$dizin\config.json", ($ayar | ConvertTo-Json -Depth 8)); Start-Sleep 4
 Open-Cold; Start-Sleep 4; Point-At 960 560; Save-Shot '8-adsiz'; "kapat $(Switch-Pad)"; Start-Sleep 1
+# Opened again just as the closed one ends.
+foreach ($i in 1..4) { Start-Sleep -Milliseconds (2300 + 250 * $i); Open-Cold; Start-Sleep 3; "yeniden $i kapat $(Switch-Pad)" }
+Start-Sleep 7; "kalan surec $(@(Get-Process camdok).Count)"
 } else {
 # As a game: full screen, no border.
 $pencere = "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object Windows.Forms.Form; `$f.FormBorderStyle = 'None'; `$f.WindowState = 'Maximized'; `$f.BackColor = 'DarkGreen'; `$f.Text = 'Oyun'; [void]`$f.ShowDialog()"
@@ -117,3 +119,4 @@ Stop-Process -Id $p.Id
 Get-Process camdok* | ForEach-Object { "$($_.Name) $($_.Id) $([math]::Round($_.PrivateMemorySize64 / 1MB, 1)) MB" }
 Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 25 -Encoding utf8
 Stop-Process -Id $arka.Id
+"cokme sayisi $(@(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000 } -ErrorAction SilentlyContinue | Where-Object Message -match 'camdok').Count)"

@@ -370,6 +370,10 @@ pub fn run(dock_id: u32, open: bool) -> Result<()> {
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
         }
+        // Left to the end of the thread, it went after Windows had stopped the
+        // drawing threads it waits for, and every close was a crash.
+        let app = APP.with(|cell| cell.take());
+        drop(app);
     }
     Ok(())
 }

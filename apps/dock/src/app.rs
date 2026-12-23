@@ -236,6 +236,8 @@ const HIDE_TIMER: usize = 6;
 const HIDE_DELAY_MS: u32 = 300;
 /// By when a full screen app is in front again once the launcher has gone.
 const BOW_OUT_MS: u32 = 600;
+/// How long nothing may be in front before the dock takes full screen as over.
+const NO_FRONT_MS: u32 = 120;
 /// Looks again at a leave reported while the pointer is over the dock (see
 /// `App::on_tracked_mouse_leave`). The shortest timer Windows allows.
 const LEAVE_TIMER: usize = 19;
@@ -879,6 +881,8 @@ pub(crate) struct App {
     /// Since when the dock slides away with the launcher, back under a full
     /// screen app.
     bows_out: Option<Instant>,
+    /// Nothing was in front at the last look (see `update_fullscreen`).
+    no_front: bool,
     /// Since when the dock's window is kept out of view while it moves to
     /// another display (see `App::reveal_dock`).
     moving_since: Option<Instant>,

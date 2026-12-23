@@ -1,9 +1,12 @@
 //! Red, yellow and green buttons for the window in front.
 //!
-//! Windows has no way to restyle another app's caption buttons, so one small
-//! window of ours sits on top of them and passes the clicks on. Nothing is
-//! injected into the app. It only follows the front window: the others keep
-//! their own buttons until they come forward.
+//! Windows has no way to restyle another app's caption buttons, so the app's own
+//! title bar is drawn on over them (see `plate`) with one small window of ours
+//! on top, which passes the clicks on. Nothing is injected into the app. It only
+//! follows the front window: the others keep their own buttons until they come
+//! forward. So does an app that does not tell where its buttons are.
+
+mod plate;
 
 use std::cell::RefCell;
 
@@ -29,7 +32,7 @@ use windows::{
             },
             WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_STYLE, GetClassNameW, GetWindowLongW,
-                GetWindowRect, GetWindowThreadProcessId, HTCLOSE, HWND_TOPMOST, IDC_ARROW, IsIconic,
+                GetWindowRect, GetWindowThreadProcessId, HTCLOSE, HTHELP, HTMAXBUTTON, HTMINBUTTON, HWND_TOPMOST, IDC_ARROW, IsIconic,
                 IsWindowVisible, IsZoomed, KillTimer, LoadCursorW, MA_NOACTIVATE, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
                 RegisterClassW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SW_HIDE,
                 SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SetTimer, SetWindowPos, ShowWindow,
@@ -43,12 +46,14 @@ use windows::{
     core::w,
 };
 
+use plate::Plate;
+
 const CLASS: windows::core::PCWSTR = w!("CamdokWindowButtons");
-const COLOUR_TIMER: usize = 1;
+const COLUMN_TIMER: usize = 1;
 const WM_NCMOUSELEAVE: u32 = 0x02A2;
-/// The title bar fades to its active colour, so look again a bit later, and
-/// then every now and then: apps change theme and turn pages.
-const COLOUR_CHECKS: [u32; 4] = [120, 220, 600, 2000];
+/// An app that has just opened or turned a page may still be drawing its title
+/// bar, so the empty place in it is looked for again.
+const COLUMN_CHECKS: [u32; 3] = [250, 700, 2000];
 
 const RED: [u8; 3] = [255, 95, 87];
 const YELLOW: [u8; 3] = [254, 188, 46];
@@ -58,9 +63,6 @@ const OFF: [u8; 3] = [98, 98, 102];
 const RADIUS: f32 = 6.5;
 const STEP: f32 = 21.0;
 const MARGIN: f32 = 18.0;
-/// Room of the three buttons in apps that draw their own (Electron, Chrome).
-const DRAWN_WIDTH: f32 = 138.0;
-const DRAWN_HEIGHT: f32 = 32.0;
 /// Discord and Zed report the usual 146 by 30 to Windows, but their toolkit
 /// draws three buttons of 36 in a taller bar, and it answers only for where
 /// the pointer is, so it cannot be asked (see `measure`).
@@ -69,8 +71,8 @@ const SLIM_WIDTH: f32 = 108.0;
 const SLIM_HEIGHT: f32 = 33.0;
 /// The corners Windows 11 gives a window that is not maximized.
 const CORNER: f32 = 8.0;
-/// How much of the title bar beside the buttons is looked at for its colour.
-const BESIDE: f32 = 24.0;
+/// How much of the title bar beside the buttons is searched for an empty place.
+const BESIDE: f32 = 40.0;
 /// Not quite see-through: Windows lets clicks fall through what is.
 const CLEAR: u32 = 0x0100_0000;
 
@@ -87,24 +89,30 @@ struct Spot {
     /// Close, minimize, maximize. Only close when there is no room for more.
     works: [bool; 3],
     count: usize,
-    /// Of the window's own border inside `rect`: its width at the top and at
-    /// the right, and the middle of its rounded corner. None when maximized.
-    border: Option<(i32, i32, POINT)>,
+    /// The whole window with its unseen borders, and the part that shows.
+    whole: RECT,
+    visible: RECT,
+    zoomed: bool,
 }
 
 struct Buttons {
     hwnd: HWND,
+    plate: Plate,
     spot: Option<Spot>,
-    /// Of the title bar, row by row.
-    colours: Vec<[u8; 3]>,
+    /// The empty place in the title bar, left of the buttons by this much.
+    /// None if it is full: the app keeps its own buttons then.
+    column: Option<i32>,
     checks: usize,
     hover: bool,
     pressed: Option<usize>,
     /// The last window looked up, and whether to leave it alone.
     skipped: (isize, bool),
-    /// How tall the front window's own buttons are, and for which state of it.
-    tall: Option<(isize, bool, i32)>,
+    /// Room of the front window's own buttons, and for which state of it.
+    room: Option<(isize, bool, Room)>,
 }
+
+/// Width and height of an app's own buttons, from its top right corner.
+type Room = (i32, i32);
 
 /// Turns the buttons on or off.
 pub fn set_enabled(on: bool) {
@@ -130,9 +138,9 @@ pub fn refresh() {
     with(Buttons::follow_front);
 }
 
-/// The card over the front window is gone: its colour can be read now.
+/// The card over the front window is gone: its title bar can be seen now.
 pub fn uncovered() {
-    with(Buttons::check_colour);
+    with(Buttons::check_column);
 }
 
 /// `window` moved or changed size.
@@ -182,13 +190,14 @@ impl Buttons {
         };
         Ok(Self {
             hwnd,
+            plate: Plate::create()?,
             spot: None,
-            colours: Vec::new(),
+            column: None,
             checks: 0,
             hover: false,
             pressed: None,
             skipped: (0, true),
-            tall: None,
+            room: None,
         })
     }
 
@@ -208,7 +217,7 @@ impl Buttons {
         let next = if self.skipped.1 {
             None
         } else {
-            spot(front, &mut self.tall)
+            spot(front, &mut self.room)
         };
         if next == self.spot {
             return;
@@ -216,71 +225,124 @@ impl Buttons {
         let Some(next) = next else {
             self.spot = None;
             self.pressed = None;
+            self.hide();
             // SAFETY: Our own window.
             unsafe {
-                let _ = ShowWindow(self.hwnd, SW_HIDE);
-                let _ = KillTimer(Some(self.hwnd), COLOUR_TIMER);
+                let _ = KillTimer(Some(self.hwnd), COLUMN_TIMER);
             }
             return;
         };
+        let size = |rect: RECT| (rect.right - rect.left, rect.bottom - rect.top);
         let same_look = self.spot.is_some_and(|old| {
-            let size = |rect: RECT| (rect.right - rect.left, rect.bottom - rect.top);
-            Spot {
-                rect: next.rect,
-                ..old
-            } == next
+            (old.window, old.zoomed, old.scale, old.works, old.count)
+                == (next.window, next.zoomed, next.scale, next.works, next.count)
                 && size(old.rect) == size(next.rect)
         });
         self.spot = Some(next);
         if same_look {
-            // SAFETY: Our own window.
-            unsafe {
-                let _ = SetWindowPos(
-                    self.hwnd,
-                    Some(HWND_TOPMOST),
-                    next.rect.left,
-                    next.rect.top,
-                    0,
-                    0,
-                    SWP_NOSIZE | SWP_NOACTIVATE,
-                );
-            }
+            self.show();
             return;
         }
         self.hover = false;
         self.pressed = None;
-        if let Some(colours) = colours_beside(&next) {
-            self.colours = colours;
-        }
-        self.paint();
+        // Until it can be seen, the place right beside the buttons.
+        self.column = find_column(&next).unwrap_or(Some(3));
         self.checks = 0;
+        self.paint();
+        self.show();
         // SAFETY: Our own window and timer.
         unsafe {
-            let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
-            // With the pointer already on the old buttons, the app would
-            // never learn that it left and keep them lit.
-            let _ = PostMessageW(
-                Some(HWND(next.window as *mut _)),
-                WM_NCMOUSELEAVE,
-                WPARAM(0),
-                LPARAM(0),
-            );
-            SetTimer(Some(self.hwnd), COLOUR_TIMER, COLOUR_CHECKS[0], None);
+            SetTimer(Some(self.hwnd), COLUMN_TIMER, COLUMN_CHECKS[0], None);
         }
     }
 
-    fn check_colour(&mut self) {
-        self.checks += 1;
-        if let Some(&wait) = COLOUR_CHECKS.get(self.checks) {
-            // SAFETY: Our own window and timer; the last one keeps coming.
-            unsafe { SetTimer(Some(self.hwnd), COLOUR_TIMER, wait, None) };
+    /// Puts the title bar over the app's buttons and ours on top of it, or
+    /// neither where that cannot be done.
+    fn show(&mut self) {
+        let Some(spot) = self.spot else { return };
+        let Some(beside) = self.column else {
+            self.hide();
+            return;
+        };
+        let (width, height) = (
+            spot.rect.right - spot.rect.left,
+            spot.rect.bottom - spot.rect.top,
+        );
+        let (line, radius) = if spot.zoomed {
+            (0, 0)
+        } else {
+            let line = (spot.rect.right - spot.visible.right + spot.scale.round() as i32).max(0);
+            (line, (CORNER * spot.scale).round() as i32)
+        };
+        let look = plate::Look {
+            window: spot.window,
+            rect: spot.rect,
+            whole: spot.whole,
+            visible: spot.visible,
+            column: spot.rect.left - beside,
+            bands: plate::bands(width, height, line, radius),
+        };
+        // SAFETY: Our own window.
+        let shown = unsafe {
+            SetWindowPos(
+                self.hwnd,
+                Some(HWND_TOPMOST),
+                spot.rect.left,
+                spot.rect.top,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOACTIVATE,
+            )
         }
-        if let Some(spot) = &self.spot
-            && let Some(colours) = colours_beside(spot)
-            && colours != self.colours
+        .map_err(Into::into)
+        .and_then(|()| self.plate.show(look, self.hwnd));
+        if let Err(error) = shown {
+            camdok_shell::log::line(&format!("pencere düğmeleri: {error:#}"));
+            self.hide();
+            return;
+        }
+        // SAFETY: Our own window; the message only tells the app that the
+        // pointer left. With the pointer on the old buttons when ours come, it
+        // would never learn that and keep them lit.
+        unsafe {
+            if !IsWindowVisible(self.hwnd).as_bool() {
+                let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+                let _ = PostMessageW(
+                    Some(HWND(spot.window as *mut _)),
+                    WM_NCMOUSELEAVE,
+                    WPARAM(0),
+                    LPARAM(0),
+                );
+            }
+        }
+    }
+
+    fn hide(&mut self) {
+        self.plate.hide();
+        // SAFETY: Our own window.
+        unsafe {
+            let _ = ShowWindow(self.hwnd, SW_HIDE);
+        }
+    }
+
+    fn check_column(&mut self) {
+        self.checks += 1;
+        // SAFETY: Our own window and timer.
+        unsafe {
+            match COLUMN_CHECKS.get(self.checks) {
+                Some(&wait) => {
+                    SetTimer(Some(self.hwnd), COLUMN_TIMER, wait, None);
+                }
+                None => {
+                    let _ = KillTimer(Some(self.hwnd), COLUMN_TIMER);
+                }
+            }
+        }
+        if let Some(column) = self.spot.as_ref().and_then(find_column)
+            && column != self.column
         {
-            self.colours = colours;
-            self.paint();
+            self.column = column;
+            self.show();
         }
     }
 
@@ -290,7 +352,7 @@ impl Buttons {
             spot.rect.right - spot.rect.left,
             spot.rect.bottom - spot.rect.top,
         );
-        let pixels = draw(spot, &self.colours, self.hover);
+        let pixels = draw(spot, self.hover);
         if let Err(error) = show_pixels(self.hwnd, spot.rect, width, height, &pixels) {
             camdok_shell::log::line(&format!("pencere düğmeleri: {error:#}"));
         }
@@ -355,11 +417,12 @@ fn leave_alone(pid: u32) -> bool {
         })
 }
 
-/// How far down from `top` the window says its close button reaches. Browsers
-/// report 30 px to Windows and draw 41, and only this question gets the truth.
-fn measure(hwnd: HWND, x: i32, top: i32, scale: f32) -> Option<i32> {
-    let closes = |down: i32| {
-        let y = top + down;
+/// Where the window says its own buttons are, from the top right corner of what
+/// shows of it. Browsers report 30 px to Windows and draw 41, and apps that draw
+/// their own report nothing, but both have to answer this question right.
+fn measure(hwnd: HWND, corner: POINT, scale: f32) -> Option<Room> {
+    let at = |left: i32, down: i32| {
+        let (x, y) = (corner.x - left, corner.y + down);
         let point = (y as u16 as u32) << 16 | x as u16 as u32;
         let mut answer = 0usize;
         // SAFETY: A read-only question with a time limit, so a hung app
@@ -375,9 +438,15 @@ fn measure(hwnd: HWND, x: i32, top: i32, scale: f32) -> Option<i32> {
                 Some(&mut answer),
             )
         };
-        sent.0 != 0 && answer == HTCLOSE as usize
+        if sent.0 == 0 { 0 } else { answer as u32 }
     };
-    reach((12.0 * scale) as i32, (64.0 * scale) as i32, closes)
+    let px = |dips: f32| (dips * scale) as i32;
+    let (inside, middle) = (px(20.0), px(14.0));
+    let height = reach(px(12.0), px(64.0), |down| at(inside, down) == HTCLOSE)?;
+    let width = reach(inside, px(260.0), |left| {
+        matches!(at(left, middle), HTCLOSE | HTMAXBUTTON | HTMINBUTTON | HTHELP)
+    })?;
+    Some((width, height))
 }
 
 /// The first step from `from` on where `inside` stops holding.
@@ -397,7 +466,7 @@ fn reach(from: i32, to: i32, inside: impl Fn(i32) -> bool) -> Option<i32> {
     Some(first_out)
 }
 
-fn spot(front: isize, tall: &mut Option<(isize, bool, i32)>) -> Option<Spot> {
+fn spot(front: isize, room: &mut Option<(isize, bool, Room)>) -> Option<Spot> {
     let hwnd = HWND(front as *mut _);
     if hwnd.is_invalid() || tracker::is_desktop(hwnd) || tracker::is_launcher(hwnd) {
         return None;
@@ -433,52 +502,42 @@ fn spot(front: isize, tall: &mut Option<(isize, bool, i32)>) -> Option<Spot> {
     if tracker::foreground_is_fullscreen(screen) {
         return None;
     }
-    let slim = is_slim(hwnd);
-    let native = caption.right > caption.left && caption.bottom > caption.top;
-    let mut rect = if slim {
-        RECT {
-            left: visible.right - (SLIM_WIDTH * scale).round() as i32,
-            top: visible.top,
-            right: visible.right,
-            bottom: visible.top + (SLIM_HEIGHT * scale).round() as i32,
-        }
-    } else if native {
-        RECT {
-            left: whole.left + caption.left,
-            top: whole.top + caption.top,
-            right: whole.left + caption.right,
-            bottom: whole.top + caption.bottom,
-        }
-    } else if has(WS_THICKFRAME.0 | WS_MINIMIZEBOX.0) {
-        RECT {
-            left: visible.right - (DRAWN_WIDTH * scale).round() as i32,
-            top: visible.top,
-            right: visible.right,
-            bottom: visible.top + (DRAWN_HEIGHT * scale).round() as i32,
-        }
-    } else {
-        return None;
-    };
     // SAFETY: Read-only query.
     let zoomed = unsafe { IsZoomed(hwnd).as_bool() };
-    let known = tall.filter(|&(window, state, _)| (window, state) == (front, zoomed));
-    let height = known.map(|(_, _, height)| height).or_else(|| {
-        if slim {
-            return None;
+    let native = caption.right > caption.left && caption.bottom > caption.top;
+    let corner = POINT {
+        x: visible.right,
+        y: visible.top,
+    };
+    let known = room.filter(|&(window, state, _)| (window, state) == (front, zoomed));
+    let measured = if is_slim(hwnd) {
+        let px = |dips: f32| (dips * scale).round() as i32;
+        Some((px(SLIM_WIDTH), px(SLIM_HEIGHT)))
+    } else if let Some((_, _, known)) = known {
+        Some(known)
+    } else {
+        let measured = measure(hwnd, corner, scale);
+        if let Some(measured) = measured {
+            *room = Some((front, zoomed, measured));
         }
-        let x = visible.right - (20.0 * scale) as i32;
-        let height = measure(hwnd, x, visible.top, scale)?;
-        *tall = Some((front, zoomed, height));
-        Some(height)
-    });
-    if let Some(height) = height {
-        rect.bottom = rect.bottom.max(visible.top + height);
-    }
-    // Nothing of the old buttons may show beside ours, and they are at the
-    // edge even where the app reports a bit less.
-    if zoomed || visible.right - rect.right <= (CORNER * scale) as i32 {
-        rect.right = visible.right;
-    }
+        measured
+    };
+    let rect = match measured {
+        Some((width, height)) => RECT {
+            left: visible.right - width,
+            top: visible.top,
+            right: visible.right,
+            bottom: visible.top + height,
+        },
+        None if native => RECT {
+            left: whole.left + caption.left,
+            top: visible.top,
+            right: visible.right,
+            bottom: whole.top + caption.bottom,
+        },
+        // It has none, or does not tell: better left alone than half covered.
+        None => return None,
+    };
     let rect = clip(rect, visible)?;
     let width = (rect.right - rect.left) as f32;
     Some(Spot {
@@ -487,18 +546,9 @@ fn spot(front: isize, tall: &mut Option<(isize, bool, i32)>) -> Option<Spot> {
         scale,
         works: [true, has(WS_MINIMIZEBOX.0), has(WS_MAXIMIZEBOX.0)],
         count: if width >= 90.0 * scale { 3 } else { 1 },
-        border: (!zoomed).then(|| {
-            let line = scale.round() as i32;
-            let corner = (CORNER * scale).round() as i32;
-            (
-                (visible.top + line - rect.top).max(0),
-                (rect.right - visible.right + line).max(0),
-                POINT {
-                    x: visible.right - corner - rect.left,
-                    y: visible.top + corner - rect.top,
-                },
-            )
-        }),
+        whole,
+        visible,
+        zoomed,
     })
 }
 
@@ -519,14 +569,16 @@ fn clip(rect: RECT, to: RECT) -> Option<RECT> {
     (rect.right - rect.left >= 16 && rect.bottom - rect.top >= 16).then_some(rect)
 }
 
-/// The title bar's colours, read just left of the buttons.
-fn colours_beside(spot: &Spot) -> Option<Vec<[u8; 3]>> {
+/// The empty place in the title bar, by how far left of the buttons it is. The
+/// inner None means there is none, the outer one that it cannot be seen now.
+fn find_column(spot: &Spot) -> Option<Option<i32>> {
     if crate::launch_card::flying() {
         return None;
     }
     let width = (BESIDE * spot.scale) as i32;
     let height = spot.rect.bottom - spot.rect.top;
-    sample::row_backgrounds(spot.rect.left - width - 2, spot.rect.top, width, height)
+    let column = sample::empty_column(spot.rect.left - width - 1, spot.rect.top, width, height)?;
+    Some(column.map(|column| width + 1 - column))
 }
 
 /// Middle of button `index`, red first.
@@ -541,28 +593,11 @@ fn centre(spot: &Spot, index: usize) -> (f32, f32) {
 }
 
 /// 32-bit pixels, top row first.
-fn draw(spot: &Spot, backs: &[[u8; 3]], hover: bool) -> Vec<u32> {
+fn draw(spot: &Spot, hover: bool) -> Vec<u32> {
     let width = (spot.rect.right - spot.rect.left).max(0) as usize;
     let height = (spot.rect.bottom - spot.rect.top).max(0) as usize;
-    // The title bar goes on over the old buttons, whatever state they are in.
-    // Only the window's border is as good as clear, and still takes the clicks.
+    // Around the circles the plate below shows, but the clicks stay here.
     let mut pixels = vec![CLEAR; width * height];
-    let back = |y: usize| backs.get(y).or(backs.last()).copied().unwrap_or_default();
-    let (top, right, corner) = spot.border.unwrap_or_default();
-    let round = CORNER * spot.scale - top.max(right) as f32;
-    for y in top.max(0) as usize..height {
-        for x in 0..width.saturating_sub(right.max(0) as usize) {
-            let across = x as f32 + 0.5 - corner.x as f32;
-            let above = corner.y as f32 - y as f32 - 0.5;
-            let outside = spot.border.is_some()
-                && across > 0.0
-                && above > 0.0
-                && across.hypot(above) > round;
-            if !outside {
-                pixels[y * width + x] = pack(back(y));
-            }
-        }
-    }
     let radius = RADIUS * spot.scale;
     for index in 0..spot.count {
         let colour = if spot.works[index] {
@@ -586,7 +621,7 @@ fn draw(spot: &Spot, backs: &[[u8; 3]], hover: bool) -> Vec<u32> {
                         .clamp(0.0, 1.0);
                     ink = mix(ink, ink.map(|part| part / 3), mark);
                 }
-                pixels[y as usize * width + x as usize] = pack(mix(back(y as usize), ink, inside));
+                pixels[y as usize * width + x as usize] = pack(ink, inside);
             }
         }
     }
@@ -614,8 +649,10 @@ fn mix(from: [u8; 3], to: [u8; 3], amount: f32) -> [u8; 3] {
     })
 }
 
-fn pack([red, green, blue]: [u8; 3]) -> u32 {
-    u32::from_be_bytes([255, red, green, blue])
+/// A pixel as layered windows take it: the colour already times its opacity.
+fn pack(colour: [u8; 3], opacity: f32) -> u32 {
+    let [red, green, blue] = mix([0; 3], colour, opacity);
+    u32::from_be_bytes([(opacity * 255.0).round().max(1.0) as u8, red, green, blue])
 }
 
 fn show_pixels(hwnd: HWND, rect: RECT, width: i32, height: i32, pixels: &[u32]) -> Result<()> {
@@ -720,7 +757,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
                 }
             });
         }
-        WM_TIMER if w.0 == COLOUR_TIMER => with(Buttons::check_colour),
+        WM_TIMER if w.0 == COLUMN_TIMER => with(Buttons::check_column),
         // SAFETY: Everything else is standard.
         _ => return unsafe { DefWindowProcW(hwnd, msg, w, l) },
     }
@@ -732,51 +769,45 @@ mod tests {
     use super::*;
 
     fn wide(count: usize) -> Spot {
-        let width = if count == 3 { 138 } else { 46 };
+        let rect = RECT {
+            left: 100,
+            top: 0,
+            right: if count == 3 { 238 } else { 146 },
+            bottom: 30,
+        };
         Spot {
             window: 1,
-            rect: RECT {
-                left: 100,
-                top: 0,
-                right: 100 + width,
-                bottom: 30,
-            },
+            rect,
             scale: 1.0,
             works: [true, true, false],
             count,
-            border: Some((1, 1, POINT { x: width - 8, y: 8 })),
+            whole: rect,
+            visible: rect,
+            zoomed: false,
         }
     }
 
     #[test]
     fn buttons_go_red_yellow_green_and_grey_out_what_the_window_cannot_do() {
         let spot = wide(3);
-        let pixels = draw(&spot, &[[10; 3], [20; 3]], false);
+        let pixels = draw(&spot, false);
         let at = |index| {
             let (x, y) = centre(&spot, index);
             pixels[y as usize * 138 + x as usize]
         };
-        assert_eq!(at(0), pack(RED));
-        assert_eq!(at(1), pack(YELLOW));
-        assert_eq!(at(2), pack(OFF));
+        assert_eq!(at(0), pack(RED, 1.0));
+        assert_eq!(at(1), pack(YELLOW, 1.0));
+        assert_eq!(at(2), pack(OFF, 1.0));
         assert!(centre(&spot, 0).0 < centre(&spot, 2).0);
-        // All of the old buttons is covered, down to the last row and up to
-        // the window's border and its round corner.
-        assert_eq!(pixels[138], pack([20; 3]));
-        assert_eq!(pixels[29 * 138 + 136], pack([20; 3]));
-        assert_eq!(pixels[29 * 138 + 137], CLEAR);
-        assert_eq!((pixels[0], pixels[138 + 136]), (CLEAR, CLEAR));
-        // Maximized, there is no border to spare.
-        let full = Spot { border: None, ..spot };
-        assert!(!draw(&full, &[[10; 3]], false).contains(&CLEAR));
+        // No colour of ours around them, and the clicks still land there.
+        assert_eq!((pixels[0], pixels[15 * 138 + 20]), (CLEAR, CLEAR));
     }
 
     #[test]
     fn a_dialog_with_only_a_close_button_gets_only_the_red_one() {
-        let spot = wide(1);
-        let pixels = draw(&spot, &[[255; 3]], false);
-        assert!(pixels.contains(&pack(RED)));
-        assert!(!pixels.contains(&pack(YELLOW)));
+        let pixels = draw(&wide(1), false);
+        assert!(pixels.contains(&pack(RED, 1.0)));
+        assert!(!pixels.contains(&pack(YELLOW, 1.0)));
     }
 
     #[test]

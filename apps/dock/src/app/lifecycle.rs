@@ -312,6 +312,7 @@ pub fn run() -> Result<()> {
             smart_hidden: false,
             peek_until: None,
             bows_out: None,
+            no_front: false,
             moving_since: None,
             roster,
             tracker: WindowTracker::default(),

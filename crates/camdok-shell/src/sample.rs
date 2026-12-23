@@ -1,4 +1,4 @@
-//! The colours of what is on screen, read from a few pixels.
+//! The colour of what is on screen, read from one row of pixels.
 
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleDC, CreateDIBSection,
@@ -9,14 +9,44 @@ use windows::Win32::Graphics::Gdi::{
 /// `None` if Windows does not give the pixels (locked session, for one).
 #[must_use]
 pub fn row_color(x: i32, y: i32, width: i32) -> Option<[u8; 3]> {
-    read(x, y, width, 1, |pixels| dominant(pixels).map(|(color, _)| color))
+    read(x, y, width, 1, dominant)
 }
 
-/// The background of each row of a block of the screen, top to bottom, as if
-/// nothing stood on it. `None` as in `row_color`.
+/// The column of a block of the screen with nothing drawn on it, counted from
+/// `x`; of several, the one furthest right. The inner `None` means that every
+/// column has something on it, the outer one is as in `row_color`.
 #[must_use]
-pub fn row_backgrounds(x: i32, y: i32, width: i32, height: i32) -> Option<Vec<[u8; 3]>> {
-    read(x, y, width, height, |pixels| backgrounds(pixels, width as usize))
+pub fn empty_column(x: i32, y: i32, width: i32, height: i32) -> Option<Option<i32>> {
+    let wide = usize::try_from(width).ok()?;
+    read(x, y, width, height, |pixels| Some(plain_column(pixels, wide)))
+        .map(|column| column.and_then(|column| i32::try_from(column).ok()))
+}
+
+/// A title bar may end in a line and the page may start above the buttons'
+/// lower edge, but an icon or a letter changes colour more often than that.
+fn plain_column(pixels: &[u32], width: usize) -> Option<usize> {
+    const CHANGES: usize = 3;
+    let differs = |a: u32, b: u32| {
+        let (a, b) = (a.to_le_bytes(), b.to_le_bytes());
+        (0..3).any(|part| a[part].abs_diff(b[part]) > 12)
+    };
+    let changes = |column: usize| {
+        let rows = pixels.len() / width;
+        (1..rows)
+            .filter(|row| {
+                differs(
+                    pixels[(row - 1) * width + column],
+                    pixels[row * width + column],
+                )
+            })
+            .count()
+    };
+    (0..width)
+        .rev()
+        .map(|column| (changes(column), column))
+        .min_by_key(|(changes, _)| *changes)
+        .filter(|(changes, _)| *changes <= CHANGES)
+        .map(|(_, column)| column)
 }
 
 fn read<T>(
@@ -74,40 +104,9 @@ pub fn is_light([r, g, b]: [u8; 3]) -> bool {
     299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b) > 150_000
 }
 
-/// A row keeps a colour of its own where a line crosses it or where the bar has
-/// ended, above or below. Between rows of the bar's colour, whatever is wider
-/// than a line is an icon.
-fn backgrounds(pixels: &[u32], width: usize) -> Option<Vec<[u8; 3]>> {
-    const LINE: usize = 2;
-    let (bar, _) = dominant(pixels)?;
-    let alike = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 12);
-    let mut rows: Vec<[u8; 3]> = pixels
-        .chunks_exact(width)
-        .map(|row| match dominant(row) {
-            Some((color, share)) if share >= 0.8 => color,
-            _ => bar,
-        })
-        .collect();
-    let mut from = 0;
-    while from < rows.len() {
-        let other = !alike(rows[from], bar);
-        let run = rows[from..]
-            .iter()
-            .take_while(|row| !alike(**row, bar) == other)
-            .count();
-        let inside = from > 0 && from + run < rows.len();
-        if other && inside && run > LINE {
-            rows[from..from + run].fill(bar);
-        }
-        from += run;
-    }
-    Some(rows)
-}
-
-/// The average of the largest group of alike pixels (`0x00RRGGBB`) and its
-/// share of them all: text and icons on a title bar do not shift the colour of
-/// its background.
-fn dominant(pixels: &[u32]) -> Option<([u8; 3], f32)> {
+/// The average of the largest group of alike pixels (`0x00RRGGBB`): text and
+/// icons on a title bar do not shift the colour of its background.
+fn dominant(pixels: &[u32]) -> Option<[u8; 3]> {
     let mut groups = std::collections::HashMap::<u32, (u32, [u32; 3])>::new();
     for pixel in pixels {
         let [b, g, r, _] = pixel.to_le_bytes();
@@ -120,10 +119,7 @@ fn dominant(pixels: &[u32]) -> Option<([u8; 3], f32)> {
     groups
         .into_iter()
         .max_by_key(|(key, (count, _))| (*count, *key))
-        .map(|(_, (count, sums))| {
-            let share = count as f32 / pixels.len() as f32;
-            (sums.map(|sum| (sum / count) as u8), share)
-        })
+        .map(|(_, (count, sums))| sums.map(|sum| (sum / count) as u8))
 }
 
 #[cfg(test)]
@@ -134,8 +130,8 @@ mod tests {
     fn the_background_wins_over_what_is_drawn_on_it() {
         let mut row = vec![0x0020_2124; 90];
         row.extend([0x00FF_FFFF; 10]);
-        assert_eq!(dominant(&row).map(|(color, _)| color), Some([0x20, 0x21, 0x24]));
-        assert_eq!(dominant(&[]).map(|(color, _)| color), None);
+        assert_eq!(dominant(&row), Some([0x20, 0x21, 0x24]));
+        assert_eq!(dominant(&[]), None);
     }
 
     #[test]
@@ -146,21 +142,22 @@ mod tests {
     }
 
     #[test]
-    fn a_bar_goes_on_under_icons_but_ends_where_it_ends() {
-        let (bar, line, page, icon) = (0x20_20_21, 0x60_60_60, 0xff_ff_ff, 0xc0_30_20);
-        let mut pixels = Vec::new();
+    fn the_empty_column_is_beside_the_icons_not_on_them() {
+        const WIDE: usize = 6;
+        let mut pixels = vec![0x0020_2021; WIDE * 30];
         for row in 0..30 {
-            let color = match row {
-                8..16 => icon,
-                24 => line,
-                25.. => page,
-                _ => bar,
-            };
-            pixels.extend([color; 24]);
+            for column in 0..WIDE {
+                // A line under the bar, then the page.
+                if row >= 26 {
+                    pixels[row * WIDE + column] = if row == 26 { 0x0060_6060 } else { 0 };
+                } else if column != 3 && row % 4 == 0 {
+                    pixels[row * WIDE + column] = 0x00FF_FFFF;
+                }
+            }
         }
-        let rows = backgrounds(&pixels, 24).unwrap_or_default();
-        assert_eq!(rows.len(), 30);
-        assert!(rows[..24].iter().all(|row| *row == [0x20, 0x20, 0x21]));
-        assert_eq!((rows[24], rows[29]), ([0x60; 3], [0xff; 3]));
+        assert_eq!(plain_column(&pixels, WIDE), Some(3));
+        assert_eq!(plain_column(&[0x0020_2021; 60], WIDE), Some(5));
+        let busy: Vec<u32> = (0..60).map(|at| if at / WIDE % 2 == 0 { 0 } else { 0xFFFFFF }).collect();
+        assert_eq!(plain_column(&busy, WIDE), None);
     }
 }

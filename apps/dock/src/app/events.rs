@@ -77,6 +77,17 @@ fn queue_backdrop_refresh(hwnd: HWND) {
     }
 }
 
+/// Another window came to the front. If the app is busy the timer looks later,
+/// so that the bars never stay as they were for the window before.
+fn front_changed() {
+    if app_busy() {
+        // SAFETY: A timer on our own window.
+        unsafe { SetTimer(Some(main_window()), FULLSCREEN_TIMER, SYNC_DELAY_MS, None) };
+    } else {
+        with_app("ventana activa", App::on_foreground_changed);
+    }
+}
+
 pub(super) unsafe extern "system" fn on_win_event(
     _hook: HWINEVENTHOOK,
     event: u32,
@@ -114,7 +125,7 @@ pub(super) unsafe extern "system" fn on_win_event(
             with_app("barra de tareas oculta", App::leave_hidden_taskbar);
         } else if !tracker::is_switch_transient(hwnd) {
             LAST_FRONT.store(hwnd.0 as isize, Ordering::Relaxed);
-            with_app("ventana activa", App::on_foreground_changed);
+            front_changed();
         }
         crate::window_buttons::refresh();
     } else if event == EVENT_OBJECT_LOCATIONCHANGE {
@@ -1325,7 +1336,7 @@ pub(super) unsafe extern "system" fn wndproc(
             // Changing the foreground window does not change the app list; it
             // can only enter or exit full-screen mode.
             HSHELL_WINDOWACTIVATED | HSHELL_RUDEAPPACTIVATED => {
-                with_app("ventana activa", App::on_foreground_changed);
+                front_changed();
             }
             // Terminals and browsers retitle their windows many times a minute.
             // The dock shows no titles, so only a window it does not list yet

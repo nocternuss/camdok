@@ -20,6 +20,8 @@ public static class Fare {
   public struct R { public int l, t, r, b; }
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
+  public static void Changed() { PostMessage((IntPtr)0xffff, RegisterWindowMessage("Camdok.ConfigChanged"), IntPtr.Zero, IntPtr.Zero); }
   public static void Max(bool on) { ShowWindowAsync(GetForegroundWindow(), on ? 3 : 9); }
   public static void Right() { mouse_event(8, 0, 0, 0, IntPtr.Zero); mouse_event(16, 0, 0, 0, IntPtr.Zero); }
   public static bool Minimize(string t) { return ShowWindowAsync(FindWindow(null, t), 6); }
@@ -59,7 +61,7 @@ function Save-Motion($ad, $sure = 1600) {
 $dizin = "$env:APPDATA\Camdok"
 New-Item -ItemType Directory -Force $dizin | Out-Null
 $ayar = @{ language = 'tr'; appearance = 'black'; menuBarAppearance = 'black'; windowButtons = $false; autoHide = $true; weather = $false }
-function Save-Settings { [IO.File]::WriteAllText("$dizin\config.json", ($ayar | ConvertTo-Json)) }
+function Save-Settings { [IO.File]::WriteAllText("$dizin\config.json", ($ayar | ConvertTo-Json)); [Fare]::Changed() }
 Save-Settings; Start-Process "$Program\camdok.exe"; Start-Sleep 9
 # The corner of the front window, four times its size.
 function Save-Corner($ad) {
@@ -85,4 +87,9 @@ function Test-App($ad) {
 }
 Start-Process notepad; Start-Sleep 3; Test-App 'not'
 Start-Process explorer 'C:\Windows'; Start-Sleep 3; Test-App 'gezgin'
-Start-Process msedge '--no-first-run', 'about:blank'; Start-Sleep 6; Test-App 'edge'
+Start-Process msedge '--no-first-run', '--window-position=300,200', '--window-size=1000,700', 'about:blank'; Start-Sleep 6; Test-App 'edge'
+Start-Process chrome '--no-first-run', '--no-default-browser-check', '--window-position=300,200', '--window-size=1000,700', 'about:blank'; Start-Sleep 6; Test-App 'chrome'
+# Only a close button.
+$pencere = "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object Windows.Forms.Form; `$f.MinimizeBox = `$false; `$f.MaximizeBox = `$false; `$f.Text = 'Kutu'; [void]`$f.ShowDialog()"
+Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', $pencere; Start-Sleep 5; Test-App 'kutu'
+Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 12 -Encoding utf8

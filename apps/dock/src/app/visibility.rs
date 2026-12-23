@@ -30,6 +30,7 @@ use crate::{
 
 use super::{
     App, BOW_OUT_MS, DOCK_MOVED, EDGE_TIMER, FULLSCREEN_RECHECK_MS, FULLSCREEN_TIMER, HIDE_DELAY_MS,
+    NO_FRONT_MS,
     HIDE_TIMER, HOVER_OMEGA, millis,
 };
 
@@ -826,6 +827,18 @@ impl App {
                 self.place_windows()?;
             }
         }
+        // While the focus goes from one full-screen app to the next nothing is in
+        // front for a moment, and the dock flashed. Look again before it shows.
+        if self.fullscreen
+            && !fullscreen
+            && front == 0
+            && !std::mem::replace(&mut self.no_front, true)
+        {
+            // SAFETY: Existing timer on the dock input window.
+            unsafe { SetTimer(Some(self.input), FULLSCREEN_TIMER, NO_FRONT_MS, None) };
+            return Ok(());
+        }
+        self.no_front = false;
         if fullscreen != self.fullscreen {
             camdok_shell::log::line(&format!(
                 "{} por pantalla completa (al frente: {})",
