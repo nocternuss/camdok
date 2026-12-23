@@ -15,10 +15,11 @@
 //! schema change), there are simply no such badges.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ffi::{CString, c_char, c_int, c_void},
     sync::{
         Arc, Mutex, PoisonError,
+        atomic::{AtomicI64, Ordering},
         mpsc::{self, RecvTimeoutError},
     },
     thread::{self, JoinHandle},
@@ -26,12 +27,13 @@ use std::{
 };
 
 use windows::{
+    UI::Notifications::ToastNotificationManager,
     Win32::{
         Foundation::{HMODULE, HWND, LPARAM, WPARAM},
         System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW},
         UI::WindowsAndMessaging::PostMessageW,
     },
-    core::{PCSTR, w},
+    core::{HSTRING, PCSTR, w},
 };
 
 /// How often the thread asks whether the database changed.
@@ -480,11 +482,12 @@ impl Database {
 
     fn recent(&self, limit: usize) -> Option<Vec<Toast>> {
         const TICKS_PER_MINUTE: i64 = 600_000_000;
-        let now = now_filetime();
+        let (now, cleared) = (now_filetime(), cleared());
         let sql = format!(
             "SELECT h.PrimaryId, n.Payload, n.ArrivalTime FROM Notification n \
              JOIN NotificationHandler h ON h.RecordId = n.HandlerId \
              WHERE n.Type = 'toast' AND (n.ExpiryTime = 0 OR n.ExpiryTime > {now}) \
+             AND n.ArrivalTime > {cleared} \
              ORDER BY n.ArrivalTime DESC LIMIT {limit}"
         );
         let mut toasts = Vec::new();
@@ -508,10 +511,11 @@ impl Database {
 
     /// Active (non-expired) toast notifications currently in Notification Center.
     fn toasts(&self) -> Option<ToastSummary> {
-        let now = now_filetime();
+        let (now, cleared) = (now_filetime(), cleared());
         let sql = format!(
             "SELECT COUNT(*), COALESCE(MAX(Id), 0) FROM Notification \
-             WHERE Type = 'toast' AND (ExpiryTime = 0 OR ExpiryTime > {now})"
+             WHERE Type = 'toast' AND (ExpiryTime = 0 OR ExpiryTime > {now}) \
+             AND ArrivalTime > {cleared}"
         );
         let mut summary = ToastSummary::default();
         self.query(&sql, |database, statement| {
@@ -525,6 +529,49 @@ impl Database {
         })?;
         Some(summary)
     }
+}
+
+/// Until when notifications were cleared, as a FILETIME; -1 is not read yet.
+static CLEARED: AtomicI64 = AtomicI64::new(-1);
+
+fn cleared_file() -> Option<std::path::PathBuf> {
+    let root = std::env::var_os("LOCALAPPDATA")?;
+    Some(std::path::Path::new(&root).join("Camdok").join("notifications-cleared"))
+}
+
+fn cleared() -> i64 {
+    let known = CLEARED.load(Ordering::Relaxed);
+    if known >= 0 {
+        return known;
+    }
+    let read = cleared_file()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|text| text.trim().parse().ok())
+        // One from the future, after the clock was put back, would hide all.
+        .filter(|at| (0..=now_filetime()).contains(at))
+        .unwrap_or(0);
+    CLEARED.store(read, Ordering::Relaxed);
+    read
+}
+
+/// Clears the list, and Windows' own as far as the apps in it allow.
+pub fn clear() {
+    let apps: HashSet<String> = recent(200).into_iter().map(|toast| toast.app).collect();
+    let now = now_filetime();
+    CLEARED.store(now, Ordering::Relaxed);
+    if let Some(path) = cleared_file() {
+        let _ = std::fs::write(path, now.to_string());
+    }
+    let _ = std::thread::Builder::new()
+        .name("clear notifications".into())
+        .spawn(move || {
+            let Ok(history) = ToastNotificationManager::History() else { return };
+            for app in apps {
+                if let Err(error) = history.ClearWithId(&HSTRING::from(app.as_str())) {
+                    crate::log::line(&format!("bildirim temizleme: {app}: {error}"));
+                }
+            }
+        });
 }
 
 /// Current UTC time as a Windows FILETIME (100-ns ticks since 1601-01-01).

@@ -43,16 +43,28 @@ impl Layout {
         requested: f32,
         has_data: bool,
     ) -> Option<Self> {
+        let size = (400.0, if has_data { 496.0 } else { 188.0 });
+        Self::beside(anchor, screen, Some(edge), requested, size)
+    }
+    /// On the side of `anchor` away from the Dock at `edge`; without one, under
+    /// the menu bar.
+    pub fn beside(
+        anchor: RECT,
+        screen: RECT,
+        edge: Option<DockEdge>,
+        requested: f32,
+        (width, height): (f32, f32),
+    ) -> Option<Self> {
         if !requested.is_finite() || requested <= 0.0 {
             return None;
         }
-        let (width, height) = (400.0_f32, if has_data { 496.0_f32 } else { 188.0 });
         // Fit into the space away from the Dock, not the whole screen.
         // Otherwise a short/high-DPI display clamps the panel over its card.
         let (room_width, room_height) = match edge {
-            DockEdge::Bottom => (screen.right - screen.left, anchor.top - screen.top),
-            DockEdge::Left => (screen.right - anchor.right, screen.bottom - screen.top),
-            DockEdge::Right => (anchor.left - screen.left, screen.bottom - screen.top),
+            None => (screen.right - screen.left, screen.bottom - anchor.bottom),
+            Some(DockEdge::Bottom) => (screen.right - screen.left, anchor.top - screen.top),
+            Some(DockEdge::Left) => (screen.right - anchor.right, screen.bottom - screen.top),
+            Some(DockEdge::Right) => (anchor.left - screen.left, screen.bottom - screen.top),
         };
         let scale = requested
             .min(room_width as f32 / (width + 24.0))
@@ -66,9 +78,10 @@ impl Layout {
             (10.0 * scale).round() as i32,
         );
         let (x, y) = match edge {
-            DockEdge::Bottom => ((anchor.left + anchor.right - w) / 2, anchor.top - gap - h),
-            DockEdge::Left => (anchor.right + gap, (anchor.top + anchor.bottom - h) / 2),
-            DockEdge::Right => (anchor.left - gap - w, (anchor.top + anchor.bottom - h) / 2),
+            None => ((anchor.left + anchor.right - w) / 2, anchor.bottom + gap),
+            Some(DockEdge::Bottom) => ((anchor.left + anchor.right - w) / 2, anchor.top - gap - h),
+            Some(DockEdge::Left) => (anchor.right + gap, (anchor.top + anchor.bottom - h) / 2),
+            Some(DockEdge::Right) => (anchor.left - gap - w, (anchor.top + anchor.bottom - h) / 2),
         };
         let x = x.clamp(screen.left + gap, screen.right - gap - w);
         let y = y.clamp(screen.top + gap, screen.bottom - gap - h);

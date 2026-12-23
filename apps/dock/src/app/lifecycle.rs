@@ -555,6 +555,8 @@ pub fn run() -> Result<()> {
         startup.elapsed().as_millis()
     ));
     message_loop();
+    // Its thread is waited for, and Windows ends it before our own statics go.
+    crate::edge_light::set(None);
     power_mode::restore_saver();
     camdok_shell::screen::release_capture_cache();
     // The taskbar's overlay calls go back to Explorer.

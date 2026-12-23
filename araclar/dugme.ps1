@@ -21,6 +21,7 @@ public static class Fare {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
+  public static void Nudge() { mouse_event(1, 0, 1, 0, IntPtr.Zero); }
   public static void Changed() { PostMessage((IntPtr)0xffff, RegisterWindowMessage("Camdok.ConfigChanged"), IntPtr.Zero, IntPtr.Zero); }
   public static void Max(bool on) { ShowWindowAsync(GetForegroundWindow(), on ? 3 : 9); }
   public static void Right() { mouse_event(8, 0, 0, 0, IntPtr.Zero); mouse_event(16, 0, 0, 0, IntPtr.Zero); }
@@ -104,6 +105,59 @@ Start-Process explorer 'C:\Windows'; Start-Sleep 3; Test-App 'gezgin'; Test-Full
 $pencere = "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object Windows.Forms.Form; `$f.MinimizeBox = `$false; `$f.MaximizeBox = `$false; `$f.Text = 'Kutu'; `$f.TopMost = `$true; `$f.StartPosition = 'Manual'; `$f.Left = 600; `$f.Top = 300; `$f.Width = 500; [void]`$f.ShowDialog()"
 Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', $pencere; Start-Sleep 5
 [void][Fare]::SetCursorPos(800, 314); [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 1; Test-App 'kutu'
+# Stands in for Discord full screen: its toolkit's window class, no border, and
+# its own three buttons drawn in the corner.
+Add-Type -OutputType WindowsApplication -OutputAssembly "$env:TEMP\discord.exe" -ReferencedAssemblies System.Drawing, System.Windows.Forms -TypeDefinition @'
+using System; using System.Drawing; using System.Runtime.InteropServices; using System.Windows.Forms;
+static class Sahte {
+  delegate IntPtr Proc(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct C { public uint style; public Proc proc; public int a, b; public IntPtr inst, icon, cursor, brush; public string menu, name; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern ushort RegisterClassW(ref C c);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint ex, string c, string t, uint s, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr DefWindowProcW(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern int SetWindowLongW(IntPtr h, int i, int v);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int g, uint f);
+  static Proc keep = Go;
+  static IntPtr Go(IntPtr h, uint m, IntPtr w, IntPtr l) {
+    if (m == 0x14) {
+      using (var g = Graphics.FromHdc(w)) {
+        int r = Screen.PrimaryScreen.Bounds.Width;
+        g.Clear(Color.FromArgb(49, 51, 56)); g.FillRectangle(new SolidBrush(Color.FromArgb(30, 31, 34)), 0, 0, r, 33);
+        var p = Pens.White; g.DrawLine(p, r - 96, 16, r - 86, 16); g.DrawRectangle(p, r - 59, 11, 10, 10); g.DrawLine(p, r - 23, 11, r - 13, 21); g.DrawLine(p, r - 13, 11, r - 23, 21);
+      }
+      return (IntPtr)1;
+    }
+    if (m == 2) Application.Exit();
+    return DefWindowProcW(h, m, w, l);
+  }
+  static void Main() {
+    var c = new C { proc = keep, name = "Zed::Window" }; RegisterClassW(ref c); var b = Screen.PrimaryScreen.Bounds;
+    var h = CreateWindowExW(0x40000, "Zed::Window", "Sahte", 0x14000000, 0, 0, b.Width, b.Height, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+    SetWindowLongW(h, -16, 0x14000000); SetWindowPos(h, IntPtr.Zero, 0, 0, b.Width, b.Height, 0x24);
+    SetForegroundWindow(h); Application.Run();
+  }
+}
+'@
+$ayar.windowButtons = $true; Save-Settings
+$sahte = Start-Process "$env:TEMP\discord.exe" -PassThru; Start-Sleep 3
+[void][Fare]::SetCursorPos(900, 500); [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 3; Save-Corner 'discord-tam'; Save-Shot 'discord-tam-ekran'
+[void][Fare]::SetCursorPos($ekran.Width - 40, 16); Start-Sleep 1; Save-Corner 'discord-tam-uzerinde'
+# The song starts, stops and starts: light runs around the screen.
+$calar = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$PSScriptRoot\calar.ps1"
+Start-Sleep 12; New-Item "$env:TEMP\calar-dur" -ItemType File -Force | Out-Null
+Save-Motion 'dalga-dur' 2200
+Start-Sleep 3; Remove-Item "$env:TEMP\calar-dur"
+Save-Motion 'dalga-basla' 2200; Start-Sleep 2; New-Item "$env:TEMP\calar-dur" -ItemType File -Force | Out-Null; foreach ($i in 1..5) { Save-Shot "dalga-$i" }
+Stop-Process -Id $calar.Id
+# The pointer at the side.
+foreach ($i in 9..0) { [void][Fare]::SetCursorPos($i, 400 + $i); [Fare]::Nudge(); Start-Sleep -Milliseconds 40 }
+Start-Sleep 1; Save-Shot 'isik-sol'
+foreach ($i in 9..0) { [void][Fare]::SetCursorPos($ekran.Width - 1 - $i, 600 + $i); [Fare]::Nudge(); Start-Sleep -Milliseconds 40 }
+Start-Sleep 1; Save-Shot 'isik-sag'
+Stop-Process -Id $sahte.Id
+Start-Process (Get-Process camdok | Select-Object -First 1).Path '--quit' -Wait; Start-Sleep 5
+"cikis: kalan $(@(Get-Process camdok -ErrorAction SilentlyContinue).Count) cokme $(@(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000 } -ErrorAction SilentlyContinue | Where-Object Message -match 'camdok').Count)"
 } else {
 Start-Process msedge '--no-first-run', '--window-position=300,200', '--window-size=1000,700', 'about:blank'; Start-Sleep 6; Test-App 'edge'; Test-Full 'edge'
 Start-Process chrome '--no-first-run', '--no-default-browser-check', '--window-position=300,200', '--window-size=1000,700', 'about:blank'; Start-Sleep 6; Test-App 'chrome'; Test-Full 'chrome'

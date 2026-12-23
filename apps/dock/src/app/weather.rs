@@ -132,7 +132,7 @@ pub(crate) fn popup_signal(source: HWND, action: isize) {
 
 impl App {
     pub(super) fn weather_holds_open(&self) -> bool {
-        self.weather.hovering || self.weather.popup.is_some()
+        self.weather.hovering || self.weather.popup.is_some() || self.clock.panel.is_some()
     }
     pub(super) fn weather_locked(&mut self, locked: bool) {
         self.weather.locked = locked;

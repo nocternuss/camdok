@@ -121,6 +121,7 @@ impl MenuBar {
             && same_volume_indicator(look.status.volume, volume)
         {
             if let Some(volume) = volume
+                && self.player_volume.is_none()
                 && let Some(controls) = &mut self.volume_controls
             {
                 controls.paint(gfx, self.volume_target.unwrap_or(volume.percent))?;
@@ -349,6 +350,7 @@ impl MenuBar {
                     return self.dismiss_island(gfx);
                 }
                 IslandAction::ClipsClear => crate::clips::clear(),
+                IslandAction::ToastsClear => camdok_shell::app_badges::clear(),
                 // The tab hears of the change once it is made.
                 IslandAction::Switch(switch) => {
                     crate::switches::turn(switch);
@@ -420,13 +422,20 @@ impl MenuBar {
                     return Ok(());
                 }
                 IslandAction::Volume(_) | IslandAction::Seek(_) => return Ok(()), // Handled on press/drag.
+                IslandAction::Mute if self.player_volume.is_some() => {
+                    if let Some(player) = &self.player_volume
+                        && let Some((_, muted)) = player.get()
+                    {
+                        player.set_muted(!muted);
+                    }
+                }
                 IslandAction::Mute => {
                     if let Some(audio) = &mut self.audio {
                         audio.toggle_mute()?;
                     }
                     return self.audio_changed(gfx);
                 }
-                IslandAction::Boost => self.boost_next(),
+                IslandAction::Boost(all) => self.boost_next(all),
                 IslandAction::ScrollUsage(direction) => {
                     self.scroll_usage(f32::from(direction) * 72.0)?;
                     return Ok(());
@@ -525,7 +534,7 @@ impl MenuBar {
                 // A target that no longer opens (an uninstalled app) falls
                 // back to what the clock always opened.
                 Some(target) if launcher::open_from(target, origin).is_ok() => {}
-                _ => launcher::open_calendar_from(origin),
+                _ => crate::app::clock_panel_signal(self.hwnd, origin.x, origin.y),
             },
             Some(Action::Power) => {
                 let _ = launcher::open_from("ms-settings:powersleep", origin);
@@ -828,7 +837,11 @@ impl MenuBar {
                 .as_ref()
                 .map_or_else(media::LibrarySnapshot::default, media::Watch::library),
             library_open: self.library_open,
-            boost: self.booster.as_ref().map(camdok_shell::boost::Booster::percent),
+            boost: self.booster.as_ref().map(|booster| {
+                let all = *booster.source() == camdok_shell::boost::Source::All;
+                (all, booster.percent())
+            }),
+            player_volume: None,
             library_search: self.library_search.clone(),
             library_search_focused: self.library_search_focused,
             library_selected: self.library_selected,
@@ -983,6 +996,10 @@ impl MenuBar {
                 .is_some_and(|(old, new)| {
                     old.same_content(new) && old.timeline.is_some() == new.timeline.is_some()
                 });
+        let plays = |track: &Option<Track>| track.as_ref().is_some_and(|track| track.playing);
+        if plays(&look.track) != plays(&track) {
+            crate::edge_light::music(plays(&track));
+        }
         look.track = track;
         look.library = library;
         if timeline_only {
@@ -1055,6 +1072,8 @@ impl MenuBar {
             crate::switches::close(self.hwnd);
             None
         };
+        self.sync_player_volume(&look);
+        look.player_volume = self.player_reading();
         look.toasts = if look.panel == Some(Island::Notifications) {
             camdok_shell::app_badges::recent(super::hub::ROWS)
         } else {

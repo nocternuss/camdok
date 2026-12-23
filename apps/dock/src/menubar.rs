@@ -467,8 +467,10 @@ struct Look {
     notice: Option<crate::claude::Notice>,
     usage_refreshing: bool,
     track: Option<Track>,
-    /// How loud the player was made, in percent.
-    boost: Option<u32>,
+    /// How loud the player, or with `true` everything, was made, in percent.
+    boost: Option<(bool, u32)>,
+    /// The player's own volume, while its card shows it.
+    player_volume: Option<Volume>,
     library: media::LibrarySnapshot,
     library_open: bool,
     library_search: camdok_search::textfield::TextField,
@@ -720,6 +722,7 @@ enum IslandAction {
     /// Copies a text again.
     Clip(usize),
     ClipsClear,
+    ToastsClear,
     Settings,
     Media(MediaControl),
     Player(u64),
@@ -728,8 +731,8 @@ enum IslandAction {
     Switch(crate::switches::Switch),
     Seek(Span),
     Mute,
-    /// The next step of making the player louder.
-    Boost,
+    /// The next step of making the player, or with `true` everything, louder.
+    Boost(bool),
     Refresh,
     ScrollUsage(i8),
     ToggleLibrary,
@@ -1138,6 +1141,12 @@ pub struct MenuBar {
     volume_target: Option<u8>,
     /// The player made louder than Windows can, if any.
     booster: Option<camdok_shell::boost::Booster>,
+    /// The player whose volume the music card sets, while it is open.
+    player_volume: Option<camdok_shell::boost::AppVolume>,
+    /// Whether `pending_volume` is for that player.
+    volume_of_player: bool,
+    /// And whether `wheel_level` is.
+    wheel_of_player: bool,
     /// What the wheel has not yet turned into a whole percent, and the last
     /// level it set.
     wheel_remainder: f32,

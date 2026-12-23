@@ -1125,7 +1125,16 @@ pub(super) unsafe extern "system" fn wndproc(
         super::weather::READY => with_app("datos del clima", App::weather_ready),
         super::weather::LOCATED => with_app("ubicación del clima", App::weather_located),
         super::weather::NETWORK => with_app("red del clima", App::weather_network),
+        WM_TIMER if w.0 == super::CLOCK_PANEL_TIMER => {
+            with_app("saat paneli", App::clock_panel_tick);
+        }
+        super::clock_panel::OPEN => with_app("saat paneli", |app| {
+            app.clock_panel_from_bar(l.0)
+        }),
         super::weather::POPUP_EVENT => with_app_then("popup del clima", |app| {
+            if app.clock_panel_event(HWND(w.0 as *mut _), l.0)? {
+                return Ok(None);
+            }
             app.weather_popup_event(HWND(w.0 as *mut _), l.0)
         }),
         super::weather::EVENT => with_app_then("tarjeta del Dock", |app| {

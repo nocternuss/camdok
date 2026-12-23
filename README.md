@@ -26,19 +26,21 @@ It is written in Rust and draws with the Windows compositor. There is no browser
 **Notch**
 - Song and AI usage at a glance, right in the bar
 - Opens into tabs: music, AI usage, sites, notifications, file shelf, clipboard, tools, controls, shortcuts and sound. Each one can be hidden
-- Volume booster beside the song: 150, 200 or 300% for the app that is playing, with a limiter so loud parts do not crackle
+- The slider beside the song sets the player's own volume, and its booster makes only that app 150, 200 or 300% as loud
+- A second booster in the controls tab does the same for the whole computer: it turns the speakers up first and only makes the rest digitally, with a limiter that keeps the shape of the sound
+- Notifications can be cleared from the notch
 - Stays reachable over borderless full screen games
 
 **Dock**
 - Icons grow under the pointer, the focused app gets a line and other open apps a dot
-- Clock tile in glass, black or white, with 12/24 hours, date and seconds
+- Clock tile in glass, black or white, with 12/24 hours, date and seconds. A click opens a panel with a calendar and a countdown
 - Right-click menu with the app's own tasks, new window, run as administrator, pin, minimize, close and end task
 - Drag icons to put them in the order you like
 - Genie animation when windows are minimized
 
 **Launcher**
 - See-through glass panel with every app, search and categories. Also comes as a full grid or a watch-like honeycomb
-- White light runs along the edges as it opens, and another follows the pointer at the top of the screen. Colour, brightness and reach are yours to set
+- White light runs along the edges as it opens, and another follows the pointer along the top and sides of the screen. A wave of it runs around the screen when a song starts or stops. Colour, brightness and reach are yours to set
 
 **Windows**
 - Optional red, yellow and green buttons on the window in front, over that app's own live title bar. Green goes full screen, right-click on it maximizes
@@ -103,9 +105,9 @@ Camdok, Windows görev çubuğunun yerine altta cam bir çubuk, üstte ince siya
 - Çentikte müzik, yapay zekâ kullanımı, siteler, bildirimler, dosya rafı, pano, araçlar, kontroller, kısayollar ve ses sekmeleri
 - Üzerine gelince büyüyen simgeler, öndeki uygulamanın altında çizgi
 - Sürükleyerek sıralanan simgeler, simsiyah tema, öndeki pencerede kırmızı, sarı ve yeşil düğmeler (yeşil tam ekran yapar)
-- Arkası görünen cam uygulama menüsü, açılırken kenarlarda dolaşan ışık ve ekranın üstünde fareyi izleyen ışık
-- Müzik panelinde ses yükseltici: %150, %200, %300
-- Rengi ve biçimi değişen saat, yenilenmiş sağ tık menüsü, pencere küçültme animasyonu
+- Arkası görünen cam uygulama menüsü, açılırken kenarlarda dolaşan ışık ve ekranın üst ve yan kenarlarında fareyi izleyen, şarkı başlayıp durunca dalgalanan ışık
+- Müzik panelinde uygulamanın kendi ses ayarı ve yükselticisi, kontroller sekmesinde tüm bilgisayar için ses yükseltici: %150, %200, %300
+- Rengi ve biçimi değişen, tıklayınca takvim ve geri sayım açan saat, yenilenmiş sağ tık menüsü, pencere küçültme animasyonu
 - Canlı RAM kullanımını gösteren ve arka plan işlerini tek düğmeyle kapatan yönetim paneli
 
 **Kurulum:** [Releases](https://github.com/nocternuss/camdok/releases) sayfasından `Camdok-kurulum.exe` dosyasını indirip çalıştır. Yönetim paneli için Başlat menüsünden **Camdok**'u aç. Kurulum dosyası henüz imzalı değil, bu yüzden Windows "bilinmeyen yayıncı" uyarısı gösterebilir.

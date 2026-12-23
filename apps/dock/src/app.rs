@@ -18,6 +18,7 @@ mod activation;
 mod assets;
 mod backdrops;
 mod clock;
+mod clock_panel;
 mod companion;
 pub(crate) use companion::companion_poke;
 mod display_apps;
@@ -41,6 +42,7 @@ mod system_menu;
 mod tint;
 mod visibility;
 mod weather;
+pub(crate) use clock_panel::signal as clock_panel_signal;
 pub(crate) use weather::popup_signal as weather_popup_signal;
 pub(crate) use weather::signal as weather_signal;
 
@@ -314,6 +316,8 @@ const STAND_IN_TIMER: usize = 25;
 const STAND_IN_DELAY_MS: u32 = 100;
 /// Takes down the cards of opened and closed windows (`launch_card`).
 const CARD_TIMER: usize = 27;
+/// The second of the open clock panel, or the end of its countdown.
+const CLOCK_PANEL_TIMER: usize = 28;
 const DRAG_POLL_MS: u32 = 16;
 
 /// Screen-edge strip that reveals a hidden dock, in physical pixels.

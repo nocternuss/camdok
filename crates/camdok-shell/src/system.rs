@@ -961,6 +961,46 @@ pub fn long_date() -> String {
     String::from_utf16_lossy(&date[..(len - 1).max(0) as usize])
 }
 
+/// Any date as `picture` lays it out, in the user's language.
+#[must_use]
+pub fn date_as(year: u16, month: u16, day: u16, picture: windows::core::PCWSTR) -> String {
+    use windows::Win32::{
+        Foundation::SYSTEMTIME,
+        Globalization::{ENUM_DATE_FORMATS_FLAGS, GetDateFormatEx},
+    };
+    let when = SYSTEMTIME {
+        wYear: year,
+        wMonth: month,
+        wDay: day,
+        ..Default::default()
+    };
+    let mut text = [0u16; 64];
+    // SAFETY: The date, the picture and the buffer live for the call, which
+    // returns the length written including the terminator (0 on failure).
+    let len = unsafe {
+        GetDateFormatEx(
+            None,
+            ENUM_DATE_FORMATS_FLAGS(0),
+            Some(&when),
+            picture,
+            Some(&mut text),
+            None,
+        )
+    };
+    String::from_utf16_lossy(&text[..(len - 1).max(0) as usize])
+}
+
+/// The day a week begins on where the user lives, from Monday, 0.
+#[must_use]
+pub fn first_weekday() -> u32 {
+    use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_IFIRSTDAYOFWEEK};
+    let mut text = [0u16; 4];
+    // SAFETY: As above.
+    let len = unsafe { GetLocaleInfoEx(None, LOCALE_IFIRSTDAYOFWEEK, Some(&mut text)) };
+    let digit = if len > 0 { u32::from(text[0]).wrapping_sub(48) } else { 0 };
+    if digit < 7 { digit } else { 0 }
+}
+
 /// Current time in the user's regional format, e.g. "19:42" or "7:42 PM",
 /// or "19:42:05" with `seconds`.
 #[must_use]

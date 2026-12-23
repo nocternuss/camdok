@@ -2,11 +2,11 @@
 #[path = "popup/data.rs"]
 pub mod data;
 #[path = "popup/layout.rs"]
-mod layout;
+pub(crate) mod layout;
 #[path = "popup/text.rs"]
 pub mod text;
 #[path = "popup/view.rs"]
-mod view;
+pub(crate) mod view;
 use crate::{appearance::Look, gfx::Gfx};
 use anyhow::Result;
 use data::{Data, Selection};
@@ -30,9 +30,9 @@ use windows::{
 pub const CLOSE: isize = -1;
 const NEXT_DAY: isize = -2;
 const PREVIOUS_DAY: isize = -3;
-const NEXT_HOURS: isize = -4;
-const PREVIOUS_HOURS: isize = -5;
-const TODAY: isize = -6;
+pub(crate) const NEXT_HOURS: isize = -4;
+pub(crate) const PREVIOUS_HOURS: isize = -5;
+pub(crate) const TODAY: isize = -6;
 pub enum Action {
     Close,
     Select(Selection),
@@ -64,12 +64,10 @@ impl Context {
     }
 }
 pub struct Popup {
-    hwnd: HWND,
-    target: DesktopWindowTarget,
+    window: Window,
     context: Context,
     layout: Layout,
     view: view::View,
-    previous: HWND,
     selection: Selection,
     days: Vec<i64>,
     hours: Vec<Option<i64>>,
@@ -89,28 +87,12 @@ impl Popup {
         )
         .ok_or_else(|| anyhow::anyhow!("weather popup cannot fit monitor"))?;
         let view = view::build(gfx, context, layout, data)?;
-        let hwnd = create(layout.bounds)?;
-        let target = unsafe {
-            gfx.compositor
-                .cast::<ICompositorDesktopInterop>()?
-                .CreateDesktopWindowTarget(hwnd, true)
-        };
-        let target = match target {
-            Ok(target) => target,
-            Err(e) => {
-                unsafe {
-                    let _ = DestroyWindow(hwnd);
-                }
-                return Err(e.into());
-            }
-        };
+        let window = Window::new(gfx, layout.bounds)?;
         let popup = Self {
-            hwnd,
-            target,
+            window,
             context,
             layout,
             view,
-            previous: HWND::default(),
             selection: data.selection,
             days: data.days.iter().map(|d| d.time).collect(),
             hours: data.hours.iter().map(|h| h.time).collect(),
@@ -118,25 +100,15 @@ impl Popup {
             next_hours: data.next_hours,
             pressed: None,
         };
-        popup.target.SetRoot(&popup.view.root)?;
+        popup.window.target.SetRoot(&popup.view.root)?;
         popup.caption(data)?;
         Ok(popup)
     }
     pub fn hwnd(&self) -> HWND {
-        self.hwnd
+        self.window.hwnd
     }
     pub fn show(&mut self) -> bool {
-        unsafe {
-            self.previous = GetForegroundWindow();
-            let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
-            let _ = SetForegroundWindow(self.hwnd);
-            if GetForegroundWindow() != self.hwnd {
-                return false;
-            }
-            let _ = SetFocus(Some(self.hwnd));
-            SetCapture(self.hwnd);
-        }
-        true
+        self.window.show()
     }
     pub fn needs_data(&self, context: Context) -> bool {
         !self.context.same_surface(context)
@@ -156,7 +128,7 @@ impl Popup {
         if let Some(data) = data {
             self.context = context;
             let view = view::build(gfx, context, layout, data)?;
-            self.target.SetRoot(&view.root)?;
+            self.window.target.SetRoot(&view.root)?;
             self.view = view;
             self.caption(data)?;
             self.selection = data.selection;
@@ -170,7 +142,7 @@ impl Popup {
             let r = layout.bounds;
             unsafe {
                 SetWindowPos(
-                    self.hwnd,
+                    self.window.hwnd,
                     Some(HWND_TOPMOST),
                     r.left,
                     r.top,
@@ -187,7 +159,7 @@ impl Popup {
     fn caption(&self, data: &Data) -> Result<()> {
         unsafe {
             SetWindowTextW(
-                self.hwnd,
+                self.window.hwnd,
                 &windows::core::HSTRING::from(format!(
                     "{} · {} · {} · {}",
                     data.title, data.location, data.condition, data.degrees
@@ -258,11 +230,54 @@ impl Popup {
         (next != self.selection).then_some(Action::Select(next))
     }
     pub fn refresh_backdrops(&self, gfx: &Gfx) -> Result<()> {
-        gfx.refresh_window_backdrops(self.hwnd, &self.view.root)?;
+        gfx.refresh_window_backdrops(self.window.hwnd, &self.view.root)?;
         Ok(())
     }
 }
-impl Drop for Popup {
+/// The window of a panel over a card, closed by a click anywhere else.
+pub(crate) struct Window {
+    pub hwnd: HWND,
+    pub target: DesktopWindowTarget,
+    previous: HWND,
+}
+impl Window {
+    /// Hidden. What happens to it goes to `popup_signal`.
+    pub fn new(gfx: &Gfx, bounds: RECT) -> Result<Self> {
+        let hwnd = create(bounds)?;
+        let target = unsafe {
+            gfx.compositor
+                .cast::<ICompositorDesktopInterop>()?
+                .CreateDesktopWindowTarget(hwnd, true)
+        };
+        match target {
+            Ok(target) => Ok(Self {
+                hwnd,
+                target,
+                previous: HWND::default(),
+            }),
+            Err(e) => {
+                unsafe {
+                    let _ = DestroyWindow(hwnd);
+                }
+                Err(e.into())
+            }
+        }
+    }
+    pub fn show(&mut self) -> bool {
+        unsafe {
+            self.previous = GetForegroundWindow();
+            let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+            let _ = SetForegroundWindow(self.hwnd);
+            if GetForegroundWindow() != self.hwnd {
+                return false;
+            }
+            let _ = SetFocus(Some(self.hwnd));
+            SetCapture(self.hwnd);
+        }
+        true
+    }
+}
+impl Drop for Window {
     fn drop(&mut self) {
         // Disconnect this window's Composition target explicitly. The shared
         // compositor survives every popup, but its old targets must not.
@@ -321,7 +336,7 @@ fn create(bounds: RECT) -> Result<HWND> {
         Ok(hwnd)
     }
 }
-fn unpack(value: isize) -> POINT {
+pub(crate) fn unpack(value: isize) -> POINT {
     POINT {
         x: (value as u32 & 0xffff) as i16 as i32,
         y: ((value as u32 >> 16) & 0xffff) as i16 as i32,
@@ -568,7 +583,7 @@ mod tests {
                         assert_eq!(popup.selection().hour, hourly.hours[1].time);
                         assert!(hourly.hours[1].selected);
                         assert!(popup.action(hour_click as isize).is_none());
-                        let root = popup.target.Root()?;
+                        let root = popup.window.target.Root()?;
 
                         assert!(popup.action(9999).is_none());
                         let context = Context {
@@ -582,7 +597,7 @@ mod tests {
                         assert!(!popup.needs_data(context));
                         popup.update(&gfx, context, None)?;
                         assert!(
-                            popup.target.Root()? == root,
+                            popup.window.target.Root()? == root,
                             "moving preserves text and art"
                         );
                         let toggled = if glass.has_backdrop() {

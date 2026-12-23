@@ -1,5 +1,5 @@
-﻿# Shows "Örnek Şarkı" in the Windows media controls. Nothing is really played,
-# as a build machine has no sound device.
+﻿# Shows "Örnek Şarkı" in the Windows media controls. What is really played is
+# only a tone, where there is something to play it on.
 Add-Type -AssemblyName System.Drawing, System.Runtime.WindowsRuntime
 [void][Windows.Media.Playback.MediaPlayer, Windows.Media.Playback, ContentType = WindowsRuntime]
 [void][Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
@@ -25,5 +25,15 @@ $k.PlaybackStatus = 'Playing'
 $z = [Windows.Media.SystemMediaTransportControlsTimelineProperties, Windows.Media, ContentType = WindowsRuntime]::new()
 $z.StartTime = 0; $z.MinSeekTime = 0; $z.Position = [TimeSpan]::FromSeconds(222); $z.EndTime = [TimeSpan]::FromSeconds(278); $z.MaxSeekTime = $z.EndTime
 $k.UpdateTimelineProperties($z)
+# A quiet 1 kHz tone, over and over, so that there is a player in the mixer.
+Add-Type -TypeDefinition @'
+using System.IO; public static class Ton { public static System.Media.SoundPlayer Cal() { int n = 48000 * 5; var m = new MemoryStream(); var w = new BinaryWriter(m); w.Write(new char[] {'R','I','F','F'}); w.Write(36 + n * 2); w.Write(new char[] {'W','A','V','E','f','m','t',' '}); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(48000); w.Write(96000); w.Write((short)2); w.Write((short)16); w.Write(new char[] {'d','a','t','a'}); w.Write(n * 2); for (int i = 0; i < n; i++) w.Write((short)(650 * System.Math.Sin(2 * System.Math.PI * i / 48))); m.Position = 0; var s = new System.Media.SoundPlayer(m); s.PlayLooping(); return s; } }
+'@
+try { $ton = [Ton]::Cal() } catch { "ton yok: $_" }
 'caliyor'
-Start-Sleep 230
+# Stops while this file is there.
+$dur = "$env:TEMP\calar-dur"; Remove-Item $dur -ErrorAction SilentlyContinue
+foreach ($i in 1..1150) {
+    $k.PlaybackStatus = if (Test-Path $dur) { 'Paused' } else { 'Playing' }
+    Start-Sleep -Milliseconds 200
+}

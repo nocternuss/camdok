@@ -94,12 +94,35 @@ Save-Motion '0-acilis'; $not = Get-Process notepad | Select-Object -First 1
 Start-Sleep 1; [void]$not.CloseMainWindow(); Save-Motion '0-kapanis'
 $not = Start-Process notepad -PassThru; Start-Sleep 3
 Move-To $orta 600; Start-Sleep 1; Save-Shot '1-masaustu'
+# The clock's own panel: a month on, back, a countdown, closed by a click beside it.
+Invoke-Click 1097 ($ekran.Height - 47); Start-Sleep 1; Move-To $orta 500; Start-Sleep 1; Save-Shot '1-saat'
+[Windows.Forms.SendKeys]::SendWait('{RIGHT}'); Start-Sleep 1; Save-Shot '1-saat-ocak'
+[Windows.Forms.SendKeys]::SendWait('{HOME}'); Start-Sleep 1
+Invoke-Click (1097 + 84) ($ekran.Height - 130); Start-Sleep 3; Save-Shot '1-saat-sayac'
+Invoke-Click $orta 500; Start-Sleep 1; Save-Shot '1-saat-kapali'
+# Two notifications of PowerShell's, for the tab and its button.
+$kimlik = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+[void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
+foreach ($yazi in 'Birinci', 'Ikinci') {
+    $x = New-Object Windows.Data.Xml.Dom.XmlDocument
+    $x.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$yazi bildirim</text><text>Deneme</text></binding></visual></toast>")
+    try { [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($kimlik).Show((New-Object Windows.UI.Notifications.ToastNotification $x)) } catch { "bildirim: $_" }
+}
+function Get-Toasts { @([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($kimlik)).Count }
+Start-Sleep 8; "bildirim once $(Get-Toasts)"
 Move-To $orta 14; Start-Sleep 2; Save-Shot '2-centik'
+Invoke-Click ($orta + 20) 143; Start-Sleep 1; Save-Shot '2-ses-0'
+# Louder, by the button beside the song, one click after another.
+foreach ($i in 1..3) { Invoke-Click ($orta + 93) 143; Start-Sleep 1; Save-Shot "2-ses-$i" }
+Invoke-Click ($orta + 93) 143; Start-Sleep 1
 # The tabs sit on one centred line at the top of the panel.
 $n = 10; $adim = 21
 foreach ($i in 1..($n - 2)) {
     Invoke-Click ([int]($orta - ($n * $adim + 9) / 2 + $i * $adim + 10)) 20
     Start-Sleep -Milliseconds 900; Save-Shot ('3-sekme-{0:00}' -f $i)
+    if ($i -eq 6) { foreach ($k in 1..3) { Invoke-Click ($orta - 152) 184; Start-Sleep 1; Save-Shot "3-ses-$k" }; Invoke-Click ($orta - 152) 184; Start-Sleep 1 }
+    if ($i -eq 2) { Invoke-Click ($orta + 150) 46; Start-Sleep 2; Save-Shot '3-temizlendi'; "bildirim sonra $(Get-Toasts)" }
 }
 Stop-Process -Id $not.Id -ErrorAction SilentlyContinue
 Move-To $orta 600; Start-Sleep 2
@@ -134,6 +157,7 @@ $ayar | ConvertTo-Json -Depth 9 | Set-Content "$dizin\config.json" -Encoding utf
 $is = Start-Process "$Program\camdok.exe" -PassThru; Start-Sleep 8
 Move-To $orta 600; Start-Sleep 3; Save-Shot '8-gizli'
 Move-To 300 0; Start-Sleep 2; Save-Shot '8-ust-acik'
+Invoke-Click ($ekran.Width - 60) 14; Start-Sleep 2; Save-Shot '8-ust-saat'; Invoke-Click $orta 700; Start-Sleep 1
 Move-To $orta 600; Start-Sleep 2; Move-To $orta ($ekran.Height - 1); Start-Sleep 2; Save-Shot '8-alt-acik'
 Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 40 -ErrorAction SilentlyContinue
 Start-Process "$Program\camdok.exe" '--quit' -Wait

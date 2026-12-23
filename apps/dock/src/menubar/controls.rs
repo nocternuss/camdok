@@ -96,6 +96,13 @@ impl MenuBar {
                 .unwrap_or(timeline);
             controls.paint(gfx, preview, Instant::now())?;
         }
+        // The player has a slider of its own.
+        if self.volume_target.is_none()
+            && let Some(volume) = self.player_reading()
+            && let Some(controls) = &mut self.volume_controls
+        {
+            controls.paint(gfx, volume.percent)?;
+        }
         self.sync_progress_watch();
         Ok(())
     }
@@ -227,6 +234,45 @@ impl MenuBar {
         self.scroll_usage(-f32::from(delta) / 120.0 * 48.0)
     }
 
+    /// Finds the player the music card shows in Windows' mixer. Other tabs, and
+    /// a player without sound of its own, have the volume of the speakers.
+    pub(super) fn sync_player_volume(&mut self, look: &super::Look) {
+        let name = (look.panel == Some(Island::Music))
+            .then(|| super::hub::song(look).and_then(super::hub::player_name))
+            .flatten();
+        let Some(name) = name else {
+            self.player_volume = None;
+            return;
+        };
+        if self
+            .player_volume
+            .as_ref()
+            .is_none_or(|player| player.source() != name || player.get().is_none())
+        {
+            self.player_volume = camdok_shell::boost::AppVolume::of(name);
+        }
+    }
+
+    pub(super) fn player_reading(&self) -> Option<Volume> {
+        let (percent, muted) = self.player_volume.as_ref()?.get()?;
+        let level = match percent {
+            0 => 0,
+            1..34 => 1,
+            34..67 => 2,
+            _ => 3,
+        };
+        Some(Volume {
+            muted,
+            level,
+            percent,
+        })
+    }
+
+    /// What the slider of the music card sets.
+    pub(super) fn card_volume(&self) -> Option<Volume> {
+        self.player_reading().or(self.status.volume)
+    }
+
     fn scroll_light_at(&mut self, gfx: &Gfx, x: f32, y: f32, delta: i16) -> Result<bool> {
         let over = self.island_hits.iter().any(|hit| {
             matches!(hit.action, IslandAction::Volume(track) if track.light) && hit.at(x, y)
@@ -266,9 +312,15 @@ impl MenuBar {
         if !(on_icon || on_panel || on_player) {
             return Ok(false);
         }
-        let Some(volume) = self.status.volume else {
+        let of_player = self.player_volume.is_some() && !on_icon;
+        let volume = if of_player { self.card_volume() } else { self.status.volume };
+        let Some(volume) = volume else {
             return Ok(false);
         };
+        if self.wheel_of_player != of_player {
+            self.wheel_of_player = of_player;
+            self.wheel_level = None;
+        }
         // The capsule shows the level while it changes.
         if on_icon && self.panel != Some(Island::Volume) {
             self.open_volume_panel(gfx)?;
@@ -291,10 +343,16 @@ impl MenuBar {
             .map_or(volume.percent, |(_, level)| level);
         let level = (i32::from(from) + change).clamp(0, 100) as u8;
         self.wheel_level = Some((now, level));
-        if let Some(audio) = &mut self.audio {
+        if of_player {
+            if let Some(player) = &self.player_volume {
+                player.set_percent(level);
+            }
+        } else if let Some(audio) = &mut self.audio {
             audio.set_percent(level)?;
         }
-        if let Some(controls) = &mut self.volume_controls {
+        if of_player == self.player_volume.is_some()
+            && let Some(controls) = &mut self.volume_controls
+        {
             controls.paint(gfx, level)?;
         }
         Ok(true)
@@ -598,14 +656,14 @@ impl MenuBar {
         if self.pending_volume == Some(percent)
             || (self.pending_volume.is_none()
                 && self
-                    .status
-                    .volume
+                    .card_volume()
                     .is_some_and(|v| v.percent == percent && !v.muted))
         {
             return;
         }
         let arm = self.pending_volume.is_none();
         self.pending_volume = Some(percent);
+        self.volume_of_player = self.player_volume.is_some();
         if arm {
             // At most 30 endpoint writes/second during dragging; no idle timer.
             unsafe {
@@ -619,7 +677,14 @@ impl MenuBar {
         unsafe {
             let _ = KillTimer(Some(self.hwnd), VOLUME_TIMER);
         }
-        if let Some(percent) = self.pending_volume.take()
+        let pending = self.pending_volume.take();
+        if self.volume_of_player {
+            if let (Some(percent), Some(player)) = (pending, &self.player_volume) {
+                player.set_percent(percent);
+            }
+            return Ok(());
+        }
+        if let Some(percent) = pending
             && let Some(audio) = &mut self.audio
         {
             audio.set_percent(percent)?;

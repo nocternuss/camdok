@@ -915,10 +915,13 @@ impl App {
     /// The light on the top edge, as the settings have it.
     pub(super) fn sync_edge_light(&self) {
         let config = &self.config;
-        crate::edge_light::set(config.light_follow.then(|| crate::edge_light::Look {
+        let shown = config.light_follow || config.light_music;
+        crate::edge_light::set(shown.then(|| crate::edge_light::Look {
             color: camdok_shell::tiles::hex(&config.light_color).unwrap_or([255; 3]),
             strength: config.light_strength as f32 / 100.0,
             size: config.light_size as f32 / 100.0,
+            follow: config.light_follow,
+            music: config.light_music,
         }));
     }
 
