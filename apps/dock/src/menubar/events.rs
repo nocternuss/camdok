@@ -983,6 +983,10 @@ impl MenuBar {
                 .is_some_and(|(old, new)| {
                     old.same_content(new) && old.timeline.is_some() == new.timeline.is_some()
                 });
+        let plays = |track: &Option<Track>| track.as_ref().is_some_and(|track| track.playing);
+        if plays(&look.track) != plays(&track) {
+            crate::edge_light::music(plays(&track));
+        }
         look.track = track;
         look.library = library;
         if timeline_only {

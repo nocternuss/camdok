@@ -26,4 +26,9 @@ $z = [Windows.Media.SystemMediaTransportControlsTimelineProperties, Windows.Medi
 $z.StartTime = 0; $z.MinSeekTime = 0; $z.Position = [TimeSpan]::FromSeconds(222); $z.EndTime = [TimeSpan]::FromSeconds(278); $z.MaxSeekTime = $z.EndTime
 $k.UpdateTimelineProperties($z)
 'caliyor'
-Start-Sleep 230
+# Stops while this file is there.
+$dur = "$env:TEMP\calar-dur"; Remove-Item $dur -ErrorAction SilentlyContinue
+foreach ($i in 1..1150) {
+    $k.PlaybackStatus = if (Test-Path $dur) { 'Paused' } else { 'Playing' }
+    Start-Sleep -Milliseconds 200
+}

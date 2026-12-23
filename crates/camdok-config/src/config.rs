@@ -249,8 +249,10 @@ pub struct Config {
     pub menu_bar_hidden_items: Vec<BarItem>,
     /// Red, yellow and green buttons over the front window's own ones.
     pub window_buttons: bool,
-    /// Light on the top edge of the screen that follows the pointer.
+    /// Light on the top and side edges of the screen that follows the pointer.
     pub light_follow: bool,
+    /// A wave of light around the screen as music starts or stops.
+    pub light_music: bool,
     /// The colour of that light and of the launcher's as `#rrggbb`; empty is
     /// white.
     pub light_color: String,
@@ -660,6 +662,7 @@ impl Default for Config {
             menu_bar_hidden_items: Vec::new(),
             window_buttons: false,
             light_follow: true,
+            light_music: true,
             light_color: String::new(),
             light_strength: 80,
             light_size: 100,

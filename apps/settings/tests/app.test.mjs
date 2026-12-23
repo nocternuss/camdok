@@ -596,11 +596,25 @@ test("with only the notch on screen, settings of the rest of the bar are not off
 test("the light has its colour and strength while any light is on", () => {
   const t = texts.en;
   for (const [lightFollow, launchLight, shown] of [[true, true, true], [true, false, true], [false, true, true], [false, false, false]]) {
-    const view = fixture("appearance", { lightFollow, search: { ...base.search, style: "launchpad", launchShape: "glass", launchLight } });
+    const view = fixture("appearance", { lightFollow, lightMusic: false, search: { ...base.search, style: "launchpad", launchShape: "glass", launchLight } });
     const open = (label) => [...elements(view.body())].find((node) => node.props.label === label && "open" in node.props).props.open;
     assert.equal(open(t.launchLight), true);
     for (const label of [t.lightColor, t.lightStrength, t.lightSize]) assert.equal(open(label), shown);
   }
+});
+
+test("the light for music is on unless turned off, and has its colour by itself", async () => {
+  const t = texts.en;
+  const view = fixture("appearance", { lightFollow: false });
+  const unmount = await view.mount();
+  try {
+    const color = [...elements(view.body())].find((node) => node.props.label === t.lightColor && "open" in node.props);
+    assert.equal(color.props.open, true);
+    view.change(t.lightMusic, false);
+    view.fire(32);
+    await settle();
+    assert.deepEqual(view.calls.at(-1), { lightMusic: false });
+  } finally { unmount(); }
 });
 
 test("the see-through launcher hides what cannot show in it", () => {

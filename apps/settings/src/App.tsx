@@ -375,7 +375,7 @@ export function App() {
   const selectedDisplay = displays.find((display) => display.id.toLowerCase() === config.dockMonitor?.toLowerCase());
   const allDisplaysValue = "__all_displays__";
   const glassLauncher = config.search.enabled && config.search.style !== "spotlight" && (config.search.launchShape ?? "glass") === "glass";
-  const lightShown = (config.lightFollow ?? true) || (glassLauncher && (config.search.launchLight ?? true));
+  const lightShown = (config.lightFollow ?? true) || (config.lightMusic ?? true) || (glassLauncher && (config.search.launchLight ?? true));
   const tileColorCount = Object.keys(config.iconTileColors ?? {}).length;
   const monitorChoices = [
     { value: "", label: t.dockMonitorAutomatic },
@@ -509,6 +509,9 @@ export function App() {
               <Card title={t.light}>
                 <Row label={t.lightFollow} hint={t.lightFollowHint}>
                   <Toggle label={t.lightFollow} checked={config.lightFollow ?? true} onChange={(lightFollow) => update({ lightFollow })} />
+                </Row>
+                <Row label={t.lightMusic} hint={t.lightMusicHint}>
+                  <Toggle label={t.lightMusic} checked={config.lightMusic ?? true} onChange={(lightMusic) => update({ lightMusic })} />
                 </Row>
                 <SubRow label={t.launchLight} hint={t.launchLightHint} open={glassLauncher}>
                   <Toggle label={t.launchLight} checked={config.search.launchLight ?? true} onChange={(launchLight) => update({ search: { ...config.search, launchLight } })} />

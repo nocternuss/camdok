@@ -189,8 +189,10 @@ export interface Config {
   dockDensity: DockDensity;
   /** Every app, folder and the Trash on the same rounded tile (#195). */
   iconTiles?: boolean;
-  /** Light on the top edge that follows the pointer. */
+  /** Light on the top and side edges that follows the pointer. */
   lightFollow?: boolean;
+  /** A wave of light around the screen as music starts or stops. */
+  lightMusic?: boolean;
   /** `#rrggbb` for that light and the launcher's; empty is white. */
   lightColor?: string;
   lightStrength?: number;

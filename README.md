@@ -38,7 +38,7 @@ It is written in Rust and draws with the Windows compositor. There is no browser
 
 **Launcher**
 - See-through glass panel with every app, search and categories. Also comes as a full grid or a watch-like honeycomb
-- White light runs along the edges as it opens, and another follows the pointer at the top of the screen. Colour, brightness and reach are yours to set
+- White light runs along the edges as it opens, and another follows the pointer along the top and sides of the screen. A wave of it runs around the screen when a song starts or stops. Colour, brightness and reach are yours to set
 
 **Windows**
 - Optional red, yellow and green buttons on the window in front, over that app's own live title bar. Green goes full screen, right-click on it maximizes
@@ -103,7 +103,7 @@ Camdok, Windows görev çubuğunun yerine altta cam bir çubuk, üstte ince siya
 - Çentikte müzik, yapay zekâ kullanımı, siteler, bildirimler, dosya rafı, pano, araçlar, kontroller, kısayollar ve ses sekmeleri
 - Üzerine gelince büyüyen simgeler, öndeki uygulamanın altında çizgi
 - Sürükleyerek sıralanan simgeler, simsiyah tema, öndeki pencerede kırmızı, sarı ve yeşil düğmeler (yeşil tam ekran yapar)
-- Arkası görünen cam uygulama menüsü, açılırken kenarlarda dolaşan ışık ve ekranın üstünde fareyi izleyen ışık
+- Arkası görünen cam uygulama menüsü, açılırken kenarlarda dolaşan ışık ve ekranın üst ve yan kenarlarında fareyi izleyen, şarkı başlayıp durunca dalgalanan ışık
 - Müzik panelinde ses yükseltici: %150, %200, %300
 - Rengi ve biçimi değişen saat, yenilenmiş sağ tık menüsü, pencere küçültme animasyonu
 - Canlı RAM kullanımını gösteren ve arka plan işlerini tek düğmeyle kapatan yönetim paneli

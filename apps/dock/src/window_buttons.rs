@@ -117,8 +117,11 @@ struct Spot {
     whole: RECT,
     visible: RECT,
     zoomed: bool,
-    /// Over a full screen, where they only come out for the pointer.
+    /// Over a full screen without a title bar, where they only come out for the
+    /// pointer.
     full: bool,
+    /// The app is full screen, with or without its title bar.
+    fills_screen: bool,
 }
 
 struct Buttons {
@@ -419,7 +422,7 @@ impl Buttons {
         // SAFETY: Two whole key events, and a timer on our own window.
         unsafe {
             SendInput(&keys, size_of::<INPUT>() as i32);
-            if !spot.full {
+            if !spot.fills_screen {
                 self.asked = Some(spot.window);
                 SetTimer(Some(self.hwnd), FULL_TIMER, FULL_MS, None);
             }
@@ -436,7 +439,7 @@ impl Buttons {
         self.follow_front();
         if let Some(spot) = self.spot
             && asked == Some(spot.window)
-            && !spot.full
+            && !spot.fills_screen
         {
             toggle_zoom(spot.window);
         }
@@ -509,7 +512,7 @@ impl Buttons {
         if let Some(spot) = self.spot
             && index == 2
             && spot.works[index]
-            && !spot.full
+            && !spot.fills_screen
         {
             toggle_zoom(spot.window);
         }
@@ -646,8 +649,16 @@ fn spot(front: isize, fills: bool, room: &mut Option<(isize, bool, Room)>) -> Op
     })?
     .screen;
     if tracker::foreground_is_fullscreen(screen) {
-        // Never over a game or a video player.
-        return fills.then(|| over_full(front, screen, scale));
+        // Never over a game or a video player. Discord and Zed keep their title
+        // bar and its buttons even then, so those are covered as ever.
+        return fills.then(|| {
+            let mut spot = over_full(front, screen, scale);
+            if is_slim(hwnd) {
+                spot.rect.left = screen.right - (SLIM_WIDTH * scale).round() as i32;
+                spot.full = false;
+            }
+            spot
+        });
     }
     if !has(WS_CAPTION.0) && !has(WS_THICKFRAME.0) {
         return None;
@@ -703,6 +714,7 @@ fn spot(front: isize, fills: bool, room: &mut Option<(isize, bool, Room)>) -> Op
         visible,
         zoomed,
         full: false,
+        fills_screen: false,
     })
 }
 
@@ -725,6 +737,7 @@ fn over_full(window: isize, screen: RECT, scale: f32) -> Spot {
         visible: screen,
         zoomed: true,
         full: true,
+        fills_screen: true,
     }
 }
 
@@ -984,6 +997,7 @@ mod tests {
             visible: rect,
             zoomed: false,
             full: false,
+            fills_screen: false,
         }
     }
 
