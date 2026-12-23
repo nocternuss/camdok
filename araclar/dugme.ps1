@@ -107,7 +107,7 @@ Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-Comma
 [void][Fare]::SetCursorPos(800, 314); [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 1; Test-App 'kutu'
 # Stands in for Discord full screen: its toolkit's window class, no border, and
 # its own three buttons drawn in the corner.
-Add-Type -OutputType WindowsApplication -OutputAssembly "$env:TEMP\discord.exe" -ReferencedAssemblies System.Drawing, System.Windows.Forms -TypeDefinition @'
+Add-Type -OutputType WindowsApplication -OutputAssembly "$env:LOCALAPPDATA\Temp\discord.exe" -ReferencedAssemblies System.Drawing, System.Windows.Forms -TypeDefinition @'
 using System; using System.Drawing; using System.Runtime.InteropServices; using System.Windows.Forms;
 static class Sahte {
   delegate IntPtr Proc(IntPtr h, uint m, IntPtr w, IntPtr l);
@@ -153,7 +153,7 @@ static class Sahte {
 }
 '@
 $ayar.windowButtons = $true; Save-Settings
-$sahte = Start-Process "$env:TEMP\discord.exe" -PassThru; Start-Sleep 3
+$sahte = Start-Process "$env:LOCALAPPDATA\Temp\discord.exe" -PassThru; Start-Sleep 3
 [void][Fare]::SetCursorPos(900, 500); [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 3; Save-Corner 'discord-tam'; Save-Shot 'discord-tam-ekran'
 [void][Fare]::SetCursorPos($ekran.Width - 40, 16); Start-Sleep 1; Save-Corner 'discord-tam-uzerinde'
 # The notch from the top and the bar from the bottom, over the full screen.
@@ -179,12 +179,12 @@ function Send-Task($is) {
     [IO.File]::WriteAllText("$env:TEMP\istek.json", $istek)
     $q = Start-Process "$Program\camdok.exe" '--shell-worker' -RedirectStandardInput "$env:TEMP\istek.json" -PassThru; "gorev $is : $($q.WaitForExit(15000))"; Start-Sleep 1; "ondeki $((Get-Process | Where-Object MainWindowHandle -eq ([Fare]::GetForegroundWindow())).Name)"
 }
-Send-Task 'mute'; Send-Task 'deafen'; Save-Shot 'discord-gorev'
+$o = (Get-Process | Where-Object MainWindowTitle -match "Notepad")[0]; $q = New-Object -ComObject WScript.Shell; "not onde: $($q.AppActivate($o.Id))"; Start-Sleep 1; Save-Shot 'discord-gorev-once'; Send-Task 'mute'; Send-Task 'deafen'; Save-Shot 'discord-gorev'
 "-- pencere: sari"; [void][Fare]::SetCursorPos(($r.l + 40), ($r.t + 300)); [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 2; Click-At ($r.r - 47) ($r.t + 16); Save-Shot 'discord-kucuk'
 "-- kucukken gorev"; Send-Task 'mute'; Save-Shot 'discord-kucuk-gorev'
 Get-Content "$env:TEMP\sahte.txt"; "discord sayisi: $(@(Get-Process discord).Count)"
 Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process
-Stop-Process -Id $sahte.Id; $sahte = Start-Process "$env:TEMP\discord.exe" -PassThru; Start-Sleep 3
+Stop-Process -Id $sahte.Id; $sahte = Start-Process "$env:LOCALAPPDATA\Temp\discord.exe" -PassThru; Start-Sleep 3
 # The song starts, stops and starts: light runs around the screen.
 $calar = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$PSScriptRoot\calar.ps1"
 Start-Sleep 12; New-Item "$env:TEMP\calar-dur" -ItemType File -Force | Out-Null
