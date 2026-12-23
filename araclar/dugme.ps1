@@ -61,7 +61,7 @@ function Save-Motion($ad, $sure = 1600) {
 
 $dizin = "$env:APPDATA\Camdok"
 New-Item -ItemType Directory -Force $dizin | Out-Null
-$ayar = @{ language = 'tr'; appearance = 'black'; menuBarAppearance = 'black'; windowButtons = $false; autoHide = $true; weather = $false }
+$ayar = @{ language = 'tr'; appearance = 'black'; menuBarAppearance = 'black'; windowButtons = $false; autoHide = $true; weather = $false; menuBarNotchOnly = $true; menuBarNotchPanel = $true; menuBarIslandHoverExpand = $true }
 function Save-Settings { [IO.File]::WriteAllText("$dizin\config.json", ($ayar | ConvertTo-Json)); [Fare]::Changed() }
 Save-Settings; Start-Process "$Program\camdok.exe"; Start-Sleep 9
 # The corner of the front window, four times its size.
@@ -159,7 +159,7 @@ $sahte = Start-Process "$env:TEMP\discord.exe" -PassThru; Start-Sleep 3
 # The notch from the top and the bar from the bottom, over the full screen.
 foreach ($i in 6..0) { [void][Fare]::SetCursorPos(960 + $i, 1 + $i); Start-Sleep -Milliseconds 40 }; Start-Sleep 1; Save-Shot 'discord-centik'
 [void][Fare]::SetCursorPos(960, 600); Start-Sleep 2
-foreach ($i in 9..0) { [void][Fare]::SetCursorPos(960, $ekran.Height - 1 - $i); [Fare]::Nudge(); Start-Sleep -Milliseconds 40 }; Start-Sleep 2; Save-Shot 'discord-cubuk'
+foreach ($i in 9..0) { [void][Fare]::SetCursorPos(960, $ekran.Height - 1 - $i); [Fare]::Nudge(); Start-Sleep -Milliseconds 40 }; Start-Sleep -Milliseconds 500; Save-Shot 'discord-cubuk-1'; Start-Sleep 2; Save-Shot 'discord-cubuk'; Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 8 -Encoding utf8
 [void][Fare]::SetCursorPos(960, 500); Start-Sleep 5; Save-Shot 'discord-cubuk-gitti'
 # Each button once, full screen and as a window; what the app heard is told.
 function Click-At($x, $y) { foreach ($i in 5..0) { [void][Fare]::SetCursorPos($x - $i, $y); Start-Sleep -Milliseconds 40 }; Start-Sleep -Milliseconds 400; [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 2 }
@@ -168,15 +168,16 @@ $sag = $ekran.Width
 "-- tam ekran: yesil"; Click-At ($sag - 18) 16; [void][Fare]::SetCursorPos(900, 700); Start-Sleep 1; Save-Shot 'discord-pencere'
 "-- pencere: kirmizi"; $r = New-Object Fare+R; [void][Fare]::GetWindowRect([Fare]::GetForegroundWindow(), [ref]$r); "$($r.l) $($r.t) $($r.r) $($r.b)"
 Click-At ($r.r - 68) ($r.t + 16)
-"-- pencere: yesil iki kez"; Click-At ($r.r - 26) ($r.t + 16); Save-Shot 'discord-buyuk'; Click-At ($sag - 18) 16
+"-- pencere: yesil iki kez"; Click-At ($r.r - 26) ($r.t + 16); Save-Shot 'discord-buyuk'; Click-At ($sag - 18) 16; "-- gorevler"
+foreach ($i in 9..0) { [void][Fare]::SetCursorPos(960, $ekran.Height - 1 - $i); [Fare]::Nudge(); Start-Sleep -Milliseconds 40 }; Start-Sleep 2; Save-Shot 'discord-pencere-cubuk'; [void][Fare]::SetCursorPos(900, 500)
 # The mute task of a jump list, through the program that opens it.
-$kisa = "$env:TEMP\gorev.lnk"; $k = (New-Object -ComObject WScript.Shell).CreateShortcut($kisa); $k.TargetPath = "$env:TEMP\discord.exe"
+$kisa = "$env:TEMP\gorev.lnk"; $k = (New-Object -ComObject WScript.Shell).CreateShortcut($kisa); $k.TargetPath = $sahte.Path
 Start-Process notepad; Start-Sleep 3
 foreach ($is in 'mute', 'deafen') {
     $k.Arguments = "--jump-task $is"; $k.Save()
-    $istek = @{ operation = 'open_jump'; program = "$env:TEMP\discord.exe"; target = @{ kind = 'link'; stream = [int[]][IO.File]::ReadAllBytes($kisa) } } | ConvertTo-Json -Depth 4 -Compress
+    $istek = @{ operation = 'open_jump'; program = $sahte.Path; target = @{ kind = 'link'; stream = [int[]][IO.File]::ReadAllBytes($kisa) } } | ConvertTo-Json -Depth 4 -Compress
     [IO.File]::WriteAllText("$env:TEMP\istek.json", $istek)
-    $q = Start-Process "$Program\camdok.exe" '--shell-worker' -RedirectStandardInput "$env:TEMP\istek.json" -PassThru -Wait; "gorev $is : $($q.ExitCode)"; Start-Sleep 1; Save-Shot "discord-gorev-$is"
+    $q = Start-Process "$Program\camdok.exe" '--shell-worker' -RedirectStandardInput "$env:TEMP\istek.json" -PassThru; "gorev $is : $($q.WaitForExit(15000))"; Start-Sleep 1; Save-Shot "discord-gorev-$is"
 }
 "-- pencere: sari"; [void][Fare]::SetCursorPos(($r.l + 40), ($r.t + 300)); [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 2; Click-At ($r.r - 47) ($r.t + 16)
 Get-Content "$env:TEMP\sahte.txt"; "discord sayisi: $(@(Get-Process discord).Count)"
