@@ -101,8 +101,9 @@ if (-not $Tarayici) {
 Start-Process notepad; Start-Sleep 3; Test-App 'not'
 Start-Process explorer 'C:\Windows'; Start-Sleep 3; Test-App 'gezgin'; Test-Full 'gezgin'
 # Only a close button.
-$pencere = "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object Windows.Forms.Form; `$f.MinimizeBox = `$false; `$f.MaximizeBox = `$false; `$f.Text = 'Kutu'; [void]`$f.ShowDialog()"
-Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', $pencere; Start-Sleep 5; Test-App 'kutu'
+$pencere = "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object Windows.Forms.Form; `$f.MinimizeBox = `$false; `$f.MaximizeBox = `$false; `$f.Text = 'Kutu'; `$f.TopMost = `$true; `$f.StartPosition = 'Manual'; `$f.Left = 600; `$f.Top = 300; `$f.Width = 500; [void]`$f.ShowDialog()"
+Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', $pencere; Start-Sleep 5
+[void][Fare]::SetCursorPos(800, 314); [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 1; Test-App 'kutu'
 } else {
 Start-Process msedge '--no-first-run', '--window-position=300,200', '--window-size=1000,700', 'about:blank'; Start-Sleep 6; Test-App 'edge'; Test-Full 'edge'
 Start-Process chrome '--no-first-run', '--no-default-browser-check', '--window-position=300,200', '--window-size=1000,700', 'about:blank'; Start-Sleep 6; Test-App 'chrome'; Test-Full 'chrome'

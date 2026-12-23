@@ -651,7 +651,8 @@ fn spot(front: isize, fills: bool, room: &mut Option<(isize, bool, Room)>) -> Op
         y: visible.top,
     };
     let known = room.filter(|&(window, state, _)| (window, state) == (front, zoomed));
-    let measured = if is_slim(hwnd) {
+    let slim = is_slim(hwnd);
+    let measured = if slim {
         let px = |dips: f32| (dips * scale).round() as i32;
         Some((px(SLIM_WIDTH), px(SLIM_HEIGHT)))
     } else if let Some((_, _, known)) = known {
@@ -663,21 +664,19 @@ fn spot(front: isize, fills: bool, room: &mut Option<(isize, bool, Room)>) -> Op
         }
         measured
     };
-    let rect = match measured {
-        Some((width, height)) => RECT {
-            left: visible.right - width,
-            top: visible.top,
-            right: visible.right,
-            bottom: visible.top + height,
-        },
-        None if native => RECT {
-            left: whole.left + caption.left,
-            top: visible.top,
-            right: visible.right,
-            bottom: whole.top + caption.bottom,
-        },
-        // It has none, or does not tell: better left alone than half covered.
-        None => return None,
+    let reported = (native && !slim).then(|| {
+        (
+            visible.right - whole.left - caption.left,
+            whole.top + caption.bottom - visible.top,
+        )
+    });
+    // It has none, or does not tell: better left alone than half covered.
+    let (width, height) = widest(measured, reported)?;
+    let rect = RECT {
+        left: visible.right - width,
+        top: visible.top,
+        right: visible.right,
+        bottom: visible.top + height,
     };
     let rect = clip(rect, visible)?;
     let width = (rect.right - rect.left) as f32;
@@ -717,6 +716,15 @@ fn over_full(window: isize, screen: RECT, scale: f32) -> Spot {
         visible: screen,
         zoomed: true,
         full: true,
+    }
+}
+
+/// Browsers report less to Windows than they draw, and plain windows answer with
+/// the sizes of an older Windows, so each is right where the other falls short.
+fn widest(measured: Option<Room>, reported: Option<Room>) -> Option<Room> {
+    match (measured, reported) {
+        (Some(one), Some(other)) => Some((one.0.max(other.0), one.1.max(other.1))),
+        (one, other) => one.or(other),
     }
 }
 
@@ -1003,6 +1011,15 @@ mod tests {
         assert!(near_corner(&spot, POINT { x: 1919, y: 0 }));
         assert!(!near_corner(&spot, POINT { x: 960, y: 0 }));
         assert!(!near_corner(&spot, POINT { x: 1919, y: 200 }));
+    }
+
+    #[test]
+    fn the_whole_of_the_old_buttons_counts_whoever_reports_it() {
+        // Notepad, then Brave, then an app that draws its own.
+        assert_eq!(widest(Some((104, 30)), Some((139, 30))), Some((139, 30)));
+        assert_eq!(widest(Some((138, 41)), Some((147, 22))), Some((147, 41)));
+        assert_eq!(widest(Some((138, 43)), None), Some((138, 43)));
+        assert_eq!(widest(None, None), None);
     }
 
     #[test]
