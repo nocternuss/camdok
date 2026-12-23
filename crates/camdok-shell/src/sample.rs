@@ -14,17 +14,22 @@ pub fn row_color(x: i32, y: i32, width: i32) -> Option<[u8; 3]> {
 
 /// The column of a block of the screen with nothing drawn on it, counted from
 /// `x`; of several, the one furthest right. The inner `None` means that every
-/// column has something on it, the outer one is as in `row_color`.
+/// column has something on it, the outer one is as in `row_color`. With it come
+/// the rows, from `y`, where its colour changes.
 #[must_use]
-pub fn empty_column(x: i32, y: i32, width: i32, height: i32) -> Option<Option<i32>> {
+pub fn empty_column(x: i32, y: i32, width: i32, height: i32) -> Option<Option<(i32, Vec<i32>)>> {
     let wide = usize::try_from(width).ok()?;
-    read(x, y, width, height, |pixels| Some(plain_column(pixels, wide)))
-        .map(|column| column.and_then(|column| i32::try_from(column).ok()))
+    read(x, y, width, height, |pixels| {
+        Some(plain_column(pixels, wide).map(|(column, rows)| {
+            let rows = rows.into_iter().map(|row| row as i32).collect();
+            (column as i32, rows)
+        }))
+    })
 }
 
 /// A title bar may end in a line and the page may start above the buttons'
 /// lower edge, but an icon or a letter changes colour more often than that.
-fn plain_column(pixels: &[u32], width: usize) -> Option<usize> {
+fn plain_column(pixels: &[u32], width: usize) -> Option<(usize, Vec<usize>)> {
     const CHANGES: usize = 3;
     let differs = |a: u32, b: u32| {
         let (a, b) = (a.to_le_bytes(), b.to_le_bytes());
@@ -39,14 +44,14 @@ fn plain_column(pixels: &[u32], width: usize) -> Option<usize> {
                     pixels[row * width + column],
                 )
             })
-            .count()
+            .collect::<Vec<_>>()
     };
     (0..width)
         .rev()
         .map(|column| (changes(column), column))
-        .min_by_key(|(changes, _)| *changes)
-        .filter(|(changes, _)| *changes <= CHANGES)
-        .map(|(_, column)| column)
+        .min_by_key(|(changes, _)| changes.len())
+        .filter(|(changes, _)| changes.len() <= CHANGES)
+        .map(|(changes, column)| (column, changes))
 }
 
 fn read<T>(
@@ -155,8 +160,8 @@ mod tests {
                 }
             }
         }
-        assert_eq!(plain_column(&pixels, WIDE), Some(3));
-        assert_eq!(plain_column(&[0x0020_2021; 60], WIDE), Some(5));
+        assert_eq!(plain_column(&pixels, WIDE), Some((3, vec![26, 27])));
+        assert_eq!(plain_column(&[0x0020_2021; 60], WIDE), Some((5, vec![])));
         let busy: Vec<u32> = (0..60).map(|at| if at / WIDE % 2 == 0 { 0 } else { 0xFFFFFF }).collect();
         assert_eq!(plain_column(&busy, WIDE), None);
     }

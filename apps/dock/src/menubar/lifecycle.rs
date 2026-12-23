@@ -215,6 +215,7 @@ impl MenuBar {
             suppress_seek_release: false,
             pending_volume: None,
             volume_target: None,
+            booster: None,
             wheel_remainder: 0.0,
             wheel_level: None,
             touchpad_at: None,

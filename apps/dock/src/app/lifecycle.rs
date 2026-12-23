@@ -246,6 +246,7 @@ pub fn run() -> Result<()> {
     power_mode::restore_saver();
     // Copies left on the shelf by a dock that did not quit cleanly.
     crate::shelf::reset();
+    camdok_shell::boost::restore();
 
     unsafe {
         let instance = GetModuleHandleW(None)?;

@@ -128,6 +128,8 @@ struct Buttons {
     /// The empty place in the title bar, left of the buttons by this much.
     /// None if it is full: the app keeps its own buttons then.
     column: Option<i32>,
+    /// The rows where its colour changes.
+    changes: Vec<i32>,
     checks: usize,
     hover: bool,
     pressed: Option<usize>,
@@ -223,6 +225,7 @@ impl Buttons {
             plate: Plate::create()?,
             spot: None,
             column: None,
+            changes: Vec::new(),
             checks: 0,
             hover: false,
             pressed: None,
@@ -294,7 +297,7 @@ impl Buttons {
             let _ = KillTimer(Some(self.hwnd), CORNER_TIMER);
         }
         // Until it can be seen, the place right beside the buttons.
-        self.column = find_column(&next).unwrap_or(Some(3));
+        (self.column, self.changes) = find_column(&next).unwrap_or((Some(3), Vec::new()));
         self.checks = 0;
         self.paint();
         self.show();
@@ -333,7 +336,11 @@ impl Buttons {
             whole: spot.whole,
             visible: spot.visible,
             column: spot.rect.left - beside,
-            bands: plate::bands(width, height, line, radius),
+            bands: if spot.zoomed {
+                plate::full_bands(width, height, &self.changes)
+            } else {
+                plate::bands(width, height, line, radius)
+            },
         };
         // SAFETY: Our own window.
         let shown = unsafe {
@@ -448,10 +455,12 @@ impl Buttons {
                 }
             }
         }
-        if let Some(column) = self.spot.as_ref().and_then(find_column)
-            && column != self.column
+        if let Some(spot) = self.spot.filter(|spot| !spot.full)
+            && let Some((column, changes)) = find_column(&spot)
+            // Just as a window grows its thumbnail may still have the old size.
+            && (column != self.column || changes != self.changes || !self.plate.shown())
         {
-            self.column = column;
+            (self.column, self.changes) = (column, changes);
             self.show();
         }
     }
@@ -747,14 +756,18 @@ fn clip(rect: RECT, to: RECT) -> Option<RECT> {
 
 /// The empty place in the title bar, by how far left of the buttons it is. The
 /// inner None means there is none, the outer one that it cannot be seen now.
-fn find_column(spot: &Spot) -> Option<Option<i32>> {
+/// Then the rows where it changes colour.
+fn find_column(spot: &Spot) -> Option<(Option<i32>, Vec<i32>)> {
     if crate::launch_card::flying() {
         return None;
     }
     let width = (BESIDE * spot.scale) as i32;
     let height = spot.rect.bottom - spot.rect.top;
     let column = sample::empty_column(spot.rect.left - width - 1, spot.rect.top, width, height)?;
-    Some(column.map(|column| width + 1 - column))
+    Some(match column {
+        Some((column, changes)) => (Some(width + 1 - column), changes),
+        None => (None, Vec::new()),
+    })
 }
 
 /// Middle of button `index`, red first.

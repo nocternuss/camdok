@@ -793,6 +793,12 @@ fn progress_rect(icon: Rect, scale: f32) -> Rect {
     }
 }
 
+/// Spotify reports 0% for as long as it runs, and an empty bar is only a dark
+/// line across the icon.
+fn has_begun(progress: &Progress) -> bool {
+    progress.state == ProgressState::Indeterminate || progress.fraction >= 0.01
+}
+
 /// The colours of the taskbar's own progress bars: green while working,
 /// yellow when paused, red on an error.
 fn progress_color(state: ProgressState) -> Color {
@@ -1184,6 +1190,14 @@ mod attention_tests {
         assert!(scene.overlays.iter().all(Option::is_none));
         assert!(scene.root == root);
         Ok(())
+    }
+
+    #[test]
+    fn an_app_at_nothing_gets_no_line_across_its_icon() {
+        let at = |state, fraction| has_begun(&Progress { state, fraction });
+        assert!(!at(ProgressState::Normal, 0.0));
+        assert!(at(ProgressState::Normal, 0.02));
+        assert!(at(ProgressState::Indeterminate, 0.0));
     }
 
     #[test]
@@ -1875,6 +1889,7 @@ impl Scene {
         bars: impl Iterator<Item = Option<Progress>>,
     ) -> Result<()> {
         for (slot, progress) in self.progress.iter_mut().zip(bars) {
+            let progress = progress.filter(has_begun);
             match (slot.as_mut(), progress) {
                 (Some(bar), Some(progress)) => bar.show(gfx, progress)?,
                 (None, Some(progress)) => {

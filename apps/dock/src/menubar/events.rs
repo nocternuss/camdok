@@ -426,6 +426,7 @@ impl MenuBar {
                     }
                     return self.audio_changed(gfx);
                 }
+                IslandAction::Boost => self.boost_next(),
                 IslandAction::ScrollUsage(direction) => {
                     self.scroll_usage(f32::from(direction) * 72.0)?;
                     return Ok(());
@@ -827,6 +828,7 @@ impl MenuBar {
                 .as_ref()
                 .map_or_else(media::LibrarySnapshot::default, media::Watch::library),
             library_open: self.library_open,
+            boost: self.booster.as_ref().map(camdok_shell::boost::Booster::percent),
             library_search: self.library_search.clone(),
             library_search_focused: self.library_search_focused,
             library_selected: self.library_selected,

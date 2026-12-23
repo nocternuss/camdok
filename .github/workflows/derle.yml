@@ -113,6 +113,15 @@ jobs:
         run: |
           cargo test -p camdok-config -p camdok-core -p camdok
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo test -p camdok-shell -- switches tiles background overflow_layout
+          cargo test -p camdok-shell -- switches tiles background overflow_layout boost sample
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test -p camdok-search launchpad
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Sound needs speakers, which a runner has not: tried by hand.
+          New-Item -ItemType Directory ses | Out-Null
+          Get-ChildItem target/debug -Recurse -Filter 'camdok_shell-*.exe' | Select-Object -First 1 | Copy-Item -Destination ses/ses-testi.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ses-testi
+          path: ses
+          retention-days: 3

@@ -467,6 +467,8 @@ struct Look {
     notice: Option<crate::claude::Notice>,
     usage_refreshing: bool,
     track: Option<Track>,
+    /// How loud the player was made, in percent.
+    boost: Option<u32>,
     library: media::LibrarySnapshot,
     library_open: bool,
     library_search: camdok_search::textfield::TextField,
@@ -726,6 +728,8 @@ enum IslandAction {
     Switch(crate::switches::Switch),
     Seek(Span),
     Mute,
+    /// The next step of making the player louder.
+    Boost,
     Refresh,
     ScrollUsage(i8),
     ToggleLibrary,
@@ -1132,6 +1136,8 @@ pub struct MenuBar {
     suppress_seek_release: bool,
     pending_volume: Option<u8>,
     volume_target: Option<u8>,
+    /// The player made louder than Windows can, if any.
+    booster: Option<camdok_shell::boost::Booster>,
     /// What the wheel has not yet turned into a whole percent, and the last
     /// level it set.
     wheel_remainder: f32,

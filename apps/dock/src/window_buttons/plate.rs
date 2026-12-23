@@ -32,6 +32,8 @@ pub struct Band {
     pub top: i32,
     pub bottom: i32,
     pub right: i32,
+    /// The first of the title bar's rows shown there; it ends at `bottom` too.
+    pub from: i32,
 }
 
 /// What the plate shows and where.
@@ -119,6 +121,10 @@ impl Plate {
         }
     }
 
+    pub fn shown(&self) -> bool {
+        self.look.is_some()
+    }
+
     fn fill(&mut self, look: &Look) -> Result<()> {
         let source = HWND(look.window as *mut _);
         while self.live.len() < look.bands.len() {
@@ -148,7 +154,7 @@ impl Plate {
                 },
                 rcSource: RECT {
                     left,
-                    top: top + band.top,
+                    top: top + band.from,
                     right: left + COLUMN,
                     bottom: top + band.bottom,
                 },
@@ -212,10 +218,29 @@ pub fn bands(width: i32, height: i32, line: i32, radius: i32) -> Vec<Band> {
                 top: row,
                 bottom: row + 1,
                 right,
+                from: row,
             }),
         }
     }
     bands
+}
+
+/// The rows of a plate over a maximized window, whose title bar changes colour
+/// at `changes`. Its first rows are off the screen, and DWM leaves them out of
+/// the thumbnail of plain windows, so each colour is taken from its last row.
+pub fn full_bands(width: i32, height: i32, changes: &[i32]) -> Vec<Band> {
+    let mut top = 0;
+    changes
+        .iter()
+        .copied()
+        .chain([height])
+        .map(|bottom| Band {
+            top: std::mem::replace(&mut top, bottom),
+            bottom,
+            right: width,
+            from: bottom - 1,
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -224,12 +249,14 @@ mod tests {
 
     #[test]
     fn a_maximized_window_is_covered_to_the_last_pixel() {
-        let all = Band {
-            top: 0,
-            bottom: 30,
+        let band = |top, bottom| Band {
+            top,
+            bottom,
             right: 138,
+            from: bottom - 1,
         };
-        assert_eq!(bands(138, 30, 0, 0), [all]);
+        assert_eq!(full_bands(138, 30, &[]), [band(0, 30)]);
+        assert_eq!(full_bands(138, 30, &[28]), [band(0, 28), band(28, 30)]);
     }
 
     #[test]

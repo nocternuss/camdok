@@ -412,6 +412,25 @@ fn song(look: &Look) -> Option<&Track> {
     })
 }
 
+fn player_name(track: &Track) -> Option<&str> {
+    track
+        .players
+        .iter()
+        .find(|player| player.id == track.player)
+        .map(|player| player.name.as_str())
+        .filter(|name| !name.is_empty())
+}
+
+/// In percent; `None` is the app as it is.
+fn next_boost(now: Option<u32>) -> Option<u32> {
+    match now {
+        None => Some(150),
+        Some(150) => Some(200),
+        Some(200) => Some(300),
+        Some(_) => None,
+    }
+}
+
 /// Width and, where it is lower than the bar, height of the small notch.
 fn small_size(song: bool, providers: usize) -> (f32, Option<f32>) {
     if !song && providers == 0 {
@@ -786,6 +805,68 @@ impl MenuBar {
         Ok(())
     }
 
+    /// How loud the player is, beside its volume. A click goes on to the next step.
+    fn draw_boost(
+        &mut self,
+        gfx: &Gfx,
+        look: &Look,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+        left: f32,
+        center_y: f32,
+    ) -> Result<()> {
+        // Another player now: that one was not asked to be loud.
+        let name = song(look).and_then(player_name);
+        if self.booster.as_ref().is_some_and(|booster| name != Some(booster.source())) {
+            self.booster = None;
+        }
+        // From the look, which is what decides whether to draw again.
+        let percent = look.boost.filter(|_| self.booster.is_some());
+        if name.is_none() || self.status.volume.is_none() {
+            return Ok(());
+        }
+        let px = |v| geometry.px(v);
+        let c = &gfx.compositor;
+        let (wide, high) = (px(42.0), px(18.0));
+        let top = (center_y - high / 2.0).round();
+        let (fill, ink) = if percent.is_some() {
+            (rgba(255, 255, 255, 235), Ink::Dark)
+        } else {
+            (TILE, Ink::Light)
+        };
+        add_rounded_box(c, layers, left.round(), top, wide, high, high / 2.0, fill, None)?;
+        let text = format!("%{}", percent.unwrap_or(100));
+        let label = gfx.text_brush_sized(&text, geometry.scale, 10.5, true, ink)?;
+        add_visual(
+            c,
+            layers,
+            &label.brush.cast()?,
+            (left + (wide - label.width) / 2.0).round(),
+            (center_y - label.height / 2.0).round(),
+            label.width,
+            label.height,
+        )?;
+        self.island_hits
+            .push(geometry.hit(left, top - px(4.0), wide, high + px(8.0), IslandAction::Boost));
+        Ok(())
+    }
+
+    /// Off, half as loud again, twice, three times, off.
+    pub(super) fn boost_next(&mut self) {
+        let Some(name) = self.look.as_ref().and_then(song).and_then(player_name) else {
+            return;
+        };
+        match next_boost(self.booster.as_ref().map(|booster| booster.percent())) {
+            None => self.booster = None,
+            Some(percent) => match &self.booster {
+                Some(booster) => booster.set_percent(percent),
+                None => {
+                    self.booster = Some(camdok_shell::boost::Booster::start(name, percent));
+                }
+            },
+        }
+    }
+
     fn draw_hub_music(
         &mut self,
         gfx: &Gfx,
@@ -799,6 +880,7 @@ impl MenuBar {
         let wide = px(120.0);
         let left = (geometry.width - wide) / 2.0;
         self.draw_card_volume(gfx, layers, geometry, left, wide, px(TIMES + 9.0))?;
+        self.draw_boost(gfx, look, layers, geometry, left + wide + px(12.0), px(TIMES + 9.0))?;
         let (x, y, art) = (px(INSET + 4.0), px(6.0), px(64.0));
         let text_left = x + art + px(16.0);
         let Some(track) = song(look) else {
@@ -1729,6 +1811,18 @@ fn round_corners(gfx: &Gfx, image: &SpriteVisual, side: f32, radius: f32) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clicks_go_round_the_steps_of_the_booster() {
+        let mut now = None;
+        let steps: Vec<_> = (0..4)
+            .map(|_| {
+                now = next_boost(now);
+                now
+            })
+            .collect();
+        assert_eq!(steps, [Some(150), Some(200), Some(300), None]);
+    }
 
     #[test]
     fn the_hub_stays_in_the_middle_until_the_bar_is_crowded() {
