@@ -206,9 +206,12 @@ impl Panel {
             self.today = today;
             return self.redraw(gfx, countdown);
         }
+        // The new one first, so there is no moment without.
+        let live = draw_live(gfx, self.place.look, self.layout.scale, &self.root, countdown)?;
+        self.root.Children()?.Remove(&self.live)?;
         close_tree(&self.live);
-        self.live.Children()?.RemoveAll()?;
-        draw_live(gfx, self.place.look, self.layout.scale, &self.live, countdown)
+        self.live = live;
+        Ok(())
     }
 
     fn redraw(&mut self, gfx: &Gfx, countdown: &Countdown) -> Result<()> {
@@ -368,10 +371,7 @@ fn draw(
         1.0,
     )?;
 
-    let live = gfx.compositor.CreateContainerVisual()?;
-    live.SetSize(size)?;
-    root.Children()?.InsertAtTop(&live)?;
-    draw_live(gfx, look, scale, &live, countdown)?;
+    let live = draw_live(gfx, look, scale, &root, countdown)?;
     Ok((root, live))
 }
 
@@ -379,18 +379,22 @@ fn draw_live(
     gfx: &Gfx,
     look: Look,
     scale: f32,
-    live: &ContainerVisual,
+    root: &ContainerVisual,
     countdown: &Countdown,
-) -> Result<()> {
-    let p = painter(gfx, live, scale, ink(look).0);
+) -> Result<ContainerVisual> {
+    let live = gfx.compositor.CreateContainerVisual()?;
+    live.SetSize(Vector2::new(WIDTH * scale, HEIGHT * scale))?;
+    let p = painter(gfx, &live, scale, ink(look).0);
     let inner = WIDTH - 2.0 * PAD;
     p.text(&system::clock_time(true), (PAD, 14.0), inner, 36.0, true, 1.0)?;
     let text = countdown.text();
     if countdown.left().is_some() {
-        p.text(&text, (PAD, COUNT + 1.0), 150.0, 22.0, true, 1.0)
+        p.text(&text, (PAD, COUNT + 1.0), 150.0, 22.0, true, 1.0)?;
     } else {
-        p.centered(&text, (PAD + 72.0, COUNT + 8.0), 72.0, 13.0, true, 1.0)
+        p.centered(&text, (PAD + 72.0, COUNT + 8.0), 72.0, 13.0, true, 1.0)?;
     }
+    root.Children()?.InsertAtTop(&live)?;
+    Ok(live)
 }
 
 #[cfg(test)]
