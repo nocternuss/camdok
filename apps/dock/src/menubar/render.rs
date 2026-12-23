@@ -40,7 +40,7 @@ use super::{
         island_providers, island_surface, move_triggers, panel_span, popup_surface,
         prepare_bubble_music, prepare_notch_music_width, track_title, trigger_layout_sized,
     },
-    merged::{MergedClip, Reveal, content_span, merged_span, merged_surface, tint_of, tint_panel},
+    merged::{MergedClip, OPENING, Reveal, content_span, merged_span, merged_surface, tint_of, tint_panel},
     paint::{add_rounded_box, add_visual, retained_rounded_box, rgba},
     pressed_fill,
     usage_capsules::{draw_groups, draw_ring_usage, groups_width, resize_usage, usage_groups},
@@ -50,8 +50,6 @@ use super::{
 /// How far the app's name rises above the middle of the bar, in DIPs: the
 /// letters sit about this low in their line box at the bar's 13 DIP size.
 const NAME_LIFT: f32 = 1.2;
-/// How long the grown notch takes to open.
-const OPENING: Duration = Duration::from_millis(440);
 
 impl MenuBar {
     /// The icon before the app's name, `side` pixels square, as it is while
@@ -1280,28 +1278,11 @@ impl MenuBar {
             self.opening = None;
             return Ok(());
         }
-        // Close to the easing curve below, to resume from the same place.
-        let done = 1.0 - (1.0 - passed).powi(5);
-        let c = &gfx.compositor;
-        let ease =
-            c.CreateCubicBezierEasingFunction(Vector2::new(0.16, 1.0), Vector2::new(0.3, 1.0))?;
-        let rest = TimeSpan {
-            Duration: (OPENING.as_secs_f32() * (1.0 - passed) * 10_000_000.0) as i64,
-        };
         // From one tab to the next only the content changes.
         if from.width + 1.0 < clip.open.width {
-            clip.bring_in(gfx, (passed * 1.5).min(1.0), rest)?;
+            clip.bring_in(gfx, passed)?;
         }
-        if fresh && self.previous_reveal.is_none() {
-            clip.spring(gfx, rest)?;
-        }
-        clip.animate(
-            gfx,
-            Some(from.towards(clip.open, done)),
-            clip.open,
-            rest,
-            &ease.cast()?,
-        )
+        clip.grow(gfx, from, passed)
     }
 }
 

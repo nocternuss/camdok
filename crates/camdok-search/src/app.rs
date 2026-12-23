@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -58,13 +59,14 @@ use crate::icons::{self, Loaded};
 use crate::ime;
 use crate::index;
 use crate::input::{self, Edit, Typing, key_down};
-use crate::launchpad::{Hidden, Pins, Slot};
+use crate::launchpad::{Glass as Plan, Hidden, Pins, Slot};
 use crate::mirror::Mirror;
 use crate::render::{self, Layout, Look, Renderer, View};
 use crate::search::{
     self, Contents, Entries, Entry, Extras, Kind, MAX_ROWS, Narrowing, Query, Row,
 };
 use crate::state::{DROP_MS, HOLD_MS, Held, Launch};
+use crate::snapshot::Snapshot;
 use crate::strings::{self, Strings};
 use crate::textfield::TextField;
 use crate::uninstall::{self, Removal};
@@ -108,6 +110,11 @@ const HOLD_SLACK: f32 = 8.0;
 const RAISE_TIMER: usize = 5;
 /// Moves on the fade of the wallpaper behind the launcher.
 const FADE_TIMER: usize = 8;
+/// Ends the process kept only on demand. It stays a while first, holding next
+/// to nothing, because opening again within minutes is common and starting a
+/// process is most of the wait.
+const QUIT_TIMER: usize = 9;
+const QUIT_AFTER_MS: u32 = 180_000;
 const FADE_EVERY_MS: u32 = 15;
 const RAISE_EVERY_MS: u32 = 60;
 const RAISE_TIMES: u32 = 12;
@@ -238,6 +245,10 @@ struct App {
     icon_requests: Sender<String>,
     icon_results: Receiver<Loaded>,
     icons_requested: HashSet<String>,
+    /// Asked for, but there are none.
+    no_icon: HashSet<String>,
+    /// The apps and pins as saved for the next start.
+    snapshot: Snapshot,
 
     dictionary_worker: Option<(
         Sender<dictionary::LookupRequest>,
@@ -287,6 +298,9 @@ struct App {
     composed: usize,
 }
 
+/// When the process started, to tell how long its first opening took.
+static STARTED: OnceLock<Instant> = OnceLock::new();
+
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
 }
@@ -299,6 +313,7 @@ fn with_app<T>(f: impl FnOnce(&mut App) -> T) -> Option<T> {
 
 /// Runs the search process until the dock `dock` exits or search is turned off.
 pub fn run(dock_id: u32, open: bool) -> Result<()> {
+    STARTED.get_or_init(Instant::now);
     // SAFETY: Standard window creation and message loop on this one thread;
     // the names are static and the handles live as long as the process.
     unsafe {
@@ -399,6 +414,9 @@ fn install(window: HWND, config: Config, config_path: PathBuf, dock: u32) -> Res
     let look = look(&config, appearance, tiles);
     let history_path = config_path.with_file_name("search-history.tsv");
     let host_backdrop = init_window_style(window);
+    let (snapshot, mut apps, pins) =
+        Snapshot::load(config_path.with_file_name("launchpad-apps.txt"));
+    apps.extend(index::settings(strings));
     let mut app = App {
         window,
         index_options: index::Options::new(&config),
@@ -425,12 +443,12 @@ fn install(window: HWND, config: Config, config_path: PathBuf, dock: u32) -> Res
         turned: None,
         pull: None,
         pins: Pins::load(history_path.with_file_name("launchpad-pins.txt")),
-        start: launch::StartView::default(),
+        start: launch::StartView::saved(pins),
         start_requests,
         start_views,
         dock_pins,
         dock,
-        apps: index::settings(strings),
+        apps,
         files: Vec::new(),
         narrowing: Narrowing::default(),
         indexer,
@@ -441,6 +459,8 @@ fn install(window: HWND, config: Config, config_path: PathBuf, dock: u32) -> Res
         icon_requests,
         icon_results,
         icons_requested: HashSet::new(),
+        no_icon: HashSet::new(),
+        snapshot,
         dictionary_worker: Dictionary::installed()
             .map(|dict| dictionary::spawn(window, WM_APP_DICTIONARY, dict)),
         dictionary_cache: HashMap::new(),
@@ -541,6 +561,8 @@ fn look(config: &SearchConfig, appearance: Appearance, tiles: Option<tiles::Styl
         blur: config.launch_blur,
         names: config.launch_names,
         watch: config.launch_shape == LaunchShape::Watch,
+        panel: config.launch_shape == LaunchShape::Glass,
+        frosted: false,
         mirrored: false,
         dim: config.launch_dim.min(80) as f32 / 100.0,
         tiles,
@@ -705,14 +727,32 @@ impl App {
         }
     }
 
+    /// Keeps the apps and Start's pins for the next time the process starts.
+    fn save_apps(&mut self) {
+        if self.config.launchpad() {
+            self.snapshot.save(&self.apps, self.start.pins());
+        }
+    }
+
     fn receive_index(&mut self) -> Action {
+        let mut changed = false;
         while let Ok(update) = self.index_updates.try_recv() {
             match update {
                 IndexUpdate::Apps(mut apps) => {
                     apps.extend(index::settings(self.strings));
-                    self.apps = apps;
+                    let same = apps.len() == self.apps.len()
+                        && apps
+                            .iter()
+                            .zip(&self.apps)
+                            .all(|(a, b)| a.target == b.target && a.name == b.name);
+                    if !same {
+                        self.apps = apps;
+                        self.save_apps();
+                        changed = true;
+                    }
                 }
                 IndexUpdate::Files(id, files) if id == self.index_id => {
+                    changed |= !(files.is_empty() && self.files.is_empty());
                     self.files = files;
                     self.narrowing.clear();
                     self.indexing = false;
@@ -721,6 +761,10 @@ impl App {
                 // Built with settings that have since changed.
                 IndexUpdate::Files(..) => {}
             }
+        }
+        // Mostly the apps are those of last time, which are on screen already.
+        if !changed {
+            return Action::Redraw;
         }
         self.preload_icons();
         self.list_apps();
@@ -951,20 +995,23 @@ impl App {
         }
     }
 
+    fn keep_icon(&mut self, loaded: Loaded) {
+        match loaded.icon {
+            Some(icon) => self.renderer.add_icon(loaded.target, icon),
+            None => {
+                self.no_icon.insert(loaded.target);
+            }
+        }
+    }
+
     fn receive_icons(&mut self) -> Action {
         let mut visible_changed = false;
         while let Ok(loaded) = self.icon_results.try_recv() {
-            if let Some(icon) = loaded.icon {
-                if !visible_changed
-                    && self
-                        .rows
-                        .iter()
-                        .any(|row| row.entry.target == loaded.target)
-                {
-                    visible_changed = true;
-                }
-                self.renderer.add_icon(loaded.target, icon);
-            }
+            visible_changed |= self
+                .rows
+                .iter()
+                .any(|row| row.entry.target == loaded.target);
+            self.keep_icon(loaded);
         }
         // The launcher's grid shows far more than the result rows.
         if visible_changed || self.launch.is_some() {
@@ -1040,7 +1087,16 @@ impl App {
         self.look.width = self.look.width.min(screen_width - 16.0);
         let top = work.top + (work.bottom - work.top) * self.config.position as i32 / 100;
         // Show no more than fits between here and the bottom of the screen.
-        let room = (work.bottom - top) as f32 / self.scale - 12.0;
+        let mut room = (work.bottom - top) as f32 / self.scale - 12.0;
+        if launcher && self.look.panel {
+            // The results take the place of the panel, and white on dark glass
+            // is what can be read over any desktop.
+            let screen_height = (work.bottom - work.top) as f32 / self.scale;
+            let plan = Plan::new(screen_width, screen_height, false);
+            self.look.width = plan.bar.width;
+            self.look.dark = true;
+            room = plan.room();
+        }
         let height = |rows, headers| render::fixed_height(rows, headers, &self.look);
         let fitting = (room - height(0, 6)) / (height(1, 0) - height(0, 0));
         let chosen = self.config.max_rows as usize;
@@ -1357,6 +1413,7 @@ impl App {
 }
 
 fn show(window: HWND, launcher: bool) {
+    let asked = Instant::now();
     // Pick up edits made to the settings file since it was last read.
     let changed = with_app(|app| modified(&app.config_path) != app.config_stamp);
     if changed == Some(true) {
@@ -1377,14 +1434,17 @@ fn show(window: HWND, launcher: bool) {
         with_app(|app| {
             app.host_backdrop = supported;
             app.look.glass = glass;
+            app.look.frosted = supported && transparency_enabled();
         });
     }
+    let glass = launcher && with_app(|app| app.look.panel) == Some(true);
     let animate = launcher && animations_on();
     let size = (area.right - area.left, area.bottom - area.top);
     with_app(|app| app.window_size = size);
     // SAFETY: Placing and timing our own window.
     unsafe {
         let _ = KillTimer(Some(window), REST_TIMER);
+        let _ = KillTimer(Some(window), QUIT_TIMER);
         let _ = KillTimer(Some(window), LEAVE_TIMER);
         // Moved into place unseen, so the first thing seen is a finished
         // picture of the right size.
@@ -1402,7 +1462,8 @@ fn show(window: HWND, launcher: bool) {
         );
     }
     // Made before the first picture, which depends on whether there is one.
-    let mirror = launcher.then(|| Mirror::new(area)).flatten();
+    // The glass shows the desktop itself.
+    let mirror = (launcher && !glass).then(|| Mirror::new(area)).flatten();
     let mirrored = mirror.is_some();
     with_app(|app| app.look.mirrored = mirrored);
     let slides = animations_on();
@@ -1449,8 +1510,23 @@ fn show(window: HWND, launcher: bool) {
         keep_below_dock(window);
     }
     redraw_now(window);
-    if animate {
-        with_app(|app| app.renderer.animate(true));
+    with_app(|app| {
+        if animate {
+            app.renderer.animate(true, glass);
+        }
+        if let Some(launch) = &app.launch
+            && glass
+            && app.config.launch_light
+        {
+            app.renderer.shine(launch, app.scale, animate);
+        }
+    });
+    if launcher {
+        let took = asked.elapsed().as_millis();
+        let running = STARTED.get().map_or(0, |start| start.elapsed().as_millis());
+        camdok_shell::log::line(&format!(
+            "launchpad: abierto en {took} ms ({running} ms desde el inicio del proceso)"
+        ));
     }
 }
 
@@ -1498,7 +1574,7 @@ fn hide(window: HWND) {
         app.leaving = visible && app.launch.is_some() && animations_on();
         if app.leaving {
             camdok_shell::search_link::tell_dock_leaving();
-            app.renderer.animate(false);
+            app.renderer.animate(false, app.look.panel);
             if let Some(mirror) = &mut app.mirror {
                 mirror.fade(surface::LEAVE_MS, false);
                 // SAFETY: A timer on our own window.
@@ -1562,11 +1638,10 @@ fn rest(window: HWND) {
         return;
     }
     if !visible && with_app(|app| app.config.on_demand) == Some(true) {
-        // SAFETY: Our own window, with the state not borrowed.
+        // SAFETY: A timer on our own window.
         unsafe {
-            let _ = DestroyWindow(window);
+            SetTimer(Some(window), QUIT_TIMER, QUIT_AFTER_MS, None);
         }
-        return;
     }
     let released = !visible
         && with_app(|app| {
@@ -1735,10 +1810,19 @@ fn perform(window: HWND, action: Action) {
         }
         Action::OpenApp(target) => {
             hand_over_foreground();
+            // Looking for its window takes a moment, so the launcher starts to
+            // fade first; until it has, it is still in front and may hand the
+            // front over. The search window would be gone at once.
+            let fades = with_app(|app| app.launch.is_some()) == Some(true) && animations_on();
+            if fades {
+                hide(window);
+            }
             if !shell::focus_existing_app(&target) {
                 shell::open(target);
             }
-            hide(window);
+            if !fades {
+                hide(window);
+            }
         }
         Action::Reveal(path) => {
             hand_over_foreground();
@@ -1932,6 +2016,15 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
         }
         WM_TIMER if wparam.0 == REST_TIMER => {
             rest(window);
+            Action::None
+        }
+        WM_TIMER if wparam.0 == QUIT_TIMER => {
+            // SAFETY: Our own window, with the state not borrowed.
+            unsafe {
+                if !IsWindowVisible(window).as_bool() && !shell::busy() {
+                    let _ = DestroyWindow(window);
+                }
+            }
             Action::None
         }
         WM_TIMER if wparam.0 == RESUME_TIMER => {

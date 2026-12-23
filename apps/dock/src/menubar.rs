@@ -1073,7 +1073,7 @@ pub struct MenuBar {
     smart: bool,
     /// The window in front reaches under the bar (see `set_covered`).
     covered: bool,
-    /// An app is full screen and the notch may still come down over it.
+    /// An app is full screen and the notch stays over it.
     over_game: bool,
     /// With auto-hide on: the pointer is at the top edge, so the bar shows.
     revealed: bool,

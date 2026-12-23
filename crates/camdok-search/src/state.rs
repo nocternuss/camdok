@@ -1,6 +1,6 @@
 //! What the launcher shows while it is open.
 
-use crate::launchpad::{self, Area, Lens, Popup, SEARCH_TOP, Screen, Slot};
+use crate::launchpad::{self, Area, Glass, Lens, Popup, SEARCH_TOP, Screen, Slot};
 use crate::search::Entry;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +25,11 @@ pub struct Launch {
     /// Round icons in staggered rows. They have no sections: the pinned apps
     /// come first among `apps`.
     pub watch: bool,
+    /// A see-through panel with every app on one sheet.
+    pub glass: bool,
+    /// The kinds of app there are here (see `categories`), and the chosen one.
+    pub categories: Vec<usize>,
+    pub category: Option<usize>,
     pub pinned: Vec<Entry>,
     /// Files opened lately, each with when.
     pub recommended: Vec<(Entry, String)>,
@@ -48,6 +53,14 @@ impl Launch {
         if self.watch {
             return launchpad::honeycomb(self.width, self.height, self.apps.len());
         }
+        if let Some(glass) = self.plan() {
+            let pinned = if self.category.is_none() {
+                self.pinned.len()
+            } else {
+                0
+            };
+            return glass.screen(pinned, self.apps.len(), self.categories.len());
+        }
         launchpad::screen(
             self.width,
             self.height,
@@ -63,38 +76,68 @@ impl Launch {
         self.watch.then(|| Lens::new(self.width, self.height))
     }
 
+    /// Where the glass launcher's parts are. `None` for the other shapes.
+    pub fn plan(&self) -> Option<Glass> {
+        self.glass
+            .then(|| Glass::new(self.width, self.height, !self.categories.is_empty()))
+    }
+
+    /// Whether everything is on one page, which scrolls.
+    pub fn scrolls(&self) -> bool {
+        self.watch || self.glass
+    }
+
+    /// Where an app's cell shows once the page has scrolled.
+    fn through(&self, slot: Slot, area: Area) -> Option<Area> {
+        if !matches!(slot, Slot::Pinned(_) | Slot::App(_)) {
+            return Some(area);
+        }
+        if let Some(lens) = self.lens() {
+            return lens.through(area, self.scroll);
+        }
+        match self.plan() {
+            Some(glass) => glass.through(area, self.scroll),
+            None => Some(area),
+        }
+    }
+
     /// What is under a point of the screen, wherever the page has scrolled.
     pub fn at(&self, x: f32, y: f32) -> Option<Slot> {
-        let screen = self.screen();
-        let Some(lens) = self.lens() else {
-            return screen.at(x, y);
-        };
-        let shown = |slot, area| match slot {
-            Slot::App(_) => lens.through(area, self.scroll),
-            _ => Some(area),
-        };
-        screen
+        // Only what is inside the panel's window can be pointed at.
+        let within = self.plan().is_none_or(|glass| glass.view.contains(x, y));
+        let app = |slot| matches!(slot, Slot::Pinned(_) | Slot::App(_));
+        self.screen()
             .cells
             .iter()
-            .find(|&&(slot, area)| shown(slot, area).is_some_and(|area| area.contains(x, y)))
+            .filter(|&&(slot, _)| within || !app(slot))
+            .find(|&&(slot, area)| {
+                self.through(slot, area)
+                    .is_some_and(|area| area.contains(x, y))
+            })
             .map(|&(slot, _)| slot)
     }
 
     /// Where `slot` shows now.
     pub fn area(&self, slot: Slot) -> Option<Area> {
         let area = self.screen().area(slot)?;
+        self.through(slot, area)
+    }
+
+    /// How far the page can scroll. `None` for the grid's pages.
+    fn end(&self) -> Option<f32> {
+        let cells = self.screen().cells;
         match self.lens() {
-            Some(lens) => lens.through(area, self.scroll),
-            None => Some(area),
+            Some(lens) => Some(lens.end(&cells)),
+            None => self.plan().map(|glass| glass.end(&cells)),
         }
     }
 
-    /// Scrolls the watch's page. `false` when it was at that end already.
+    /// Scrolls the one page. `false` when it was at that end already.
     pub fn scroll_to(&mut self, to: f32) -> bool {
-        let Some(lens) = self.lens() else {
+        let Some(end) = self.end() else {
             return false;
         };
-        let to = to.clamp(0.0, lens.end(&self.screen().cells));
+        let to = to.clamp(0.0, end);
         let moved = to != self.scroll;
         self.scroll = to;
         moved
@@ -102,10 +145,16 @@ impl Launch {
 
     /// Scrolls just far enough for the app chosen with the keys to be whole.
     pub fn follow_selected(&mut self) {
-        let Some(lens) = self.lens() else {
+        let Some(area) = self.selected.and_then(|slot| self.screen().area(slot)) else {
             return;
         };
-        let Some(area) = self.selected.and_then(|slot| self.screen().area(slot)) else {
+        if let Some(view) = self.plan().map(|glass| glass.view) {
+            let top = area.top - view.top;
+            let low = top + area.height - view.height;
+            self.scroll_to(self.scroll.clamp(low.min(top), top));
+            return;
+        }
+        let Some(lens) = self.lens() else {
             return;
         };
         let y = area.top + area.height / 2.0 - lens.middle.1;
@@ -115,7 +164,10 @@ impl Launch {
 
     /// Where the results panel of a search goes.
     pub fn panel_origin(&self, panel_width: f32) -> (f32, f32) {
-        ((self.width - panel_width) / 2.0, SEARCH_TOP - 8.0)
+        match self.plan() {
+            Some(glass) => (glass.bar.left, glass.bar.top),
+            None => ((self.width - panel_width) / 2.0, SEARCH_TOP - 8.0),
+        }
     }
 
     pub fn entry(&self, slot: Slot) -> Option<&Entry> {
@@ -130,6 +182,8 @@ impl Launch {
     pub fn turn(&mut self, pages: isize) {
         if let Some(lens) = self.lens() {
             self.scroll_to(self.scroll + pages as f32 * lens.half.1 * 1.5);
+        } else if let Some(glass) = self.plan() {
+            self.scroll_to(self.scroll + pages as f32 * glass.view.height * 0.8);
         } else {
             let last = self.screen().pages.saturating_sub(1);
             self.page = self.page.saturating_add_signed(pages).min(last);

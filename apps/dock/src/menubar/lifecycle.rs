@@ -427,28 +427,18 @@ impl MenuBar {
         self.apply_hiding()
     }
 
-    /// Over a full-screen app the notch goes away, and comes down when the
-    /// pointer rests on its place at the top edge.
+    /// Over a full-screen app the notch stays, with light along its edge.
     pub fn set_over_game(&mut self, gfx: &Gfx, over: bool) -> Result<()> {
         if self.over_game == over {
             return Ok(());
         }
         self.over_game = over;
-        if over {
-            self.dismiss_island(gfx)?;
-        }
-        self.apply_hiding()?;
         self.refresh(gfx)
-    }
-
-    /// Whether this bar or a copy of it waits at the top edge of a game.
-    pub fn any_over_game(&self) -> bool {
-        self.over_game || self.mirrors.iter().any(|mirror| mirror.over_game)
     }
 
     /// A change of setting applies at once, without animation.
     pub(super) fn apply_hiding(&mut self) -> Result<()> {
-        self.auto_hide = self.hide_setting || self.over_game || (self.smart && self.covered);
+        self.auto_hide = self.hide_setting || (self.smart && self.covered);
         self.revealed = false;
         self.hide_until = None;
         // The reserved strip may change even when hiding does not.

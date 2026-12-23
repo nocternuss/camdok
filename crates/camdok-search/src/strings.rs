@@ -101,6 +101,8 @@ pub struct Strings {
     pub pinned: &'static str,
     pub recommended: &'static str,
     pub all_apps: &'static str,
+    /// Kinds of app, in the order of `categories`.
+    pub categories: [&'static str; crate::categories::COUNT],
     pub lock: &'static str,
     pub sleep: &'static str,
     pub sign_out: &'static str,

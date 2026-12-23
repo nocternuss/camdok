@@ -401,8 +401,7 @@ impl App {
         // intelligent one while a window covers it (issue #61).
         let enabled = watch_dock
             || (self.menubar.is_some()
-                && (self.config.menu_bar_auto_hide || self.config.menu_bar_smart_hide))
-            || self.menubar.as_ref().is_some_and(MenuBar::any_over_game);
+                && (self.config.menu_bar_auto_hide || self.config.menu_bar_smart_hide));
         if enabled && self.edge_watch.is_none() {
             self.edge_watch = EdgeWatch::start(self.input)
                 .inspect_err(|error| {
@@ -745,19 +744,18 @@ impl App {
                 tracker::foreground_is_fullscreen(dock.screen)
             }
         });
-        let peeked = self.menubar.as_ref().is_some_and(MenuBar::any_over_game);
         if let Some(bar) = &mut self.menubar {
             // A lone bar has no other display's bar to tell it from.
             let followed = self
                 .followed_display
                 .filter(|_| bar.mirrors_mut().next().is_some());
-            // The notch can come down over a game, but only from its own place.
-            let peeks = self.config.menu_bar_notch_in_games && self.config.notch_only();
+            // The notch stays over a game if asked to; the full bar never does.
+            let stays = self.config.menu_bar_notch_in_games && self.config.notch_only();
             // An auxiliary bar failure must not strand a hidden dock.
             if let Err(error) = bar
                 .set_dimmed(menu_bar_dimmed_on(followed, monitor.screen))
-                .and_then(|()| bar.set_over_game(&self.gfx, peeks && bar_display_fullscreen))
-                .and_then(|()| bar.set_visible(peeks || !bar_display_fullscreen))
+                .and_then(|()| bar.set_over_game(&self.gfx, stays && bar_display_fullscreen))
+                .and_then(|()| bar.set_visible(stays || !bar_display_fullscreen))
             {
                 crate::recovery::graphics_error(&error);
                 camdok_shell::log::line(&format!("visibilidad de la barra superior: {error:#}"));
@@ -787,8 +785,8 @@ impl App {
                 mirror_fullscreen |= full;
                 let result = mirror
                     .set_dimmed(menu_bar_dimmed_on(followed, display))
-                    .and_then(|()| mirror.set_over_game(&self.gfx, peeks && full))
-                    .and_then(|()| mirror.set_visible(peeks || !full))
+                    .and_then(|()| mirror.set_over_game(&self.gfx, stays && full))
+                    .and_then(|()| mirror.set_visible(stays || !full))
                     .and_then(|()| {
                         mirror.set_covered(
                             &self.gfx,
@@ -800,10 +798,6 @@ impl App {
                 }
             }
             bar.sync_music_meter();
-        }
-        // The top edge is watched only while there is a game to come down over.
-        if peeked != self.menubar.as_ref().is_some_and(MenuBar::any_over_game) {
-            self.apply_edge_settings();
         }
         // Windows sometimes omits the shell event when a full-screen app
         // closes or switches desktops. Poll only while our UI is hidden.

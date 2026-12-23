@@ -3,15 +3,22 @@
 //! windows end beside it, and notifies when an app enters or exits
 //! full-screen mode.
 
-use std::mem::size_of;
+use std::{mem::size_of, time::Duration};
 
 use windows::Win32::{
-    Foundation::{HWND, RECT},
-    UI::Shell::{
-        ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS,
-        APPBARDATA, SHAppBarMessage,
+    Foundation::{HWND, LPARAM, RECT},
+    UI::{
+        Shell::{
+            ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE,
+            ABM_SETPOS, APPBARDATA, SHAppBarMessage,
+        },
+        WindowsAndMessaging::{
+            EnumWindows, GetWindowRect, IsIconic, IsWindowVisible, IsZoomed, SWP_ASYNCWINDOWPOS,
+            SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SetWindowPos,
+        },
     },
 };
+use windows::core::BOOL;
 
 pub const ABN_FULLSCREENAPP: usize = 2;
 
@@ -124,7 +131,48 @@ impl AppBar {
         // Treat the reservation as complete only if the system granted the
         // requested area; otherwise, retry on the next call.
         self.reserved = granted(edge, data.rc, wanted).then_some(wanted);
+        redraw_maximized();
     }
+}
+
+/// Some programs that draw themselves (Discord) keep painting at their old
+/// height when a maximized window gets room or loses it, which leaves a black
+/// strip over whatever is at their bottom. A change of size makes them look
+/// again, so each maximized window gives up one row and takes it back.
+fn redraw_maximized() {
+    // Explorer moves the windows first, in its own time.
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_millis(700));
+        // SAFETY: The callback only runs during this call.
+        let _ = unsafe { EnumWindows(Some(redraw_window), LPARAM(0)) };
+    });
+}
+
+unsafe extern "system" fn redraw_window(hwnd: HWND, _: LPARAM) -> BOOL {
+    let mut rect = RECT::default();
+    // SAFETY: Queries with an output on the stack, and moves that are only
+    // posted, so a hung program cannot hold this thread.
+    unsafe {
+        if IsWindowVisible(hwnd).as_bool()
+            && IsZoomed(hwnd).as_bool()
+            && !IsIconic(hwnd).as_bool()
+            && GetWindowRect(hwnd, &mut rect).is_ok()
+        {
+            let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+            for height in [height - 1, height] {
+                let _ = SetWindowPos(
+                    hwnd,
+                    None,
+                    rect.left,
+                    rect.top,
+                    width,
+                    height,
+                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS,
+                );
+            }
+        }
+    }
+    true.into()
 }
 
 impl Drop for AppBar {

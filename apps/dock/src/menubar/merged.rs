@@ -1,6 +1,8 @@
 //! The notch grown into its popup: one shape from the screen edge down,
 //! styled with the menu bar's chosen theme.
 
+use std::time::Duration;
+
 use anyhow::Result;
 use camdok_shell::icons::IconImage;
 use windows::{
@@ -23,6 +25,22 @@ use super::{
     island::{IslandGeometry, island_shadow},
     paint::{add_visual, rgba},
 };
+
+/// How long the notch takes to grow into its popup, its last give included.
+pub(super) const OPENING: Duration = Duration::from_millis(620);
+/// The growth is a spring's, worked out here in steps rather than left to
+/// Windows, so that a redraw half way can carry on from the same place.
+const STEPS: u8 = 30;
+
+/// How far a spring let go at 0 has come towards 1 after `passed` of the
+/// opening: slow to leave, quick on the way, a touch too far and back.
+fn sprung(passed: f32) -> f32 {
+    const DAMPING: f32 = 0.74;
+    const SPEED: f32 = 8.8;
+    let ringing = SPEED * (1.0 - DAMPING * DAMPING).sqrt();
+    let (sin, cos) = (ringing * passed).sin_cos();
+    1.0 - (-DAMPING * SPEED * passed).exp() * (cos + DAMPING * SPEED / ringing * sin)
+}
 
 /// The curved shoulder at each side of the notch, which content stays out of.
 const SHOULDER: f32 = 12.0;
@@ -342,45 +360,70 @@ impl MergedClip {
         Ok(())
     }
 
-    /// The content comes in behind the growing shape: `done` of the way
-    /// there already, over the `rest` of the opening.
-    pub(super) fn bring_in(&self, gfx: &Gfx, done: f32, rest: TimeSpan) -> Result<()> {
+    /// What is left of the opening once `passed` of it is over.
+    fn rest(passed: f32) -> TimeSpan {
+        TimeSpan {
+            Duration: (OPENING.as_secs_f32() * (1.0 - passed) * 10_000_000.0).max(10_000.0) as i64,
+        }
+    }
+
+    /// Grows the shape out of `from`. Past its full size there is no more of
+    /// it to uncover, so there it stretches instead.
+    pub(super) fn grow(&self, gfx: &Gfx, from: Reveal, passed: f32) -> Result<()> {
+        let c = &gfx.compositor;
+        let width = self.group.Size()?.X;
+        self.group
+            .SetCenterPoint(Vector3::new(width / 2.0, 0.0, 0.0))?;
+        let steady = c.CreateLinearEasingFunction()?;
+        let offset = c.CreateVector2KeyFrameAnimation()?;
+        let size = c.CreateVector2KeyFrameAnimation()?;
+        let stretch = c.CreateVector3KeyFrameAnimation()?;
+        for step in 0..=STEPS {
+            let at = f32::from(step) / f32::from(STEPS);
+            let share = sprung(passed + (1.0 - passed) * at);
+            let (corner, extent) = self.rect(from.towards(self.open, share.min(1.0)));
+            offset.InsertKeyFrameWithEasingFunction(at, corner, &steady)?;
+            size.InsertKeyFrameWithEasingFunction(at, extent, &steady)?;
+            let past = from.towards(self.open, share.max(1.0));
+            let grown = Vector3::new(
+                past.width / self.open.width,
+                past.height / self.open.height,
+                1.0,
+            );
+            stretch.InsertKeyFrameWithEasingFunction(at, grown, &steady)?;
+        }
+        let rest = Self::rest(passed);
+        offset.SetDuration(rest)?;
+        size.SetDuration(rest)?;
+        stretch.SetDuration(rest)?;
+        self.shape.StartAnimation(h!("Offset"), &offset)?;
+        self.shape.StartAnimation(h!("Size"), &size)?;
+        self.group.StartAnimation(h!("Scale"), &stretch)?;
+        Ok(())
+    }
+
+    /// The content comes forward as the shape makes room for it.
+    pub(super) fn bring_in(&self, gfx: &Gfx, passed: f32) -> Result<()> {
         let c = &gfx.compositor;
         let size = self.body.Size()?;
         self.body
             .SetCenterPoint(Vector3::new(size.X / 2.0, 0.0, 0.0))?;
-        let ease =
-            c.CreateCubicBezierEasingFunction(Vector2::new(0.3, 0.0), Vector2::new(0.2, 1.0))?;
+        let steady = c.CreateLinearEasingFunction()?;
         let fade = c.CreateScalarKeyFrameAnimation()?;
-        fade.SetDuration(rest)?;
-        fade.InsertKeyFrame(0.0, done)?;
-        fade.InsertKeyFrameWithEasingFunction(0.7, 1.0, &ease)?;
-        self.body.StartAnimation(h!("Opacity"), &fade)?;
-        let from = 0.93 + 0.07 * done;
-        let grow = c.CreateVector3KeyFrameAnimation()?;
-        grow.SetDuration(rest)?;
-        grow.InsertKeyFrame(0.0, Vector3::new(from, from, 1.0))?;
-        grow.InsertKeyFrameWithEasingFunction(1.0, Vector3::new(1.0, 1.0, 1.0), &ease)?;
-        self.body.StartAnimation(h!("Scale"), &grow)?;
-        Ok(())
-    }
-
-    /// A little past its size and back, as the notch reaches it.
-    pub(super) fn spring(&self, gfx: &Gfx, duration: TimeSpan) -> Result<()> {
-        let c = &gfx.compositor;
-        let size = self.group.Size()?;
-        self.group
-            .SetCenterPoint(Vector3::new(size.X / 2.0, 0.0, 0.0))?;
-        let ease =
-            c.CreateCubicBezierEasingFunction(Vector2::new(0.4, 0.0), Vector2::new(0.4, 1.0))?;
-        let stretch = c.CreateVector3KeyFrameAnimation()?;
-        stretch.SetDuration(duration)?;
-        stretch.InsertKeyFrame(0.0, Vector3::new(1.0, 1.0, 1.0))?;
-        for (at, wide, high) in [(0.45, 1.014, 1.03), (0.75, 0.998, 0.995), (1.0, 1.0, 1.0)] {
-            let size = Vector3::new(wide, high, 1.0);
-            stretch.InsertKeyFrameWithEasingFunction(at, size, &ease)?;
+        let forward = c.CreateVector3KeyFrameAnimation()?;
+        for step in 0..=STEPS {
+            let at = f32::from(step) / f32::from(STEPS);
+            let now = passed + (1.0 - passed) * at;
+            let seen = ((now - 0.1) / 0.36).clamp(0.0, 1.0);
+            fade.InsertKeyFrameWithEasingFunction(at, seen * seen * (3.0 - 2.0 * seen), &steady)?;
+            let near = 0.86 + 0.14 * sprung(now);
+            forward.InsertKeyFrameWithEasingFunction(at, Vector3::new(near, near, 1.0), &steady)?;
         }
-        self.group.StartAnimation(h!("Scale"), &stretch)?;
+        let rest = Self::rest(passed);
+        fade.SetDuration(rest)?;
+        forward.SetDuration(rest)?;
+        self.body.StartAnimation(h!("Opacity"), &fade)?;
+        self.body.StartAnimation(h!("Scale"), &forward)?;
         Ok(())
     }
 
@@ -398,6 +441,15 @@ impl MergedClip {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_opening_leaves_gently_goes_a_little_too_far_and_comes_to_rest() {
+        assert!(sprung(0.0).abs() < 1e-6);
+        assert!(sprung(0.03) < 0.05, "no jump at the start");
+        let farthest = (0..=100).map(|i| sprung(i as f32 / 100.0)).fold(0.0, f32::max);
+        assert!((1.01..1.06).contains(&farthest), "{farthest}");
+        assert!((sprung(1.0) - 1.0).abs() < 0.005, "{}", sprung(1.0));
+    }
 
     #[test]
     fn the_grown_notch_covers_the_island_and_stays_on_screen() {

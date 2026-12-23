@@ -37,7 +37,7 @@ use launch::LIFT_ROOM;
 
 use crate::dictionary::{Definition, part_name};
 use crate::icons::Icon;
-use crate::launchpad::{self, Hidden, Slot, icon_in};
+use crate::launchpad::{self, GLASS_CORNER, Glass as Plan, Hidden, Slot, icon_in};
 use crate::search::{Entry, Kind, Row};
 use crate::state::Launch;
 use crate::state::{DROP_MS, HOLD_MS, Held};
@@ -96,6 +96,9 @@ pub struct Look {
     pub names: bool,
     /// Whether its icons are round and staggered, as on a watch.
     pub watch: bool,
+    /// Whether it is a see-through panel, and the desktop blurred behind it.
+    pub panel: bool,
+    pub frosted: bool,
     /// Whether the wallpaper is behind the launcher, in place of the windows.
     pub mirrored: bool,
     /// How much a wallpaper behind it is dimmed, from 0 to 1.
@@ -356,8 +359,20 @@ pub struct Renderer {
     /// The launcher's page on screen, and whether turning it is animated.
     page: Option<usize>,
     slides: bool,
+    /// What the glass launcher's sheet shows, to draw it only when it changes.
+    sheet: Option<Sheet>,
     /// The held icon on screen, to animate each change once.
     lift: Option<(Slot, Held)>,
+}
+
+#[derive(PartialEq)]
+struct Sheet {
+    scale: f32,
+    names: bool,
+    tiles: Option<tiles::Style>,
+    /// Each app's place and target, and whether its icon has been read, it is
+    /// faded and it is held.
+    apps: Vec<(launchpad::Area, String, [bool; 3])>,
 }
 
 impl Renderer {
@@ -418,6 +433,7 @@ impl Renderer {
                 blocks: Vec::new(),
                 chip_cache: (Vec::new(), Vec::new()),
                 page: None,
+                sheet: None,
                 slides: false,
                 lift: None,
             })
@@ -570,6 +586,7 @@ impl Renderer {
     }
 
     pub fn clear_icons(&mut self) {
+        self.sheet = None;
         self.icons.clear();
         self.bitmaps.clear();
     }
@@ -580,6 +597,19 @@ impl Renderer {
         self.bitmaps.clear();
         self.surface = None;
         self.page = None;
+        self.sheet = None;
+    }
+
+    pub fn has_icon(&self, key: &str) -> bool {
+        self.icons.contains_key(key)
+    }
+
+    /// Lights the edges of the glass launcher up.
+    pub fn shine(&mut self, launch: &Launch, scale: f32, moving: bool) {
+        if let (Some(surface), Some(plan)) = (&mut self.surface, launch.plan()) {
+            // Only ornament, so a failure is not worth a word.
+            let _ = surface.shine(&[plan.bar, plan.panel], scale, moving);
+        }
     }
 
     /// Forgets the page last shown, so that opening the launcher does not
@@ -609,9 +639,9 @@ impl Renderer {
 
     /// Animates what has been painted in or out. Without a picture there is
     /// nothing to move, and a failure only loses the animation.
-    pub fn animate(&self, entering: bool) {
+    pub fn animate(&self, entering: bool, glass: bool) {
         if let Some(surface) = &self.surface {
-            let _ = surface.animate(entering);
+            let _ = surface.animate(entering, glass);
         }
     }
 
@@ -658,11 +688,33 @@ impl Renderer {
             view.look.corners
         };
         // A wallpaper shows sharp by leaving the blur out.
-        let blurred = view.look.glass.has_backdrop()
+        let plan = view.launch.and_then(Launch::plan);
+        let blurred = plan.is_none()
+            && view.look.glass.has_backdrop()
             && (view.launch.is_none() || !view.look.mirrored || view.look.blur);
         surface.draw(size, scale, corners, blurred, |context| {
             paints.on(context, bitmaps, |painter| painter.draw(view, &chip_areas))
         })?;
+        let typed = !view.field.is_empty();
+        match plan {
+            Some(plan) if typed => {
+                let chips = !view.chips.is_empty();
+                let rows = Layout::new(view.rows, view.panel_height, chips, &view.look);
+                let area = launchpad::Area {
+                    height: rows.height,
+                    ..plan.bar
+                };
+                surface.place_panes(&[area], GLASS_CORNER, scale, view.look.frosted)?;
+            }
+            Some(plan) => {
+                let areas = [plan.bar, plan.panel];
+                surface.place_panes(&areas, GLASS_CORNER, scale, view.look.frosted)?;
+            }
+            None => surface.place_panes(&[], GLASS_CORNER, scale, false)?,
+        }
+        if typed || plan.is_none() {
+            surface.hide_sheet()?;
+        }
         // The launcher's grid is a layer of its own, unless a search covers it.
         let Some(launch) = view.launch.filter(|_| view.field.is_empty()) else {
             self.page = None;
@@ -706,13 +758,65 @@ impl Renderer {
         } else {
             surface.hide_bubbles()?;
         }
+        if let Some(plan) = plan {
+            let screen = launch.screen();
+            let inside = |area: launchpad::Area| launchpad::Area {
+                left: area.left - plan.view.left,
+                top: area.top - plan.view.top,
+                ..area
+            };
+            let apps = screen.cells.iter().filter_map(|&(slot, area)| {
+                let app = launch.entry(slot)?;
+                let state = [
+                    self.icons.contains_key(&launchpad::large(&app.target)),
+                    launch.show_hidden && view.hidden.contains(&app.target),
+                    launch.hold.is_some_and(|(held, _)| held == slot),
+                ];
+                Some((inside(area), app.target.clone(), state))
+            });
+            let sheet = Sheet {
+                scale,
+                names: view.look.names,
+                tiles: view.look.tiles,
+                apps: apps.collect(),
+            };
+            let stale = self.sheet.as_ref() != Some(&sheet);
+            self.sheet = None;
+            surface.draw_sheet(
+                plan.view,
+                plan.tall(&screen.cells),
+                scale,
+                stale.then_some(|context: &ID2D1RenderTarget| {
+                    paints.on(context, bitmaps, |painter| {
+                        painter.draw_sheet(view, launch, &screen, inside)
+                    })
+                }),
+            )?;
+            self.sheet = Some(sheet);
+            surface.scroll_bubbles(launch.scroll, self.slides)?;
+            let pointed = launch
+                .selected
+                .filter(|&slot| launch.hold.is_none_or(|(held, _)| held != slot))
+                .and_then(|slot| Some((launch.entry(slot)?, screen.area(slot)?)));
+            match pointed {
+                Some((app, area)) => surface.draw_ring(inside(area), scale, |context| {
+                    paints.on(context, bitmaps, |painter| painter.draw_ring(app, area))
+                })?,
+                None => surface.hide_ring()?,
+            }
+        }
         let turned = self.page.filter(|&page| self.slides && page != launch.page);
         if turned.is_some() {
             surface.turn_page();
         }
-        surface.draw_page(size, scale, |context| {
-            paints.on(context, bitmaps, |painter| painter.draw_page(view, launch))
-        })?;
+        // The glass has nothing on this layer but its menus.
+        if plan.is_some() && launch.popup.is_none() {
+            surface.hide_pages()?;
+        } else {
+            surface.draw_page(size, scale, |context| {
+                paints.on(context, bitmaps, |painter| painter.draw_page(view, launch))
+            })?;
+        }
         if let Some(from) = turned {
             // A column's width between one page's grid and the next.
             let screen = launch.screen();
@@ -731,7 +835,11 @@ impl Renderer {
             return surface.hide_lift();
         };
         // The icon's place in its cell, with room for its shadow.
-        let icon = icon_in(area, launch.watch);
+        let icon = if launch.glass {
+            Plan::icon_in(area)
+        } else {
+            icon_in(area, launch.watch)
+        };
         let side = icon.width + 2.0 * LIFT_ROOM;
         let at = (
             (icon.left - LIFT_ROOM) * scale,
@@ -1147,7 +1255,10 @@ impl Painter<'_> {
             self.palette.muted,
         );
         let mut right = self.look.text_right();
-        if view.indexing {
+        // The glass launcher's button is there until something is typed.
+        if self.look.panel && view.launch.is_some() && view.field.is_empty() {
+            right -= 40.0;
+        } else if view.indexing {
             self.text(
                 view.strings.indexing,
                 &self.formats.status,
@@ -1189,8 +1300,13 @@ impl Painter<'_> {
                 );
             }
             if view.field.is_empty() {
+                let hint = if self.look.panel && view.launch.is_some() {
+                    view.strings.search_apps
+                } else {
+                    view.strings.placeholder
+                };
                 self.text(
-                    view.strings.placeholder,
+                    hint,
                     &self.formats.query,
                     rect(TEXT_LEFT + 4.0, 0.0, right, BAR_HEIGHT),
                     self.palette.muted,
@@ -1357,6 +1473,8 @@ mod tests {
             blur: true,
             names: true,
             watch: false,
+            panel: false,
+            frosted: false,
             mirrored: false,
             dim: 0.3,
         }

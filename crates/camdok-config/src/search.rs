@@ -175,8 +175,10 @@ pub enum SearchStyle {
 pub enum LaunchShape {
     /// Round icons in staggered rows, as on a watch.
     Watch,
-    /// Rows and columns under headings.
+    /// A see-through panel over the desktop, with every app on one sheet.
     #[default]
+    Glass,
+    /// Rows and columns under headings.
     #[serde(other)]
     Grid,
 }
@@ -295,6 +297,8 @@ pub struct SearchConfig {
     pub launch_shape: LaunchShape,
     /// Whether the wallpaper behind the launcher is blurred.
     pub launch_blur: bool,
+    /// Whether light runs along the edges as the glass launcher opens.
+    pub launch_light: bool,
     /// Whether the launcher writes each app's name under its icon. Without
     /// them, only the app pointed at or selected shows its name.
     pub launch_names: bool,
@@ -354,8 +358,9 @@ impl Default for SearchConfig {
             keep_query: true,
             close_on_blur: true,
             style: SearchStyle::Spotlight,
-            launch_shape: LaunchShape::Grid,
+            launch_shape: LaunchShape::Glass,
             launch_blur: true,
+            launch_light: true,
             launch_names: true,
             launch_dim: 30,
             theme: SearchTheme::Dock,

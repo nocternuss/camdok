@@ -25,7 +25,7 @@ use camdok_config::LaunchShape;
 use crate::launchpad::{self, Choice, Popup, Slot};
 use crate::search::{Entry, Kind};
 use crate::state::{Held, Launch};
-use crate::{dates, shell, uninstall};
+use crate::{categories, dates, shell, uninstall};
 
 /// Apps pinned until the user chooses, where Start's pins cannot be read:
 /// the dock's, then these of Windows.
@@ -86,6 +86,10 @@ pub(super) fn spawn_start_reader(window: HWND, message: u32) -> (Sender<()>, Rec
 /// How many apps of the list, after the pinned ones, show on the first page.
 const FIRST_PAGE: usize = 40;
 const FIRST_WATCH_PAGE: usize = 74;
+const FIRST_GLASS_PAGE: usize = 35;
+/// The most the first picture waits for icons kept on disk, which take about a
+/// tenth of this. New ones come in afterwards.
+const ICONS_WAIT: Duration = Duration::from_millis(140);
 
 /// One notch of a mouse wheel.
 const NOTCH: i32 = 120;
@@ -224,6 +228,20 @@ pub(super) fn place_below_dock(dock: u32, launcher: HWND, mirror: Option<HWND>) 
     }
 }
 
+impl StartView {
+    /// As it was last time, until it is read again.
+    pub(super) fn saved(pins: Option<Vec<String>>) -> Self {
+        Self {
+            pins,
+            recent: Vec::new(),
+        }
+    }
+
+    pub(super) fn pins(&self) -> Option<&[String]> {
+        self.pins.as_deref()
+    }
+}
+
 impl App {
     /// Fills the launcher for a screen of this size, with what Start showed
     /// last until it is read again.
@@ -233,6 +251,9 @@ impl App {
             width,
             height,
             watch: self.config.launch_shape == LaunchShape::Watch,
+            glass: self.config.launch_shape == LaunchShape::Glass,
+            categories: Vec::new(),
+            category: None,
             pinned: Vec::new(),
             recommended: self.recommended(),
             apps: Vec::new(),
@@ -246,6 +267,26 @@ impl App {
             hold: None,
         });
         self.list_apps();
+        self.await_icons();
+    }
+
+    /// Gives the icons of the first page a moment, so that they are in the
+    /// first picture rather than popping in after it.
+    fn await_icons(&mut self) {
+        let since = Instant::now();
+        let mut missing: HashSet<String> = self
+            .first_page_icons()
+            .into_iter()
+            .filter(|key| self.icons_requested.contains(key))
+            .filter(|key| !self.renderer.has_icon(key) && !self.no_icon.contains(key))
+            .collect();
+        while !missing.is_empty()
+            && let Some(left) = ICONS_WAIT.checked_sub(since.elapsed())
+            && let Ok(loaded) = self.icon_results.recv_timeout(left)
+        {
+            missing.remove(&loaded.target);
+            self.keep_icon(loaded);
+        }
     }
 
     /// Asks for Start's pins and recent files again.
@@ -270,6 +311,7 @@ impl App {
             return Action::None;
         };
         self.start = view;
+        self.save_apps();
         // Start's pins and recent files are part of the first page.
         self.preload_icons();
         let recommended = self.recommended();
@@ -318,9 +360,12 @@ impl App {
         let first = match self.config.launch_shape {
             LaunchShape::Grid => FIRST_PAGE,
             LaunchShape::Watch => FIRST_WATCH_PAGE,
+            LaunchShape::Glass => FIRST_GLASS_PAGE,
         };
-        self.start
-            .recent
+        // Only the grid has a place for the files opened lately.
+        let grid = self.config.launch_shape == LaunchShape::Grid;
+        let recent = if grid { &self.start.recent[..] } else { &[] };
+        recent
             .iter()
             .chain(&pinned)
             .chain(apps.iter().take(first))
@@ -358,6 +403,18 @@ impl App {
             return;
         };
         launch.pinned = pinned;
+        if launch.glass {
+            let kinds: Vec<Option<usize>> = launch.apps.iter().map(categories::of).collect();
+            launch.categories = (0..categories::COUNT)
+                .filter(|kind| kinds.contains(&Some(*kind)))
+                .collect();
+            // The last app of a kind may have gone.
+            launch.category = launch.category.filter(|kind| launch.categories.contains(kind));
+            if launch.category.is_some() {
+                let mut kinds = kinds.iter();
+                launch.apps.retain(|_| kinds.next() == Some(&launch.category));
+            }
+        }
         if launch.watch {
             let pinned = &launch.pinned;
             launch
@@ -366,10 +423,15 @@ impl App {
             launch.apps.splice(0..0, pinned.iter().cloned());
         }
         // The few recommended files first, so they are not kept waiting.
-        let wanted: Vec<String> = launch
-            .recommended
+        let recommended = if launch.scrolls() {
+            &[]
+        } else {
+            &launch.recommended[..]
+        };
+        let wanted: Vec<String> = recommended
             .iter()
             .map(|(file, _)| file)
+            .chain(&launch.pinned)
             .chain(&launch.apps)
             .map(|entry| launchpad::large(&entry.target))
             .collect();
@@ -389,7 +451,7 @@ impl App {
     /// small steps, so each turn is given time to be seen before the next.
     pub(super) fn page_wheel(&mut self, onward: i32) -> Action {
         if let Some(launch) = &self.launch
-            && launch.watch
+            && launch.scrolls()
         {
             let to = launch.scroll + onward as f32 / NOTCH as f32 * WATCH_NOTCH;
             return self.scroll_page(to, true);
@@ -439,7 +501,7 @@ impl App {
         self.pull = self
             .launch
             .as_ref()
-            .filter(|launch| launch.watch && launch.popup.is_none() && self.field.is_empty())
+            .filter(|launch| launch.scrolls() && launch.popup.is_none() && self.field.is_empty())
             .map(|launch| Pull {
                 from,
                 scroll: launch.scroll,
@@ -582,7 +644,15 @@ impl App {
                 });
                 Action::Redraw
             }
+            Some(Slot::Chip(index)) => {
+                let kind = launch.categories.get(index).copied();
+                launch.category = kind.filter(|_| launch.category != kind);
+                launch.scroll = 0.0;
+                self.relist()
+            }
             Some(slot) => self.open_slot(slot),
+            // Beside an app is still on the glass.
+            None if launch.plan().is_some_and(|plan| plan.panel.contains(x, y)) => Action::None,
             // As in Launchpad, a click on the background closes it.
             None => Action::Hide,
         }

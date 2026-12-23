@@ -48,6 +48,7 @@ pub(super) struct Bubbles {
     /// Where the page rests or is headed. `None` until it is first placed.
     target: Cell<Option<f32>>,
     laid: Option<(Lens, f32)>,
+    scale: Cell<f32>,
 }
 
 struct Bubble {
@@ -67,7 +68,17 @@ impl Bubbles {
             all: Vec::new(),
             target: Cell::new(None),
             laid: None,
+            scale: Cell::new(1.0),
         })
+    }
+
+    pub(super) fn view(&self) -> &CompositionPropertySet {
+        &self.view
+    }
+
+    /// What a device independent pixel is worth on the page being scrolled.
+    pub(super) fn set_scale(&self, scale: f32) {
+        self.scale.set(scale);
     }
 
     pub(super) fn show(&self, shown: bool) -> Result<()> {
@@ -185,6 +196,7 @@ impl Surface {
         let compositor = self.root.Compositor()?;
         let moved = self.bubbles.laid != Some((*lens, scale));
         self.bubbles.laid = Some((*lens, scale));
+        self.bubbles.set_scale(scale);
         let side = (WATCH_ICON + 2.0 * ROOM) * scale;
         let pixels = side.ceil() as i32;
         for gone in self.bubbles.all.drain(spots.len().min(self.bubbles.all.len())..) {
@@ -230,13 +242,12 @@ impl Surface {
 
     /// Scrolls the icons to `to`, in device independent pixels.
     pub fn scroll_bubbles(&self, to: f32, glide: bool) -> Result<()> {
-        let scale = self.bubbles.laid.map_or(1.0, |(_, scale)| scale);
-        self.bubbles.scroll((to * scale).round(), glide)
+        self.bubbles
+            .scroll((to * self.bubbles.scale.get()).round(), glide)
     }
 
     pub fn push_bubbles(&self, way: f32) -> Result<()> {
-        let scale = self.bubbles.laid.map_or(1.0, |(_, scale)| scale);
-        self.bubbles.push(way, scale)
+        self.bubbles.push(way, self.bubbles.scale.get())
     }
 
     pub fn hide_bubbles(&self) -> Result<()> {

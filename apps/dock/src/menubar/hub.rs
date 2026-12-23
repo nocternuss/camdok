@@ -517,6 +517,9 @@ impl MenuBar {
             span.width(),
             closed_height,
         )?;
+        if self.over_game {
+            self.draw_rim(gfx, look, layers, span, closed_height)?;
+        }
 
         if look.panel == Some(Island::Notice) {
             self.draw_notice(gfx, look, layers, width, bar_height, span)?;
@@ -535,6 +538,35 @@ impl MenuBar {
             }
             None => self.draw_hub_closed(gfx, look, layers, span, closed_height, cover),
         }
+    }
+
+    /// Light along the notch's edge, brightest in the middle, which tells it
+    /// from a game that is just as black.
+    fn draw_rim(
+        &self,
+        gfx: &Gfx,
+        look: &Look,
+        layers: &VisualCollection,
+        span: Span,
+        height: f32,
+    ) -> Result<()> {
+        let c = &gfx.compositor;
+        let light = c.CreateLinearGradientBrush()?;
+        light.SetStartPoint(Vector2::new(0.0, 0.0))?;
+        light.SetEndPoint(Vector2::new(1.0, 0.0))?;
+        for (at, shine) in [(0.0, 18), (0.5, 150), (1.0, 18)] {
+            let stop = c.CreateColorGradientStopWithOffsetAndColor(
+                at,
+                rgba(255, 255, 255, shine),
+            )?;
+            light.ColorStops()?.Append(&stop)?;
+        }
+        let line = look.scale.round().max(1.0);
+        let rim = c.CreateMaskBrush()?;
+        rim.SetSource(&light)?;
+        rim.SetMask(&gfx.island_outline(span.width(), height, look.scale, line)?)?;
+        add_visual(c, layers, &rim.cast()?, span.left, 0.0, span.width(), height)?;
+        Ok(())
     }
 
     /// Song on the left, AI usage on the right.
@@ -577,19 +609,6 @@ impl MenuBar {
             layers.InsertAtTop(&visual)?;
             Ok((visual.Children()?, geometry))
         };
-        if song(look).is_none() && !small {
-            let label = gfx.glyph_brush(&[(MUSIC_NOTE, 1.0)], look.scale, Ink::Light)?;
-            add_visual(
-                c,
-                layers,
-                &label.brush.cast()?,
-                inner.left + px(18.0),
-                ((height - label.height) / 2.0).round(),
-                label.width,
-                label.height,
-            )?
-            .SetOpacity(0.5)?;
-        }
         if let Some(track) = song(look) {
             let (content, geometry) = segment(Span {
                 left: inner.left,

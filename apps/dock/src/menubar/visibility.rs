@@ -851,20 +851,9 @@ impl MenuBar {
                 );
             }
         }
-        edge_watch::set_menu_bar(self.hwnd, (self.visible && hidden).then(|| self.top_edge()));
+        edge_watch::set_menu_bar(self.hwnd, (self.visible && hidden).then_some(self.bounds));
         self.release_music_if_hidden();
         self.sync_outside_click_hook()
-    }
-
-    /// What of the screen's top edge brings the hidden bar down. Over a game
-    /// only the notch's own place, so the rest of the edge stays the game's.
-    fn top_edge(&self) -> RECT {
-        let mut edge = self.bounds;
-        if self.over_game && self.closed_island.width() > 0.0 {
-            edge.right = edge.left + self.closed_island.right as i32;
-            edge.left += self.closed_island.left as i32;
-        }
-        edge
     }
 
     /// Completes a deferred HWND height shrink queued by [`Self::place`] once

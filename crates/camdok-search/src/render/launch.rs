@@ -1,13 +1,16 @@
 //! Draws the full-screen launcher.
 
 use camdok_shell::tiles;
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
-use windows::Win32::Graphics::Direct2D::D2D1_ROUNDED_RECT;
+use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F, D2D1_GRADIENT_STOP};
+use windows::Win32::Graphics::Direct2D::{
+    D2D1_EXTEND_MODE_CLAMP, D2D1_GAMMA_2_2, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
+    D2D1_ROUNDED_RECT, ID2D1LinearGradientBrush,
+};
 use windows::core::Result;
-use windows_numerics::Matrix3x2;
+use windows_numerics::{Matrix3x2, Vector2};
 
 use super::{Layout, Painter, View, color, glyph, rect};
-use crate::launchpad::{self, Area, Choice, Heading, Slot};
+use crate::launchpad::{self, Area, Choice, GLASS_CORNER, Glass, Heading, Screen, Slot};
 use crate::search::{Entry, Kind};
 use crate::state::Launch;
 use crate::surface::Face;
@@ -56,6 +59,9 @@ impl Painter<'_> {
         launch: &Launch,
         chip_areas: &[D2D_RECT_F],
     ) -> Result<()> {
+        if let Some(plan) = launch.plan() {
+            return self.draw_glass(view, launch, &plan, chip_areas);
+        }
         let alpha = if self.look.glass.is_translucent() {
             0.72
         } else {
@@ -111,8 +117,207 @@ impl Painter<'_> {
                     self.fill(of(area), area.height / 2.0, self.palette.chip);
                     self.text("\u{E7E8}", &self.formats.glyph, of(area), self.palette.text);
                 }
-                Slot::Pinned(_) | Slot::Recommended(_) | Slot::App(_) => {}
+                Slot::Pinned(_) | Slot::Recommended(_) | Slot::App(_) | Slot::Chip(_) => {}
             }
+        }
+        Ok(())
+    }
+
+    /// The glass launcher's panes and what stays put on them. The desktop shows
+    /// everywhere else.
+    fn draw_glass(
+        &mut self,
+        view: &View,
+        launch: &Launch,
+        plan: &Glass,
+        chip_areas: &[D2D_RECT_F],
+    ) -> Result<()> {
+        // SAFETY: As in `draw_launchpad`.
+        unsafe { self.target.surface.Clear(Some(&color(0, 0, 0, 0.0))) };
+        if !view.field.is_empty() {
+            let chips = !view.chips.is_empty();
+            let rows = Layout::new(view.rows, view.panel_height, chips, &self.look);
+            self.draw_pane(Area {
+                height: rows.height,
+                ..plan.bar
+            })?;
+            self.shifted(plan.bar.left, plan.bar.top, |painter| {
+                painter.draw_contents(view, chip_areas)
+            })?;
+            self.draw_popup(view, launch);
+            return Ok(());
+        }
+        self.draw_pane(plan.bar)?;
+        self.draw_pane(plan.panel)?;
+        self.shifted(plan.bar.left, plan.bar.top, |painter| {
+            painter.draw_search_bar(view)
+        })?;
+        for &(slot, area) in &launch.screen().cells {
+            match slot {
+                Slot::Power => {
+                    self.fill(of(area), area.height / 2.0, color(255, 255, 255, 0.1));
+                    self.text("\u{E712}", &self.formats.glyph, of(area), self.palette.text);
+                }
+                Slot::Chip(i) => {
+                    let Some(&kind) = launch.categories.get(i) else {
+                        continue;
+                    };
+                    let (back, ink) = if launch.category == Some(kind) {
+                        (color(255, 255, 255, 0.92), color(12, 12, 14, 1.0))
+                    } else {
+                        (color(255, 255, 255, 0.1), self.palette.text)
+                    };
+                    self.fill(of(area), area.height / 2.0, back);
+                    let inside = rect(
+                        area.left + 8.0,
+                        area.top,
+                        area.left + area.width - 8.0,
+                        area.top + area.height,
+                    );
+                    let name = view.strings.categories[kind];
+                    self.text(name, &self.formats.label, inside, ink);
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Draws with `paint` as if its corner were at `(x, y)`.
+    fn shifted(
+        &mut self,
+        x: f32,
+        y: f32,
+        paint: impl FnOnce(&mut Self) -> Result<()>,
+    ) -> Result<()> {
+        let mut before = Matrix3x2::default();
+        // SAFETY: As in `draw_launchpad`; the transform is put back after.
+        unsafe {
+            self.target.surface.GetTransform(&mut before);
+            let mut moved = before;
+            moved.M31 += x;
+            moved.M32 += y;
+            self.target.surface.SetTransform(&moved);
+        }
+        let drawn = paint(self);
+        // SAFETY: As above.
+        unsafe { self.target.surface.SetTransform(&before) };
+        drawn
+    }
+
+    fn gradient(
+        &self,
+        from: (f32, f32),
+        to: (f32, f32),
+        colours: &[(f32, D2D1_COLOR_F)],
+    ) -> Result<ID2D1LinearGradientBrush> {
+        let stops: Vec<D2D1_GRADIENT_STOP> = colours
+            .iter()
+            .map(|&(position, color)| D2D1_GRADIENT_STOP { position, color })
+            .collect();
+        let line = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+            startPoint: Vector2::new(from.0, from.1),
+            endPoint: Vector2::new(to.0, to.1),
+        };
+        // SAFETY: Brushes of the surface being drawn on, from values that
+        // outlive the calls.
+        unsafe {
+            let stops = self.target.surface.CreateGradientStopCollection(
+                &stops,
+                D2D1_GAMMA_2_2,
+                D2D1_EXTEND_MODE_CLAMP,
+            )?;
+            self.target
+                .surface
+                .CreateLinearGradientBrush(&line, None, &stops)
+        }
+    }
+
+    /// A pane of dark glass, paler towards the bottom, with light on its edge.
+    fn draw_pane(&self, area: Area) -> Result<()> {
+        // Without the blur, text needs more to stand on.
+        let cover = if self.look.frosted { 0.46 } else { 0.84 };
+        let (right, bottom) = (area.left + area.width, area.top + area.height);
+        let glass = self.gradient(
+            (area.left, area.top),
+            (area.left, bottom),
+            &[
+                (0.0, color(8, 8, 10, cover + 0.12)),
+                (1.0, color(52, 52, 58, cover)),
+            ],
+        )?;
+        let edge = self.gradient(
+            (area.left, area.top),
+            (right, bottom),
+            &[
+                (0.0, color(255, 255, 255, 0.5)),
+                (0.35, color(255, 255, 255, 0.12)),
+                (0.65, color(255, 255, 255, 0.1)),
+                (1.0, color(255, 255, 255, 0.36)),
+            ],
+        )?;
+        let round = |inset: f32| D2D1_ROUNDED_RECT {
+            rect: rect(
+                area.left + inset,
+                area.top + inset,
+                right - inset,
+                bottom - inset,
+            ),
+            radiusX: GLASS_CORNER - inset,
+            radiusY: GLASS_CORNER - inset,
+        };
+        // SAFETY: Drawing on the surface of the frame in progress.
+        unsafe {
+            self.target.surface.FillRoundedRectangle(&round(0.0), &glass);
+            self.target
+                .surface
+                .DrawRoundedRectangle(&round(0.5), &edge, 1.0, None);
+        }
+        Ok(())
+    }
+
+    /// Every app of the glass launcher, on the sheet that scrolls in it.
+    pub(super) fn draw_sheet(
+        &mut self,
+        view: &View,
+        launch: &Launch,
+        screen: &Screen,
+        inside: impl Fn(Area) -> Area,
+    ) -> Result<()> {
+        // SAFETY: As in `draw_launchpad`.
+        unsafe { self.target.surface.Clear(Some(&color(0, 0, 0, 0.0))) };
+        let held = launch.hold.map(|(slot, _)| slot);
+        for &(slot, area) in &screen.cells {
+            let Some(app) = launch.entry(slot) else {
+                continue;
+            };
+            let area = inside(area);
+            let faded = launch.show_hidden && view.hidden.contains(&app.target);
+            self.draw_app(app, area, Glass::icon_in(area), false, held == Some(slot), faded)?;
+        }
+        if let (Some(rule), Some(plan)) = (screen.rule, launch.plan()) {
+            let top = rule - plan.view.top;
+            let line = rect(6.0, top, plan.view.width - 6.0, top + 1.0);
+            self.fill(line, 0.0, color(255, 255, 255, 0.16));
+        }
+        Ok(())
+    }
+
+    /// Around the app pointed at in the glass launcher. `area` is its cell.
+    pub(super) fn draw_ring(&mut self, app: &Entry, area: Area) -> Result<()> {
+        // SAFETY: As in `draw_launchpad`.
+        unsafe { self.target.surface.Clear(Some(&color(0, 0, 0, 0.0))) };
+        let around = rect(3.0, 1.0, area.width - 3.0, area.height - 3.0);
+        self.fill(around, 16.0, color(255, 255, 255, 0.13));
+        if !self.look.names {
+            let icon = Glass::icon_in(Area {
+                left: 0.0,
+                top: 0.0,
+                ..area
+            });
+            let top = icon.top + icon.height + 6.0;
+            let name = rect(8.0, top, area.width - 8.0, top + 22.0);
+            self.text(&app.name, &self.formats.label, name, self.palette.text);
         }
         Ok(())
     }
@@ -124,8 +329,9 @@ impl Painter<'_> {
         unsafe { self.target.surface.Clear(Some(&color(0, 0, 0, 0.0))) };
         // The watch's icons are not on this layer, and their rows leave no room
         // for names: the one pointed at says its own at the top.
-        if launch.watch {
-            if let Some(app) = launch.selected.and_then(|slot| launch.entry(slot)) {
+        if launch.scrolls() {
+            if launch.watch
+                && let Some(app) = launch.selected.and_then(|slot| launch.entry(slot)) {
                 let (top, bottom) = launchpad::WATCH_NAME;
                 let name = rect(0.0, top, launch.width, bottom);
                 self.text(&app.name, &self.formats.label, name, self.palette.text);
@@ -151,7 +357,8 @@ impl Painter<'_> {
                 Slot::Pinned(_) | Slot::App(_) => {
                     if let Some(app) = launch.entry(slot) {
                         let faded = launch.show_hidden && view.hidden.contains(&app.target);
-                        self.draw_app(app, area, selected, held, faded)?;
+                        let icon = launchpad::icon_in(area, false);
+                        self.draw_app(app, area, icon, selected, held, faded)?;
                     }
                 }
                 Slot::Recommended(i) => {
@@ -206,11 +413,12 @@ impl Painter<'_> {
         &mut self,
         app: &Entry,
         area: Area,
+        icon: Area,
         selected: bool,
         held: bool,
         faded: bool,
     ) -> Result<()> {
-        let icon = of(launchpad::icon_in(area, false));
+        let icon = of(icon);
         // The ring around the app pointed at.
         if selected && !held {
             let around = rect(
@@ -357,24 +565,14 @@ impl Painter<'_> {
             &self.look,
         );
         let (x, y) = launch.panel_origin(self.look.width);
-        let mut before = Matrix3x2::default();
-        // SAFETY: As in `draw_launchpad`; the transform is put back after.
-        unsafe {
-            self.target.surface.GetTransform(&mut before);
-            let mut moved = before;
-            moved.M31 += x;
-            moved.M32 += y;
-            self.target.surface.SetTransform(&moved);
-        }
-        let panel = rect(0.0, 0.0, self.look.width, layout.height);
-        let mut behind = self.palette.background;
-        behind.a = behind.a.max(0.9);
-        self.fill(panel, PANEL_CORNER, behind);
-        self.outline(panel, PANEL_CORNER);
-        let drawn = self.draw_contents(view, chip_areas);
-        // SAFETY: As above.
-        unsafe { self.target.surface.SetTransform(&before) };
-        drawn
+        self.shifted(x, y, |painter| {
+            let panel = rect(0.0, 0.0, painter.look.width, layout.height);
+            let mut behind = painter.palette.background;
+            behind.a = behind.a.max(0.9);
+            painter.fill(panel, PANEL_CORNER, behind);
+            painter.outline(panel, PANEL_CORNER);
+            painter.draw_contents(view, chip_areas)
+        })
     }
 
     fn draw_popup(&self, view: &View, launch: &Launch) {

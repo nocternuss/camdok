@@ -36,6 +36,22 @@ const WATCH_COLUMNS: usize = 11;
 const WATCH_TOP: f32 = 146.0;
 /// Where that name goes.
 pub const WATCH_NAME: (f32, f32) = (100.0, 128.0);
+/// The glass launcher: a bar to type in and, below it, one panel of apps.
+const GLASS_WIDTH: f32 = 908.0;
+const GLASS_SIDE: f32 = 40.0;
+pub const GLASS_BAR: f32 = 56.0;
+const GLASS_GAP: f32 = 12.0;
+const GLASS_TALL: f32 = 572.0;
+pub const GLASS_CORNER: f32 = 28.0;
+const GLASS_INSET: f32 = 22.0;
+const GLASS_CELL: (f32, f32) = (116.0, 108.0);
+const GLASS_COLUMNS: usize = 7;
+const GLASS_ICON: f32 = 60.0;
+/// The row of categories, and the line between the pinned apps and the rest.
+const GLASS_CHIPS: f32 = 56.0;
+const GLASS_CHIP: (f32, f32) = (116.0, 30.0);
+const GLASS_RULE: f32 = 18.0;
+const GLASS_POWER: f32 = 36.0;
 /// Left free at the bottom for the page dots and the dock.
 const BOTTOM: f32 = 150.0;
 const FOOTER: f32 = 44.0;
@@ -54,6 +70,8 @@ pub enum Slot {
     Page(usize),
     User,
     Power,
+    /// A category of the glass launcher, by its place among those shown.
+    Chip(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -83,6 +101,8 @@ pub struct Screen {
     pub cells: Vec<(Slot, Area)>,
     pub headings: Vec<(Heading, Area)>,
     pub pages: usize,
+    /// Where the glass launcher draws its line.
+    pub rule: Option<f32>,
 }
 
 impl Screen {
@@ -349,6 +369,139 @@ impl Lens {
     }
 }
 
+/// Where the glass launcher's parts go on a screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glass {
+    pub bar: Area,
+    pub panel: Area,
+    /// What of the panel the sheet of apps scrolls in.
+    pub view: Area,
+    columns: usize,
+}
+
+impl Glass {
+    pub fn new(width: f32, height: f32, chips: bool) -> Self {
+        let wide = (width - 2.0 * GLASS_SIDE).min(GLASS_WIDTH);
+        let left = ((width - wide) / 2.0).round();
+        let above = GLASS_BAR + GLASS_GAP;
+        let room = height - BOTTOM - GLASS_SIDE - above;
+        let tall = room.clamp(GLASS_CELL.1 * 2.0, GLASS_TALL);
+        let top = (GLASS_SIDE + ((room - tall) / 2.0).max(0.0)).round();
+        let area = |left, top, width, height| Area {
+            left,
+            top,
+            width,
+            height,
+        };
+        let panel = area(left, top + above, wide, tall);
+        let head = if chips { GLASS_CHIPS } else { GLASS_INSET };
+        Self {
+            bar: area(left, top, wide, GLASS_BAR),
+            panel,
+            view: area(
+                left + GLASS_INSET,
+                panel.top + head,
+                wide - 2.0 * GLASS_INSET,
+                tall - head,
+            ),
+            columns: (((wide - 2.0 * GLASS_INSET) / GLASS_CELL.0) as usize)
+                .clamp(2, GLASS_COLUMNS),
+        }
+    }
+
+    /// The most a search's results may take, from the top of the bar.
+    pub fn room(&self) -> f32 {
+        self.panel.top + self.panel.height - self.bar.top
+    }
+
+    /// Everything in its place before any scrolling.
+    pub fn screen(&self, pinned: usize, apps: usize, chips: usize) -> Screen {
+        let mut screen = Screen {
+            pages: 1,
+            ..Screen::default()
+        };
+        let bar = self.bar;
+        let spare = (bar.height - GLASS_POWER) / 2.0;
+        // Before the bar it is on.
+        screen.cells.push((
+            Slot::Power,
+            Area {
+                left: bar.left + bar.width - spare - GLASS_POWER,
+                top: bar.top + spare,
+                width: GLASS_POWER,
+                height: GLASS_POWER,
+            },
+        ));
+        screen.cells.push((Slot::Search, bar));
+        let gap = 8.0;
+        let each = ((self.view.width - gap * chips.saturating_sub(1) as f32)
+            / chips.max(1) as f32)
+            .min(GLASS_CHIP.0);
+        screen.cells.extend((0..chips).map(|i| {
+            let area = Area {
+                left: self.view.left + i as f32 * (each + gap),
+                top: self.panel.top + (GLASS_CHIPS - GLASS_CHIP.1) / 2.0,
+                width: each,
+                height: GLASS_CHIP.1,
+            };
+            (Slot::Chip(i), area)
+        }));
+
+        let wide = self.view.width / self.columns as f32;
+        let cell = |index: usize, top: f32| Area {
+            left: self.view.left + (index % self.columns) as f32 * wide,
+            top: top + (index / self.columns) as f32 * GLASS_CELL.1,
+            width: wide,
+            height: GLASS_CELL.1,
+        };
+        let mut top = self.view.top;
+        // One row of them; the rest are among all apps like any other.
+        let pinned = pinned.min(self.columns);
+        if pinned > 0 {
+            screen
+                .cells
+                .extend((0..pinned).map(|i| (Slot::Pinned(i), cell(i, top))));
+            top += GLASS_CELL.1;
+            screen.rule = Some(top + 4.0);
+            top += GLASS_RULE;
+        }
+        screen
+            .cells
+            .extend((0..apps).map(|i| (Slot::App(i), cell(i, top))));
+        screen
+    }
+
+    /// How tall the sheet is.
+    pub fn tall(&self, cells: &[(Slot, Area)]) -> f32 {
+        cells
+            .iter()
+            .filter(|(slot, _)| matches!(slot, Slot::Pinned(_) | Slot::App(_)))
+            .map(|(_, area)| area.top + area.height - self.view.top)
+            .fold(0.0, f32::max)
+            + 8.0
+    }
+
+    pub fn end(&self, cells: &[(Slot, Area)]) -> f32 {
+        (self.tall(cells) - self.view.height).max(0.0)
+    }
+
+    /// Where an app's cell shows, and `None` once it is out of view.
+    pub fn through(&self, area: Area, scroll: f32) -> Option<Area> {
+        let top = area.top - scroll;
+        let (from, to) = (self.view.top, self.view.top + self.view.height);
+        (top + area.height > from && top < to).then_some(Area { top, ..area })
+    }
+
+    pub fn icon_in(area: Area) -> Area {
+        Area {
+            left: area.left + (area.width - GLASS_ICON) / 2.0,
+            top: area.top + 10.0,
+            width: GLASS_ICON,
+            height: GLASS_ICON,
+        }
+    }
+}
+
 /// Where the icon is in an app's cell.
 pub fn icon_in(area: Area, watch: bool) -> Area {
     let (side, top) = if watch {
@@ -511,7 +664,7 @@ const SYSTEM_FOLDERS: [&str; 3] = [
 
 /// Whether this is a system tool or a prepared command line rather than an
 /// app: Event Viewer, Disk Cleanup, "Git CMD".
-fn is_tool(target: &str) -> bool {
+pub fn is_tool(target: &str) -> bool {
     let target = target.to_lowercase();
     let id = target.strip_prefix("shell:appsfolder\\").unwrap_or(&target);
     // Windows makes an id up for a shortcut that only passes arguments.
@@ -802,6 +955,37 @@ mod tests {
             }
             // Each comes near its full size at some point of the way.
             assert_eq!(seen.len(), 137, "{width}x{height}");
+        }
+    }
+
+    #[test]
+    fn the_glass_holds_every_app_and_stays_clear_of_the_dock() {
+        for (width, height) in [(1920.0, 1079.0), (1280.0, 720.0), (800.0, 600.0)] {
+            let glass = Glass::new(width, height, true);
+            assert!(glass.panel.top + glass.panel.height <= height - BOTTOM + 1.0 || height < 700.0);
+            assert_eq!(glass.bar.width, glass.panel.width);
+            let laid = glass.screen(12, 137, 7);
+            let apps = |slot: &Slot| matches!(slot, Slot::Pinned(_) | Slot::App(_));
+            let cells: Vec<Area> = laid.cells.iter().filter(|(s, _)| apps(s)).map(|c| c.1).collect();
+            assert_eq!(cells.len(), 137 + glass.columns.min(12));
+            for (at, a) in cells.iter().enumerate() {
+                assert!(a.left >= glass.view.left - 0.5);
+                assert!(a.left + a.width <= glass.view.left + glass.view.width + 0.5);
+                for b in &cells[at + 1..] {
+                    let apart = (a.left - b.left).abs() >= a.width - 0.5
+                        || (a.top - b.top).abs() >= a.height - 0.5;
+                    assert!(apart, "{width}x{height}");
+                }
+            }
+            // The last app can be brought into view, and none is before.
+            let end = glass.end(&laid.cells);
+            let last = cells[cells.len() - 1];
+            assert!(glass.through(last, 0.0).is_none());
+            let shown = glass.through(last, end).map(|area| area.top + area.height);
+            assert!(shown.is_some_and(|low| low <= glass.view.top + glass.view.height));
+            // The power button is found before the bar beneath it.
+            let power = laid.cells[0].1;
+            assert_eq!(laid.at(power.left + 5.0, power.top + 5.0), Some(Slot::Power));
         }
     }
 

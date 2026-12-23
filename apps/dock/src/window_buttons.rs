@@ -28,7 +28,7 @@ use windows::{
                 ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
             },
             WindowsAndMessaging::{
-                CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_STYLE, GetWindowLongW,
+                CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_STYLE, GetClassNameW, GetWindowLongW,
                 GetWindowRect, GetWindowThreadProcessId, HTCLOSE, HWND_TOPMOST, IDC_ARROW, IsIconic,
                 IsWindowVisible, IsZoomed, KillTimer, LoadCursorW, MA_NOACTIVATE, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
                 RegisterClassW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SW_HIDE,
@@ -60,6 +60,12 @@ const MARGIN: f32 = 18.0;
 /// Room of the three buttons in apps that draw their own (Electron, Chrome).
 const DRAWN_WIDTH: f32 = 138.0;
 const DRAWN_HEIGHT: f32 = 32.0;
+/// Discord and Zed report the usual 146 by 30 to Windows, but their toolkit
+/// draws three buttons of 36 in a taller bar, and it answers only for where
+/// the pointer is, so it cannot be asked (see `measure`).
+const SLIM_CLASS: &str = "Zed::Window";
+const SLIM_WIDTH: f32 = 108.0;
+const SLIM_HEIGHT: f32 = 33.0;
 /// What is painted over: this far above and below the middle, and not at
 /// either end.
 const COVER_HALF: f32 = 10.0;
@@ -412,8 +418,16 @@ fn spot(front: isize, tall: &mut Option<(isize, bool, i32)>) -> Option<Spot> {
     if tracker::foreground_is_fullscreen(screen) {
         return None;
     }
+    let slim = is_slim(hwnd);
     let native = caption.right > caption.left && caption.bottom > caption.top;
-    let mut rect = if native {
+    let mut rect = if slim {
+        RECT {
+            left: visible.right - (SLIM_WIDTH * scale).round() as i32,
+            top: visible.top,
+            right: visible.right,
+            bottom: visible.top + (SLIM_HEIGHT * scale).round() as i32,
+        }
+    } else if native {
         RECT {
             left: whole.left + caption.left,
             top: whole.top + caption.top,
@@ -434,6 +448,9 @@ fn spot(front: isize, tall: &mut Option<(isize, bool, i32)>) -> Option<Spot> {
     let zoomed = unsafe { IsZoomed(hwnd).as_bool() };
     let known = tall.filter(|&(window, state, _)| (window, state) == (front, zoomed));
     let height = known.map(|(_, _, height)| height).or_else(|| {
+        if slim {
+            return None;
+        }
         let x = visible.right - (20.0 * scale) as i32;
         let height = measure(hwnd, x, visible.top, scale)?;
         *tall = Some((front, zoomed, height));
@@ -455,6 +472,13 @@ fn spot(front: isize, tall: &mut Option<(isize, bool, i32)>) -> Option<Spot> {
         works: [true, has(WS_MINIMIZEBOX.0), has(WS_MAXIMIZEBOX.0)],
         count: if width >= 90.0 * scale { 3 } else { 1 },
     })
+}
+
+fn is_slim(hwnd: HWND) -> bool {
+    let mut name = [0; 32];
+    // SAFETY: Writes at most the buffer's length.
+    let length = unsafe { GetClassNameW(hwnd, &mut name) };
+    String::from_utf16_lossy(&name[..length.max(0) as usize]) == SLIM_CLASS
 }
 
 fn clip(rect: RECT, to: RECT) -> Option<RECT> {

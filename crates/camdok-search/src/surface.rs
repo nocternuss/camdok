@@ -4,6 +4,8 @@
 use std::cell::Cell;
 
 mod bubbles;
+mod glass;
+mod light;
 
 pub use bubbles::{Face, ROOM, Spot};
 
@@ -35,6 +37,8 @@ pub const APPEAR_MS: u32 = 260;
 pub const LEAVE_MS: u32 = 200;
 /// How much larger the launcher is when it starts to appear.
 const ZOOM: f32 = 1.07;
+/// The glass launcher comes forward instead, as a panel rather than a screen.
+const RISE: f32 = 0.92;
 /// How long one of the launcher's pages takes to slide into place.
 const SLIDE_MS: u32 = 560;
 /// A held app sinks to this size, then springs up past `LIFTED`.
@@ -61,6 +65,8 @@ pub struct Surface {
     lift: (SpriteVisual, Layer),
     /// The watch's icons, beneath both.
     bubbles: bubbles::Bubbles,
+    glass: glass::Glass,
+    light: light::Light,
     graphics: CompositionGraphicsDevice,
 }
 
@@ -117,6 +123,9 @@ impl Surface {
         let icons = compositor.CreateContainerVisual()?;
         root.Children()?.InsertAtTop(&icons)?;
         let bubbles = bubbles::Bubbles::new(icons)?;
+        let glass = glass::Glass::new(&compositor, &graphics, &bubbles)?;
+        root.Children()?.InsertAbove(glass.behind(), &backdrop)?;
+        root.Children()?.InsertAtTop(glass.opening())?;
         let lift = page()?;
         let pages = [page()?, page()?];
         // SAFETY: `window` is our own and outlives this target.
@@ -125,7 +134,13 @@ impl Surface {
                 .cast::<ICompositorDesktopInterop>()?
                 .CreateDesktopWindowTarget(window, false)?
         };
-        target.SetRoot(&root)?;
+        // The light is on the screen, so it neither zooms nor fades with the rest.
+        let outer = compositor.CreateContainerVisual()?;
+        let lights = compositor.CreateContainerVisual()?;
+        outer.Children()?.InsertAtTop(&root)?;
+        outer.Children()?.InsertAtTop(&lights)?;
+        target.SetRoot(&outer)?;
+        let light = light::Light::new(lights);
         Ok(Self {
             target,
             root,
@@ -140,6 +155,8 @@ impl Surface {
             current: Cell::new(0),
             lift,
             bubbles,
+            glass,
+            light,
             graphics,
         })
     }
@@ -164,7 +181,11 @@ impl Surface {
     }
 
     /// Fades and zooms the picture in, or out, about its middle.
-    pub fn animate(&self, entering: bool) -> Result<()> {
+    pub fn animate(&self, entering: bool, glass: bool) -> Result<()> {
+        if !entering {
+            self.light.go_out()?;
+        }
+        let away = if glass { RISE } else { ZOOM };
         let (width, height) = self.base.size.get();
         self.root
             .SetCenterPoint(Vector3::new(width as f32 / 2.0, height as f32 / 2.0, 0.0))?;
@@ -182,7 +203,7 @@ impl Surface {
         fade.InsertKeyFrameWithEasingFunction(1.0, to, &ease)?;
         fade.SetDuration(duration)?;
         let size = |scale| Vector3::new(scale, scale, 1.0);
-        let (from, to) = if entering { (ZOOM, 1.0) } else { (1.0, ZOOM) };
+        let (from, to) = if entering { (away, 1.0) } else { (1.0, away) };
         let zoom = compositor.CreateVector3KeyFrameAnimation()?;
         zoom.InsertKeyFrame(0.0, size(from))?;
         zoom.InsertKeyFrameWithEasingFunction(1.0, size(to), &ease)?;

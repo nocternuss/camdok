@@ -9,6 +9,7 @@
 
 mod app;
 mod calc;
+mod categories;
 mod contents;
 mod dates;
 mod dictionary;
@@ -23,6 +24,7 @@ mod mirror;
 mod render;
 mod search;
 mod shell;
+mod snapshot;
 pub use shell::{clipboard_text, set_clipboard};
 mod state;
 mod strings;

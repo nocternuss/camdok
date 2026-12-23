@@ -85,6 +85,8 @@ pub struct Options {
     /// Folders to leave out, in the form made by `path_key`.
     excluded: Vec<String>,
     pub hidden: bool,
+    /// Neither files nor folders are ever shown, so none are looked for.
+    skip: bool,
 }
 
 /// Paths compare without regard to case or a trailing separator.
@@ -121,7 +123,10 @@ impl Options {
             .collect();
         roots.extend(config.folders.iter().map(PathBuf::from));
         let excluded: Vec<PathBuf> = config.excluded_folders.iter().map(PathBuf::from).collect();
-        Self::from_parts(roots, &excluded, config.hidden_files)
+        Self {
+            skip: !config.show_files && !config.show_folders,
+            ..Self::from_parts(roots, &excluded, config.hidden_files)
+        }
     }
 
     pub fn from_parts(roots: Vec<PathBuf>, excluded: &[PathBuf], hidden: bool) -> Self {
@@ -130,6 +135,7 @@ impl Options {
             roots,
             excluded,
             hidden,
+            skip: false,
         };
         let mut roots = std::mem::take(&mut options.roots);
         roots.retain(|root| !options.excludes(&root.to_string_lossy()));
@@ -150,6 +156,9 @@ impl Options {
 /// Walks the roots breadth first, so that if the limit is reached it is the
 /// most deeply buried files that are left out.
 pub fn files(options: &Options) -> Vec<Entry> {
+    if options.skip {
+        return Vec::new();
+    }
     walk(options, MAX_FILES)
 }
 
