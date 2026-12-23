@@ -45,6 +45,7 @@ use windows::{
 
 const CLASS: windows::core::PCWSTR = w!("CamdokWindowButtons");
 const COLOUR_TIMER: usize = 1;
+const WM_NCMOUSELEAVE: u32 = 0x02A2;
 /// The title bar fades to its active colour, so look again a bit later, and
 /// then every now and then: apps change theme and turn pages.
 const COLOUR_CHECKS: [u32; 4] = [120, 220, 600, 2000];
@@ -66,10 +67,10 @@ const DRAWN_HEIGHT: f32 = 32.0;
 const SLIM_CLASS: &str = "Zed::Window";
 const SLIM_WIDTH: f32 = 108.0;
 const SLIM_HEIGHT: f32 = 33.0;
-/// What is painted over: this far above and below the middle, and not at
-/// either end.
-const COVER_HALF: f32 = 10.0;
-const COVER_SIDE: f32 = 8.0;
+/// The corners Windows 11 gives a window that is not maximized.
+const CORNER: f32 = 8.0;
+/// How much of the title bar beside the buttons is looked at for its colour.
+const BESIDE: f32 = 24.0;
 /// Not quite see-through: Windows lets clicks fall through what is.
 const CLEAR: u32 = 0x0100_0000;
 
@@ -86,12 +87,16 @@ struct Spot {
     /// Close, minimize, maximize. Only close when there is no room for more.
     works: [bool; 3],
     count: usize,
+    /// Of the window's own border inside `rect`: its width at the top and at
+    /// the right, and the middle of its rounded corner. None when maximized.
+    border: Option<(i32, i32, POINT)>,
 }
 
 struct Buttons {
     hwnd: HWND,
     spot: Option<Spot>,
-    colour: [u8; 3],
+    /// Of the title bar, row by row.
+    colours: Vec<[u8; 3]>,
     checks: usize,
     hover: bool,
     pressed: Option<usize>,
@@ -178,7 +183,7 @@ impl Buttons {
         Ok(Self {
             hwnd,
             spot: None,
-            colour: [0; 3],
+            colours: Vec::new(),
             checks: 0,
             hover: false,
             pressed: None,
@@ -244,12 +249,22 @@ impl Buttons {
         }
         self.hover = false;
         self.pressed = None;
-        self.colour = colour_beside(&next).unwrap_or(self.colour);
+        if let Some(colours) = colours_beside(&next) {
+            self.colours = colours;
+        }
         self.paint();
         self.checks = 0;
         // SAFETY: Our own window and timer.
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+            // With the pointer already on the old buttons, the app would
+            // never learn that it left and keep them lit.
+            let _ = PostMessageW(
+                Some(HWND(next.window as *mut _)),
+                WM_NCMOUSELEAVE,
+                WPARAM(0),
+                LPARAM(0),
+            );
             SetTimer(Some(self.hwnd), COLOUR_TIMER, COLOUR_CHECKS[0], None);
         }
     }
@@ -261,10 +276,10 @@ impl Buttons {
             unsafe { SetTimer(Some(self.hwnd), COLOUR_TIMER, wait, None) };
         }
         if let Some(spot) = &self.spot
-            && let Some(colour) = colour_beside(spot)
-            && colour != self.colour
+            && let Some(colours) = colours_beside(spot)
+            && colours != self.colours
         {
-            self.colour = colour;
+            self.colours = colours;
             self.paint();
         }
     }
@@ -275,7 +290,7 @@ impl Buttons {
             spot.rect.right - spot.rect.left,
             spot.rect.bottom - spot.rect.top,
         );
-        let pixels = draw(spot, self.colour, self.hover);
+        let pixels = draw(spot, &self.colours, self.hover);
         if let Err(error) = show_pixels(self.hwnd, spot.rect, width, height, &pixels) {
             camdok_shell::log::line(&format!("pencere düğmeleri: {error:#}"));
         }
@@ -459,8 +474,9 @@ fn spot(front: isize, tall: &mut Option<(isize, bool, i32)>) -> Option<Spot> {
     if let Some(height) = height {
         rect.bottom = rect.bottom.max(visible.top + height);
     }
-    if zoomed {
-        // Nothing of the old buttons may show at the edge of the screen.
+    // Nothing of the old buttons may show beside ours, and they are at the
+    // edge even where the app reports a bit less.
+    if zoomed || visible.right - rect.right <= (CORNER * scale) as i32 {
         rect.right = visible.right;
     }
     let rect = clip(rect, visible)?;
@@ -471,6 +487,18 @@ fn spot(front: isize, tall: &mut Option<(isize, bool, i32)>) -> Option<Spot> {
         scale,
         works: [true, has(WS_MINIMIZEBOX.0), has(WS_MAXIMIZEBOX.0)],
         count: if width >= 90.0 * scale { 3 } else { 1 },
+        border: (!zoomed).then(|| {
+            let line = scale.round() as i32;
+            let corner = (CORNER * scale).round() as i32;
+            (
+                (visible.top + line - rect.top).max(0),
+                (rect.right - visible.right + line).max(0),
+                POINT {
+                    x: visible.right - corner - rect.left,
+                    y: visible.top + corner - rect.top,
+                },
+            )
+        }),
     })
 }
 
@@ -491,14 +519,14 @@ fn clip(rect: RECT, to: RECT) -> Option<RECT> {
     (rect.right - rect.left >= 16 && rect.bottom - rect.top >= 16).then_some(rect)
 }
 
-/// The title bar's colour, read just left of the buttons.
-fn colour_beside(spot: &Spot) -> Option<[u8; 3]> {
+/// The title bar's colours, read just left of the buttons.
+fn colours_beside(spot: &Spot) -> Option<Vec<[u8; 3]>> {
     if crate::launch_card::flying() {
         return None;
     }
-    let width = (14.0 * spot.scale) as i32;
-    let y = spot.rect.top + (spot.rect.bottom - spot.rect.top) / 3;
-    sample::row_color(spot.rect.left - width - 2, y, width)
+    let width = (BESIDE * spot.scale) as i32;
+    let height = spot.rect.bottom - spot.rect.top;
+    sample::row_backgrounds(spot.rect.left - width - 2, spot.rect.top, width, height)
 }
 
 /// Middle of button `index`, red first.
@@ -513,18 +541,27 @@ fn centre(spot: &Spot, index: usize) -> (f32, f32) {
 }
 
 /// 32-bit pixels, top row first.
-fn draw(spot: &Spot, back: [u8; 3], hover: bool) -> Vec<u32> {
+fn draw(spot: &Spot, backs: &[[u8; 3]], hover: bool) -> Vec<u32> {
     let width = (spot.rect.right - spot.rect.left).max(0) as usize;
     let height = (spot.rect.bottom - spot.rect.top).max(0) as usize;
-    // Only the old signs are painted over. The rest is as good as clear, so
-    // borders and what is under the title bar stay whole, but it still takes
-    // the clicks.
+    // The title bar goes on over the old buttons, whatever state they are in.
+    // Only the window's border is as good as clear, and still takes the clicks.
     let mut pixels = vec![CLEAR; width * height];
-    let side = ((COVER_SIDE * spot.scale) as usize).min(width / 4);
-    let half = (COVER_HALF * spot.scale).round() as usize;
-    let middle = (height as f32 / 2.0).round() as usize;
-    for y in middle.saturating_sub(half)..(middle + half).min(height) {
-        pixels[y * width + side..(y + 1) * width - side].fill(pack(back));
+    let back = |y: usize| backs.get(y).or(backs.last()).copied().unwrap_or_default();
+    let (top, right, corner) = spot.border.unwrap_or_default();
+    let round = CORNER * spot.scale - top.max(right) as f32;
+    for y in top.max(0) as usize..height {
+        for x in 0..width.saturating_sub(right.max(0) as usize) {
+            let across = x as f32 + 0.5 - corner.x as f32;
+            let above = corner.y as f32 - y as f32 - 0.5;
+            let outside = spot.border.is_some()
+                && across > 0.0
+                && above > 0.0
+                && across.hypot(above) > round;
+            if !outside {
+                pixels[y * width + x] = pack(back(y));
+            }
+        }
     }
     let radius = RADIUS * spot.scale;
     for index in 0..spot.count {
@@ -549,7 +586,7 @@ fn draw(spot: &Spot, back: [u8; 3], hover: bool) -> Vec<u32> {
                         .clamp(0.0, 1.0);
                     ink = mix(ink, ink.map(|part| part / 3), mark);
                 }
-                pixels[y as usize * width + x as usize] = pack(mix(back, ink, inside));
+                pixels[y as usize * width + x as usize] = pack(mix(back(y as usize), ink, inside));
             }
         }
     }
@@ -695,24 +732,26 @@ mod tests {
     use super::*;
 
     fn wide(count: usize) -> Spot {
+        let width = if count == 3 { 138 } else { 46 };
         Spot {
             window: 1,
             rect: RECT {
                 left: 100,
                 top: 0,
-                right: if count == 3 { 238 } else { 146 },
+                right: 100 + width,
                 bottom: 30,
             },
             scale: 1.0,
             works: [true, true, false],
             count,
+            border: Some((1, 1, POINT { x: width - 8, y: 8 })),
         }
     }
 
     #[test]
     fn buttons_go_red_yellow_green_and_grey_out_what_the_window_cannot_do() {
         let spot = wide(3);
-        let pixels = draw(&spot, [10, 10, 10], false);
+        let pixels = draw(&spot, &[[10; 3], [20; 3]], false);
         let at = |index| {
             let (x, y) = centre(&spot, index);
             pixels[y as usize * 138 + x as usize]
@@ -721,16 +760,21 @@ mod tests {
         assert_eq!(at(1), pack(YELLOW));
         assert_eq!(at(2), pack(OFF));
         assert!(centre(&spot, 0).0 < centre(&spot, 2).0);
-        // The old signs are covered, the edges of the title bar are not.
-        assert_eq!(pixels[15 * 138 + 20], pack([10, 10, 10]));
-        assert_eq!(pixels[0], CLEAR);
-        assert_eq!(pixels[29 * 138 + 70], CLEAR);
+        // All of the old buttons is covered, down to the last row and up to
+        // the window's border and its round corner.
+        assert_eq!(pixels[138], pack([20; 3]));
+        assert_eq!(pixels[29 * 138 + 136], pack([20; 3]));
+        assert_eq!(pixels[29 * 138 + 137], CLEAR);
+        assert_eq!((pixels[0], pixels[138 + 136]), (CLEAR, CLEAR));
+        // Maximized, there is no border to spare.
+        let full = Spot { border: None, ..spot };
+        assert!(!draw(&full, &[[10; 3]], false).contains(&CLEAR));
     }
 
     #[test]
     fn a_dialog_with_only_a_close_button_gets_only_the_red_one() {
         let spot = wide(1);
-        let pixels = draw(&spot, [255; 3], false);
+        let pixels = draw(&spot, &[[255; 3]], false);
         assert!(pixels.contains(&pack(RED)));
         assert!(!pixels.contains(&pack(YELLOW)));
     }
