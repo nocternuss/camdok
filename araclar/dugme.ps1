@@ -184,8 +184,8 @@ function Send-Task($is) {
     [IO.File]::WriteAllText("$env:TEMP\istek.json", $istek)
     $q = Start-Process "$Program\camdok.exe" '--shell-worker' -RedirectStandardInput "$env:TEMP\istek.json" -PassThru; "gorev $is : $($q.WaitForExit(15000))"; Start-Sleep 1; "ondeki $((Get-Process | Where-Object MainWindowHandle -eq ([Fare]::GetForegroundWindow())).Name)"
 }
-$o = (Get-Process | Where-Object MainWindowTitle -match "Notepad")[0]; $q = New-Object -ComObject WScript.Shell; "not onde: $($q.AppActivate($o.Id))"; Start-Sleep 1; Save-Shot 'discord-gorev-once'; Send-Task 'mute'; Send-Task 'deafen'; Save-Shot 'discord-gorev'
-"-- pencere: sari"; [void][Fare]::SetCursorPos(($r.l + 40), ($r.t + 300)); [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 2; Say-Heard; Save-Shot 'discord-kucuk-once'; Click-At ($r.r - 47) ($r.t + 16); Say-Heard; Save-Shot 'discord-kucuk'
+$o = (Get-Process | Where-Object MainWindowTitle -match "Notepad")[0]; $kab = New-Object -ComObject WScript.Shell; "not onde: $($kab.AppActivate($o.Id))"; Start-Sleep 1; Save-Shot 'discord-gorev-once'; Send-Task 'mute'; Send-Task 'deafen'; Save-Shot 'discord-gorev'
+"-- pencere: sari"; Get-Process notepad | Stop-Process; Start-Sleep 1; [void]$kab.AppActivate('Sahte'); Save-Shot 'discord-kucuk-hemen'; Start-Sleep 2; Say-Heard; Save-Shot 'discord-kucuk-once'; Click-At ($r.r - 47) ($r.t + 16); Say-Heard; Save-Shot 'discord-kucuk'
 "-- kucukken gorev"; Send-Task 'mute'; Save-Shot 'discord-kucuk-gorev'
 Say-Heard; "discord sayisi: $(@(Get-Process discord).Count)"
 Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process
