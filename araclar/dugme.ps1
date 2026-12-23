@@ -170,18 +170,18 @@ $sag = $ekran.Width
 Click-At ($r.r - 68) ($r.t + 16)
 "-- pencere: yesil iki kez"; Click-At ($r.r - 26) ($r.t + 16); Save-Shot 'discord-buyuk'; Click-At ($sag - 18) 16; "-- gorevler"
 foreach ($i in 9..0) { [void][Fare]::SetCursorPos(960, $ekran.Height - 1 - $i); [Fare]::Nudge(); Start-Sleep -Milliseconds 40 }; Start-Sleep 2; Save-Shot 'discord-pencere-cubuk'; [void][Fare]::SetCursorPos(900, 500)
-# A click on the dock gives its helper the right to bring a window forward; here nobody clicked.
-[void][Fare]::SystemParametersInfo(0x2001, 0, [IntPtr]0, 3)
 # The mute task of a jump list, through the program that opens it.
 $kisa = "$env:TEMP\gorev.lnk"; $k = (New-Object -ComObject WScript.Shell).CreateShortcut($kisa); $k.TargetPath = $sahte.Path
 Start-Process notepad; Start-Sleep 3
-foreach ($is in 'mute', 'deafen') {
+function Send-Task($is) {
     $k.Arguments = "--jump-task $is"; $k.Save()
     $istek = @{ operation = 'open_jump'; program = $sahte.Path; target = @{ kind = 'link'; stream = [int[]][IO.File]::ReadAllBytes($kisa) } } | ConvertTo-Json -Depth 4 -Compress
     [IO.File]::WriteAllText("$env:TEMP\istek.json", $istek)
-    $q = Start-Process "$Program\camdok.exe" '--shell-worker' -RedirectStandardInput "$env:TEMP\istek.json" -PassThru; "gorev $is : $($q.WaitForExit(15000))"; Start-Sleep 1; Save-Shot "discord-gorev-$is"
+    $q = Start-Process "$Program\camdok.exe" '--shell-worker' -RedirectStandardInput "$env:TEMP\istek.json" -PassThru; "gorev $is : $($q.WaitForExit(15000))"; Start-Sleep 1; "ondeki $((Get-Process | Where-Object MainWindowHandle -eq ([Fare]::GetForegroundWindow())).Name)"
 }
-"-- pencere: sari"; [void][Fare]::SetCursorPos(($r.l + 40), ($r.t + 300)); [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 2; Click-At ($r.r - 47) ($r.t + 16)
+Send-Task 'mute'; Send-Task 'deafen'; Save-Shot 'discord-gorev'
+"-- pencere: sari"; [void][Fare]::SetCursorPos(($r.l + 40), ($r.t + 300)); [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 2; Click-At ($r.r - 47) ($r.t + 16); Save-Shot 'discord-kucuk'
+"-- kucukken gorev"; Send-Task 'mute'; Save-Shot 'discord-kucuk-gorev'
 Get-Content "$env:TEMP\sahte.txt"; "discord sayisi: $(@(Get-Process discord).Count)"
 Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process
 Stop-Process -Id $sahte.Id; $sahte = Start-Process "$env:TEMP\discord.exe" -PassThru; Start-Sleep 3

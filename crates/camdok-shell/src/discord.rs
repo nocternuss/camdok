@@ -12,8 +12,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput,
     VIRTUAL_KEY, VK_CONTROL, VK_D, VK_M, VK_SHIFT,
 };
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic,
+    BringWindowToTop, EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic,
     IsWindowVisible, SW_RESTORE, SW_SHOWMINNOACTIVE, SetForegroundWindow, ShowWindowAsync,
 };
 use windows::core::BOOL;
@@ -94,7 +95,16 @@ fn bring_forward(window: HWND) -> bool {
                 return true;
             }
             winkey::touch();
+            // Sharing the front window's input is what Windows always lets
+            // change the front, with or without a click passed on to us.
+            let front = GetWindowThreadProcessId(GetForegroundWindow(), None);
+            let own = GetCurrentThreadId();
+            let shared = front != 0 && AttachThreadInput(own, front, true).as_bool();
+            let _ = BringWindowToTop(window);
             let _ = SetForegroundWindow(window);
+            if shared {
+                let _ = AttachThreadInput(own, front, false);
+            }
         }
         sleep(LOOK);
     }
