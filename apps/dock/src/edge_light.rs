@@ -44,7 +44,7 @@ const NEAR_MS: u32 = 10;
 const REACH: f32 = 90.0;
 /// The glow at its usual size.
 const HALF_WIDTH: f32 = 380.0;
-const HEIGHT: f32 = 60.0;
+const HEIGHT: f32 = 90.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
@@ -219,7 +219,7 @@ impl Drop for Picture {
 fn bright(across: f32, down: f32, line: f32) -> f32 {
     // Ends at zero, so the picture has no border.
     let fade = (1.0 - across * across).max(0.0).powi(3) * (1.0 - down).max(0.0);
-    (0.6 * (-line / 1.4).exp() + 0.4 * (-down * 3.6).exp()) * fade
+    (0.45 * (-line / 1.6).exp() + 0.55 * (-down * 2.6).exp()) * fade
 }
 
 struct Glow {
@@ -414,7 +414,7 @@ mod tests {
     fn the_glow_has_no_visible_border() {
         assert!(bright(0.0, 0.0, 0.0) > 0.95);
         for (across, down) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0)] {
-            assert!(bright(across, down, down * 60.0) < 0.004);
+            assert!(bright(across, down, down * HEIGHT) < 0.004);
         }
     }
 
