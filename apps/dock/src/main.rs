@@ -130,7 +130,7 @@ fn main() -> Result<()> {
         [accessories::FLAG, visibility] => accessories::worker_main(Some(visibility)),
         [accessories::USB_FLAG] => accessories::usb_worker_main(),
         [shell_work::FLAG] => shell_work::worker_main(),
-        [camdok_search::FLAG, dock] => {
+        [camdok_search::FLAG, dock] | [camdok_search::FLAG, dock, camdok_search::RENEWED] => {
             Ok(camdok_search::run(
                 dock.parse().context("pid no válido")?,
                 false,

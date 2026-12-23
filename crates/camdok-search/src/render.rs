@@ -841,9 +841,12 @@ impl Renderer {
                 }),
             )?;
             self.sheet = Some(sheet);
-            // Every icon is on the sheet now; one copy is enough.
-            if !view.loading && bitmaps.len() > 1 {
-                bitmaps.clear();
+            if stale {
+                // While icons still come, the ones here are drawn again soon;
+                // once every one is on the sheet, one copy is enough.
+                if !view.loading {
+                    bitmaps.clear();
+                }
                 surface.tidy();
             }
             surface.scroll_bubbles(launch.scroll, self.slides)?;

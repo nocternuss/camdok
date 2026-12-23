@@ -73,7 +73,7 @@ foreach ($i in 1..3) { Toggle; Start-Sleep -Milliseconds 1500; Toggle; Start-Sle
 [Bellek]::Tell($isci)
 # Unused for a minute it starts over, and the next opening has to be as good.
 $eski = $isci; foreach ($i in 1..90) { $isci = (Get-CimInstance Win32_Process | Where-Object CommandLine -match 'search-worker').ProcessId; if ($isci -and @($isci).Count -eq 1 -and $isci -ne $eski) { break }; Start-Sleep 1 }
-"yenilendi $($isci -ne $eski) sure $i sn"; Start-Sleep 15; Tell 'yenilenince'; Toggle; Start-Sleep 2; Tell 'yenilenince-acik'; Save-Shot 'g-yenilenince'; Toggle; Start-Sleep 5; Tell 'yenilenince-kapali'
+"yenilendi $($isci -ne $eski) sure $i sn"; Start-Sleep 15; Tell 'yenilenince'; Toggle; foreach ($i in 1..12) { Start-Sleep -Milliseconds 250; Tell "yenilenince-acik-$i" }; Save-Shot 'g-yenilenince'; Toggle; Start-Sleep 5; Tell 'yenilenince-kapali'
 Stop-Process -Id $p.Id
 "cokme $(@(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000 } -ErrorAction SilentlyContinue | Where-Object Message -match 'camdok').Count)"
 Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 12 -Encoding utf8

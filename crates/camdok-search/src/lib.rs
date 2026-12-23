@@ -39,3 +39,5 @@ pub use app::run;
 pub const FLAG: &str = "--search-worker";
 /// After the id: open the window right away.
 pub const OPEN: &str = "--open";
+/// Takes over from one that has checked the saved icons since the dock started.
+pub const RENEWED: &str = "--renewed";

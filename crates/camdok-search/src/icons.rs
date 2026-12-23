@@ -81,6 +81,7 @@ pub fn spawn(window: HWND, message: u32) -> (Sender<String>, Receiver<Loaded>) {
         let mut unchecked: VecDeque<(String, u64)> = VecDeque::new();
         // Asked for again, they are not checked a second time.
         let mut checked = HashSet::new();
+        let trusted = std::env::args_os().any(|argument| argument == crate::RENEWED);
         let mut patience = SETTLED;
         loop {
             let asked = if unchecked.is_empty() {
@@ -93,7 +94,7 @@ pub fn spawn(window: HWND, message: u32) -> (Sender<String>, Receiver<Loaded>) {
                     patience = SETTLED;
                     let icon = match load(&cache, &target, true) {
                         Some(icon) => {
-                            if checked.insert(target.clone()) {
+                            if !trusted && checked.insert(target.clone()) {
                                 unchecked.push_back((target.clone(), mark(&icon)));
                             }
                             Some(icon)

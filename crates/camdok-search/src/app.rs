@@ -1716,7 +1716,10 @@ fn renew(window: HWND) {
     let next = std::env::current_exe().and_then(|exe| {
         let arguments = std::env::args_os().skip(1);
         std::process::Command::new(exe)
-            .args(arguments.filter(|argument| argument != crate::OPEN))
+            .args(
+                arguments.filter(|argument| argument != crate::OPEN && argument != crate::RENEWED),
+            )
+            .arg(crate::RENEWED)
             .spawn()
     });
     match next {
