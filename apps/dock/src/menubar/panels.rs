@@ -1372,8 +1372,8 @@ impl MenuBar {
     }
 
     /// The card's volume: the speaker, which mutes, then a slider from `left`
-    /// that ends where the progress bar does, centred on `center_y`. The same
-    /// output volume as the speaker's capsule; nothing without an output.
+    /// that ends where the progress bar does, centred on `center_y`. It is the
+    /// player's own volume, or that of the speakers for one that has none.
     pub(super) fn draw_card_volume(
         &mut self,
         gfx: &Gfx,
@@ -1383,7 +1383,7 @@ impl MenuBar {
         width: f32,
         center_y: f32,
     ) -> Result<()> {
-        let Some(volume) = self.status.volume else {
+        let Some(volume) = self.card_volume() else {
             return Ok(());
         };
         let px = |v| geometry.px(v);

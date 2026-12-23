@@ -43,7 +43,7 @@ pub fn glyph(condition: Condition, is_day: Option<bool>) -> WeatherGlyph {
 
 /// Only for weather-owned trees: no brushes from the Dock/asset cache enter them.
 /// Detach first, then explicitly release surfaces on the shared compositor.
-fn close_tree(root: &windows::UI::Composition::ContainerVisual) {
+pub(crate) fn close_tree(root: &windows::UI::Composition::ContainerVisual) {
     use windows::{
         UI::Composition::{
             CompositionDrawingSurface, CompositionSurfaceBrush, ContainerVisual, SpriteVisual,

@@ -9,7 +9,7 @@ use std::{
     cell::RefCell,
     sync::atomic::{AtomicIsize, Ordering},
     thread::JoinHandle,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Result, ensure};
@@ -52,6 +52,8 @@ const HEIGHT: f32 = 90.0;
 const WAVE: f32 = 320.0;
 const WAVE_SPEED: f32 = 700.0;
 const WAVE_SECONDS: f32 = 1.5;
+/// A stop shorter than this is only the next song.
+const PAUSE: Duration = Duration::from_millis(350);
 /// Message to the light's thread: music started (1) or stopped (0).
 const MUSIC: u32 = WM_APP + 1;
 
@@ -150,13 +152,15 @@ impl Drop for Light {
 fn run(look: Look) -> Result<()> {
     let mut glows = [Edge::Top, Edge::Left, Edge::Right].map(|edge| Glow::new(look, edge));
     let mut wave = None;
+    // Between two songs a player stops for a moment, which is no reason to.
+    let mut stopped: Option<Instant> = None;
     let (mut timer, mut every) = (0, 0);
     // SAFETY: This thread's own timer and queue.
     unsafe {
         let mut msg = MSG::default();
         loop {
             let near = glows.iter().any(|glow| glow.shown > 0.0);
-            let wanted = match (near || wave.is_some(), look.follow) {
+            let wanted = match (near || wave.is_some() || stopped.is_some(), look.follow) {
                 (true, _) => NEAR_MS,
                 (false, true) => FAR_MS,
                 (false, false) => 0,
@@ -182,11 +186,20 @@ fn run(look: Look) -> Result<()> {
                             glow.step(&pointer)?;
                         }
                     }
+                    if stopped.is_some_and(|at| at.elapsed() >= PAUSE) {
+                        stopped = None;
+                        wave = Wave::start(look, false)?;
+                    }
                     if wave.as_ref().is_some_and(|wave: &Wave| !wave.step()) {
                         wave = None;
                     }
                 }
-                MUSIC => wave = Wave::start(look, msg.wParam.0 != 0)?,
+                MUSIC if msg.wParam.0 == 0 => stopped = Some(Instant::now()),
+                MUSIC => {
+                    if stopped.take().is_none() {
+                        wave = Wave::start(look, true)?;
+                    }
+                }
                 _ => {
                     DispatchMessageW(&msg);
                 }

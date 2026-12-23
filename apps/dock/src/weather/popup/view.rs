@@ -22,12 +22,12 @@ impl Drop for View {
         crate::weather::close_tree(&self.root);
     }
 }
-struct Painter<'a> {
-    gfx: &'a Gfx,
-    root: &'a ContainerVisual,
-    scale: f32,
-    ink: Ink,
-    icons: Vec<(WeatherGlyph, CompositionSurfaceBrush)>,
+pub(crate) struct Painter<'a> {
+    pub(crate) gfx: &'a Gfx,
+    pub(crate) root: &'a ContainerVisual,
+    pub(crate) scale: f32,
+    pub(crate) ink: Ink,
+    pub(crate) icons: Vec<(WeatherGlyph, CompositionSurfaceBrush)>,
 }
 impl Painter<'_> {
     fn label(&self, b: crate::gfx::LabelBrush, x: f32, y: f32, opacity: f32) -> Result<()> {
@@ -39,7 +39,7 @@ impl Painter<'_> {
         self.root.Children()?.InsertAtTop(&sprite)?;
         Ok(())
     }
-    fn text(
+    pub(crate) fn text(
         &self,
         text: &str,
         position: (f32, f32),
@@ -59,7 +59,7 @@ impl Painter<'_> {
         )?;
         self.label(b, x, y, opacity)
     }
-    fn centered(
+    pub(crate) fn centered(
         &self,
         text: &str,
         position: (f32, f32),
@@ -80,7 +80,7 @@ impl Painter<'_> {
         let x = center - b.width / self.scale / 2.0;
         self.label(b, x, y, opacity)
     }
-    fn fill(&self, x: f32, y: f32, w: f32, h: f32, radius: f32, color: Color) -> Result<Visual> {
+    pub(crate) fn fill(&self, x: f32, y: f32, w: f32, h: f32, radius: f32, color: Color) -> Result<Visual> {
         let c = &self.gfx.compositor;
         let sprite = c.CreateSpriteVisual()?;
         sprite.SetSize(Vector2::new(w * self.scale, h * self.scale))?;
@@ -113,7 +113,7 @@ impl Painter<'_> {
         Ok(())
     }
 }
-fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color {
+pub(crate) fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color {
     Color {
         A: a,
         R: r,

@@ -20,6 +20,7 @@ impl App {
         if !self.hovering
             || self.menu_open
             || self.weather.popup.is_some()
+            || self.clock.panel.is_some()
             || self.press.is_some()
             || self.drag.is_some()
             || self.drag_over

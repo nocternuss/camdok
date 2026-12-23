@@ -30,10 +30,14 @@ impl App {
         if self.weather.popup.is_some() && (display_changed || menu::needs_native_menu()) {
             self.close_weather_popup();
         }
+        if display_changed {
+            self.close_clock_panel();
+        }
     }
     pub(in crate::app) fn weather_suspended(&mut self, sleeping: bool) {
         self.weather.sleeping = sleeping;
         if sleeping {
+            self.close_clock_panel();
             self.suspend_weather_view();
             self.sync_clock();
         }

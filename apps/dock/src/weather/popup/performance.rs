@@ -194,13 +194,13 @@ fn measure_weather_retained_ui_in_release() -> Result<()> {
     let mut panel = Popup::new(&gfx, context, &data)?;
     let idle_panel_us = idle_samples()?;
     let open_private = private_bytes()?;
-    let root = panel.target.Root()?;
+    let root = panel.window.target.Root()?;
     let start = Instant::now();
     for _ in 0..10000 {
         panel.update(&gfx, black_box(context), None)?;
     }
     let unchanged_us = start.elapsed().as_micros();
-    assert!(panel.target.Root()? == root);
+    assert!(panel.window.target.Root()? == root);
     let start = Instant::now();
     for _ in 0..1000 {
         let _ = panel.action(0);

@@ -16,6 +16,7 @@ use windows::{
 };
 use windows_numerics::{Vector2, Vector3};
 
+use camdok_shell::boost::{Booster, Source};
 use crate::{
     gfx::{Gfx, Ink, TransportGlyph},
     media::{self, Control as MediaControl, Track},
@@ -406,13 +407,13 @@ fn age(minutes: u32) -> String {
 /// `None` when it doesn't fit at all.
 /// The song to show. The built-in player also reports itself while it has
 /// nothing to play; that is no song.
-fn song(look: &Look) -> Option<&Track> {
+pub(super) fn song(look: &Look) -> Option<&Track> {
     look.track.as_ref().filter(|track| {
         track.playing || track.timeline.is_some() || !track.title.trim().is_empty()
     })
 }
 
-fn player_name(track: &Track) -> Option<&str> {
+pub(super) fn player_name(track: &Track) -> Option<&str> {
     track
         .players
         .iter()
@@ -805,29 +806,36 @@ impl MenuBar {
         Ok(())
     }
 
-    /// How loud the player is, beside its volume. A click goes on to the next step.
+    /// How loud the player, or everything, is made, beside its volume. A click
+    /// goes on to the next step.
     fn draw_boost(
         &mut self,
         gfx: &Gfx,
         look: &Look,
         layers: &VisualCollection,
         geometry: IslandGeometry,
-        left: f32,
-        center_y: f32,
+        (left, center_y): (f32, f32),
+        all: bool,
     ) -> Result<()> {
         // Another player now: that one was not asked to be loud.
         let name = song(look).and_then(player_name);
-        if self.booster.as_ref().is_some_and(|booster| name != Some(booster.source())) {
+        if !all
+            && let Some(Source::App(source)) = self.booster.as_ref().map(Booster::source)
+            && name != Some(source.as_str())
+        {
             self.booster = None;
         }
         // From the look, which is what decides whether to draw again.
-        let percent = look.boost.filter(|_| self.booster.is_some());
-        if name.is_none() || self.status.volume.is_none() {
+        let percent = look
+            .boost
+            .filter(|(of_all, _)| self.booster.is_some() && *of_all == all)
+            .map(|(_, percent)| percent);
+        if (name.is_none() && !all) || self.status.volume.is_none() {
             return Ok(());
         }
         let px = |v| geometry.px(v);
         let c = &gfx.compositor;
-        let (wide, high) = (px(42.0), px(18.0));
+        let (wide, high) = (px(if all { 48.0 } else { 42.0 }), px(18.0));
         let top = (center_y - high / 2.0).round();
         let (fill, ink) = if percent.is_some() {
             (rgba(255, 255, 255, 235), Ink::Dark)
@@ -847,21 +855,30 @@ impl MenuBar {
             label.height,
         )?;
         self.island_hits
-            .push(geometry.hit(left, top - px(4.0), wide, high + px(8.0), IslandAction::Boost));
+            .push(geometry.hit(left, top - px(4.0), wide, high + px(8.0), IslandAction::Boost(all)));
         Ok(())
     }
 
     /// Off, half as loud again, twice, three times, off.
-    pub(super) fn boost_next(&mut self) {
-        let Some(name) = self.look.as_ref().and_then(song).and_then(player_name) else {
-            return;
+    pub(super) fn boost_next(&mut self, all: bool) {
+        let source = if all {
+            Source::All
+        } else {
+            let Some(name) = self.look.as_ref().and_then(song).and_then(player_name) else {
+                return;
+            };
+            Source::App(name.to_owned())
         };
-        match next_boost(self.booster.as_ref().map(|booster| booster.percent())) {
+        let same = self.booster.as_ref().filter(|booster| *booster.source() == source);
+        match next_boost(same.map(Booster::percent)) {
             None => self.booster = None,
-            Some(percent) => match &self.booster {
+            Some(percent) => match same {
                 Some(booster) => booster.set_percent(percent),
                 None => {
-                    self.booster = Some(camdok_shell::boost::Booster::start(name, percent));
+                    // Only one at a time, and the old one first puts back what it
+                    // turned down.
+                    self.booster = None;
+                    self.booster = Some(Booster::start(source, percent));
                 }
             },
         }
@@ -880,7 +897,8 @@ impl MenuBar {
         let wide = px(120.0);
         let left = (geometry.width - wide) / 2.0;
         self.draw_card_volume(gfx, layers, geometry, left, wide, px(TIMES + 9.0))?;
-        self.draw_boost(gfx, look, layers, geometry, left + wide + px(12.0), px(TIMES + 9.0))?;
+        let beside = (left + wide + px(12.0), px(TIMES + 9.0));
+        self.draw_boost(gfx, look, layers, geometry, beside, false)?;
         let (x, y, art) = (px(INSET + 4.0), px(6.0), px(64.0));
         let text_left = x + art + px(16.0);
         let Some(track) = song(look) else {
@@ -1196,7 +1214,12 @@ impl MenuBar {
         if let Some(volume) = self.status.volume {
             let symbol = if volume.muted { glyph::MUTE } else { glyph::VOLUME[3] };
             let percent = self.volume_target.unwrap_or(volume.percent);
+            // How loud everything is made has its place under it.
+            let below = px(24.0);
+            let high = high - below;
             let slider = (left, wide, high);
+            let boost = (left, high + below - px(9.0));
+            self.draw_boost(gfx, look, layers, geometry, boost, true)?;
             // Before the slider's own area, so that it is the one clicked.
             let button = px(26.0);
             self.island_hits.push(geometry.hit(
@@ -1647,12 +1670,12 @@ impl MenuBar {
         let px = |v| geometry.px(v);
         let wide = geometry.width - 2.0 * px(INSET);
         if look.toasts.is_empty() {
-            draw_empty(
+            return draw_empty(
                 gfx,
                 layers,
                 geometry,
                 say("Yeni bildirim yok", "No new notifications"),
-            )?;
+            );
         }
         for (index, toast) in look.toasts.iter().take(ROWS).enumerate() {
             let y = px(HEAD) + index as f32 * px(ROW + 3.0);
@@ -1679,8 +1702,8 @@ impl MenuBar {
             layers,
             geometry,
             say("Bildirimler", "Notifications"),
-            say("Merkezi aç", "Open centre"),
-            IslandAction::Launch("ms-actioncenter:"),
+            say("Temizle", "Clear"),
+            IslandAction::ToastsClear,
         )
     }
 

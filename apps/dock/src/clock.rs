@@ -1,6 +1,8 @@
 //! The time and date in the Dock (issue #159): a card beside the weather,
 //! in the same retained window (`weather::Card`). The app redraws it once a
 //! minute, on the minute (`app/clock.rs`), or once a second with seconds on.
+pub mod panel;
+
 use crate::{
     gfx::{Gfx, Ink},
     weather::{Face as Paint, Key, label},

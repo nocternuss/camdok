@@ -30,6 +30,8 @@ pub(super) struct State {
     /// The one a card failed to draw in: no retry until the next one.
     failed: Option<u64>,
     pub(super) drag: Option<CardDrag>,
+    pub(super) panel: Option<crate::clock::panel::Panel>,
+    pub(super) countdown: crate::clock::panel::Countdown,
 }
 
 /// A card following the pointer along the Dock.
@@ -258,6 +260,9 @@ impl App {
 
     fn suspend_clock(&mut self) {
         let released = self.clock.card.take().is_some();
+        if self.clock.panel.as_ref().is_some_and(|panel| panel.from_dock) {
+            self.close_clock_panel();
+        }
         self.clock.drag = self
             .clock
             .drag
@@ -341,10 +346,8 @@ impl App {
             y: r.top,
         };
         if event == event::CLICK {
-            // What the menu bar's clock opens: the calendar, or the app the
-            // user chose for it. The calendar opens where Windows puts it, at
-            // the corner of the screen: only the menu bar's clock, at the
-            // top, brings it under itself.
+            // What the menu bar's clock opens: our panel, or the app the user
+            // chose for it.
             match &self.config.menu_bar_clock_target {
                 Some(target)
                     if launcher::open_from(
@@ -356,7 +359,7 @@ impl App {
                         },
                     )
                     .is_ok() => {}
-                _ => launcher::open_calendar(),
+                _ => self.toggle_clock_panel(Some(r), anchor)?,
             }
             return Ok(None);
         }

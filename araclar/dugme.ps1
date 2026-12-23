@@ -116,6 +116,8 @@ static class Sahte {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint ex, string c, string t, uint s, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr l);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr DefWindowProcW(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern int SetWindowLongW(IntPtr h, int i, int v);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int g, uint f);
   static Proc keep = Go;
   static IntPtr Go(IntPtr h, uint m, IntPtr w, IntPtr l) {
     if (m == 0x14) {
@@ -132,6 +134,7 @@ static class Sahte {
   static void Main() {
     var c = new C { proc = keep, name = "Zed::Window" }; RegisterClassW(ref c); var b = Screen.PrimaryScreen.Bounds;
     var h = CreateWindowExW(0x40000, "Zed::Window", "Sahte", 0x14000000, 0, 0, b.Width, b.Height, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+    SetWindowLongW(h, -16, 0x14000000); SetWindowPos(h, IntPtr.Zero, 0, 0, b.Width, b.Height, 0x24);
     SetForegroundWindow(h); Application.Run();
   }
 }
@@ -140,7 +143,6 @@ $ayar.windowButtons = $true; Save-Settings
 $sahte = Start-Process "$env:TEMP\discord.exe" -PassThru; Start-Sleep 3
 [void][Fare]::SetCursorPos(900, 500); [Fare]::Button($true); [Fare]::Button($false); Start-Sleep 3; Save-Corner 'discord-tam'; Save-Shot 'discord-tam-ekran'
 [void][Fare]::SetCursorPos($ekran.Width - 40, 16); Start-Sleep 1; Save-Corner 'discord-tam-uzerinde'
-Stop-Process -Id $sahte.Id
 # The song starts, stops and starts: light runs around the screen.
 $calar = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$PSScriptRoot\calar.ps1"
 Start-Sleep 12; New-Item "$env:TEMP\calar-dur" -ItemType File -Force | Out-Null
@@ -153,6 +155,7 @@ foreach ($i in 9..0) { [void][Fare]::SetCursorPos($i, 400 + $i); [Fare]::Nudge()
 Start-Sleep 1; Save-Shot 'isik-sol'
 foreach ($i in 9..0) { [void][Fare]::SetCursorPos($ekran.Width - 1 - $i, 600 + $i); [Fare]::Nudge(); Start-Sleep -Milliseconds 40 }
 Start-Sleep 1; Save-Shot 'isik-sag'
+Stop-Process -Id $sahte.Id
 Start-Process (Get-Process camdok | Select-Object -First 1).Path '--quit' -Wait; Start-Sleep 5
 "cikis: kalan $(@(Get-Process camdok -ErrorAction SilentlyContinue).Count) cokme $(@(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000 } -ErrorAction SilentlyContinue | Where-Object Message -match 'camdok').Count)"
 } else {
