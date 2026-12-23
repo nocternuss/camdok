@@ -96,6 +96,8 @@ const NOTCH: i32 = 120;
 const TURN_PAUSE: Duration = Duration::from_millis(260);
 /// How far a notch scrolls the watch's page: a row and a half.
 const WATCH_NOTCH: f32 = 160.0;
+/// The glass launcher's page goes two whole rows at a time.
+const GLASS_NOTCH: f32 = 216.0;
 /// A flick carries the page on for this long at the speed it was let go.
 const FLICK_SECONDS: f32 = 0.28;
 
@@ -336,6 +338,16 @@ impl App {
         }
     }
 
+    /// Whether some of the launcher's icons are still being read.
+    pub(super) fn waits_for_icons(&self) -> bool {
+        self.launch.as_ref().is_some_and(|launch| {
+            launch.pinned.iter().chain(&launch.apps).any(|app| {
+                let key = launchpad::large(&app.target);
+                !self.renderer.has_icon(&key) && !self.no_icon.contains(&key)
+            })
+        })
+    }
+
     /// Lets go of the icons beyond the first page, which the next opening
     /// reads again.
     pub(super) fn forget_launcher_icons(&mut self) {
@@ -453,7 +465,8 @@ impl App {
         if let Some(launch) = &self.launch
             && launch.scrolls()
         {
-            let to = launch.scroll + onward as f32 / NOTCH as f32 * WATCH_NOTCH;
+            let notch = if launch.glass { GLASS_NOTCH } else { WATCH_NOTCH };
+            let to = launch.scroll + onward as f32 / NOTCH as f32 * notch;
             return self.scroll_page(to, true);
         }
         if self.turned.is_some_and(|at| at.elapsed() < TURN_PAUSE) {

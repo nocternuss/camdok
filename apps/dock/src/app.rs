@@ -885,6 +885,8 @@ pub(crate) struct App {
     /// Since when the dock slides away with the launcher, back under a full
     /// screen app.
     bows_out: Option<Instant>,
+    /// Out over an app's full screen, called by the pointer at the edge.
+    summoned: bool,
     /// Nothing was in front at the last look (see `update_fullscreen`).
     no_front: bool,
     /// Since when the dock's window is kept out of view while it moves to

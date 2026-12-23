@@ -54,6 +54,7 @@ use windows::{
 };
 
 use crate::{
+    discord,
     icons::{self, IconImage},
     launcher::allow_foreground,
     pins, tracker,
@@ -402,8 +403,27 @@ pub fn open(target: &Target, program: Option<&str>) -> windows::core::Result<()>
     allow_foreground();
     match target {
         Target::Item { id_list } => open_item(id_list, program),
-        Target::Link { stream } => open_link(stream),
+        Target::Link { stream } => {
+            if let Some((toggle, launcher)) = voice_toggle(stream)
+                && discord::press(toggle, &launcher)
+            {
+                return Ok(());
+            }
+            open_link(stream)
+        }
     }
+}
+
+/// Discord's "Mute" or "Deafen" and the program the task starts.
+fn voice_toggle(stream: &[u8]) -> Option<(discord::Toggle, String)> {
+    let link = load_link(stream).ok()?;
+    let arguments = property(&link.cast().ok()?, &PKEY_Link_Arguments);
+    let toggle = discord::Toggle::of(&arguments)?;
+    let mut path = [0; 1024];
+    // SAFETY: Writes into a bounded buffer.
+    unsafe { link.GetPath(&mut path, std::ptr::null_mut(), 0) }.ok()?;
+    let length = path.iter().position(|&unit| unit == 0)?;
+    Some((toggle, String::from_utf16_lossy(&path[..length])))
 }
 
 fn shown(groups: &[Group]) -> usize {

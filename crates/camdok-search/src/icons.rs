@@ -1,7 +1,7 @@
 //! Loads icons on a background thread, as the dock loads its own: what was
 //! saved last time at once, and once all are there, whatever has changed.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
@@ -79,6 +79,8 @@ pub fn spawn(window: HWND, message: u32) -> (Sender<String>, Receiver<Loaded>) {
         let cache = IconCache::default();
         // Shown as saved, each with a mark of what that was.
         let mut unchecked: VecDeque<(String, u64)> = VecDeque::new();
+        // Asked for again, they are not checked a second time.
+        let mut checked = HashSet::new();
         let mut patience = SETTLED;
         loop {
             let asked = if unchecked.is_empty() {
@@ -91,7 +93,9 @@ pub fn spawn(window: HWND, message: u32) -> (Sender<String>, Receiver<Loaded>) {
                     patience = SETTLED;
                     let icon = match load(&cache, &target, true) {
                         Some(icon) => {
-                            unchecked.push_back((target.clone(), mark(&icon)));
+                            if checked.insert(target.clone()) {
+                                unchecked.push_back((target.clone(), mark(&icon)));
+                            }
                             Some(icon)
                         }
                         None => load(&cache, &target, false),

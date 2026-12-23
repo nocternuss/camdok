@@ -460,8 +460,6 @@
   "launchShape": "Launchpad 布局",
   "launchShapeHint": "“玻璃”将所有应用放在桌面上方的透明面板中。“手表”以蜂窝状排列圆形图标；指向应用时名称显示在顶部。",
   "launchShapeGlass": "玻璃",
-  "launchGlassBlur": "磨砂玻璃",
-  "launchGlassBlurHint": "模糊面板后面的内容。关闭后可清晰看到。",
   "light": "光效",
   "lightFollow": "跟随指针的光",
   "lightFollowHint": "指针靠近屏幕顶部或两侧时会亮起柔和的光，并随指针移动。",

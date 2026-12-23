@@ -260,8 +260,8 @@ export function SearchSection({ t, search, onChange, flush }: SearchSectionProps
             onChange={(launchShape) => onChange({ launchShape })}
           />
         </SubRow>
-        <SubRow label={shape === "glass" ? t.launchGlassBlur : t.searchBlur} hint={shape === "glass" ? t.launchGlassBlurHint : t.searchBlurHint} open={search.enabled && search.style !== "spotlight"}>
-          <Toggle label={shape === "glass" ? t.launchGlassBlur : t.searchBlur} checked={search.launchBlur} onChange={(launchBlur) => onChange({ launchBlur })} />
+        <SubRow label={t.searchBlur} hint={t.searchBlurHint} open={search.enabled && search.style !== "spotlight" && shape !== "glass"}>
+          <Toggle label={t.searchBlur} checked={search.launchBlur} onChange={(launchBlur) => onChange({ launchBlur })} />
         </SubRow>
         <SubRow label={t.launchNames} hint={t.launchNamesHint} open={search.enabled && search.style !== "spotlight" && shape !== "watch"}>
           <Toggle label={t.launchNames} checked={search.launchNames ?? true} onChange={(launchNames) => onChange({ launchNames })} />

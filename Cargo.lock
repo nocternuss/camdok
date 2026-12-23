@@ -2292,7 +2292,7 @@ dependencies = [
 
 [[package]]
 name = "camdok"
-version = "0.1.49"
+version = "0.1.50"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2315,7 +2315,7 @@ dependencies = [
 
 [[package]]
 name = "camdok-config"
-version = "0.1.49"
+version = "0.1.50"
 dependencies = [
  "serde",
  "serde_json",
@@ -2324,11 +2324,11 @@ dependencies = [
 
 [[package]]
 name = "camdok-core"
-version = "0.1.49"
+version = "0.1.50"
 
 [[package]]
 name = "camdok-hook"
-version = "0.1.49"
+version = "0.1.50"
 dependencies = [
  "windows",
  "winresource",
@@ -2336,7 +2336,7 @@ dependencies = [
 
 [[package]]
 name = "camdok-search"
-version = "0.1.49"
+version = "0.1.50"
 dependencies = [
  "camdok-config",
  "camdok-shell",
@@ -2346,7 +2346,7 @@ dependencies = [
 
 [[package]]
 name = "camdok-settings"
-version = "0.1.49"
+version = "0.1.50"
 dependencies = [
  "base64 0.23.1",
  "camdok-config",
@@ -2368,7 +2368,7 @@ dependencies = [
 
 [[package]]
 name = "camdok-shell"
-version = "0.1.49"
+version = "0.1.50"
 dependencies = [
  "camdok-config",
  "serde",
@@ -2380,7 +2380,7 @@ dependencies = [
 
 [[package]]
 name = "camdok-weather"
-version = "0.1.49"
+version = "0.1.50"
 dependencies = [
  "chrono",
  "chrono-tz",

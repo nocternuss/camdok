@@ -414,6 +414,15 @@ impl Glass {
         self.panel.top + self.panel.height - self.bar.top
     }
 
+    /// All of it on the screen: left, top, width and height in whole pixels.
+    pub fn pixels(&self, scale: f32) -> (i32, i32, i32, i32) {
+        let left = (self.bar.left * scale).floor() as i32;
+        let top = (self.bar.top * scale).floor() as i32;
+        let right = ((self.bar.left + self.bar.width) * scale).ceil() as i32;
+        let bottom = ((self.bar.top + self.room()) * scale).ceil() as i32;
+        (left, top, right - left, bottom - top)
+    }
+
     /// Everything in its place before any scrolling.
     pub fn screen(&self, pinned: usize, apps: usize, chips: usize) -> Screen {
         let mut screen = Screen {

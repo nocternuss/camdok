@@ -460,8 +460,6 @@
   "launchShape": "Launchpad görünümü",
   "launchShapeHint": "Cam, uygulamaları masaüstünü gösteren saydam bir panelde toplar. Saat, yuvarlak simgeleri petek gibi dizer; ad, üzerine gelince üstte yazar.",
   "launchShapeGlass": "Cam",
-  "launchGlassBlur": "Buzlu cam",
-  "launchGlassBlurHint": "Panelin arkasını bulanıklaştırır. Kapalıyken arkası net görünür.",
   "light": "Işık",
   "lightFollow": "Fareyi izleyen kenar ışığı",
   "lightFollowHint": "Fare ekranın üst, sol veya sağ kenarına yaklaşınca orada yumuşak bir ışık yanar ve fareyle birlikte kayar.",

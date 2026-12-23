@@ -55,7 +55,6 @@ use windows::core::{BOOL, Error, Result, w};
 use crate::contents;
 use crate::dictionary::{self, Definition, Dictionary};
 use crate::history::History;
-use crate::behind::Behind;
 use crate::icons::{self, Loaded};
 use crate::ime;
 use crate::index;
@@ -245,8 +244,6 @@ struct App {
     icons_requested: HashSet<String>,
     /// Asked for, but there are none.
     no_icon: HashSet<String>,
-    /// What the glass launcher shows blurred behind it.
-    behind: Option<Behind>,
     /// The apps and pins as saved for the next start.
     snapshot: Snapshot,
 
@@ -466,7 +463,6 @@ fn install(window: HWND, config: Config, config_path: PathBuf, dock: u32) -> Res
         icon_results,
         icons_requested: HashSet::new(),
         no_icon: HashSet::new(),
-        behind: None,
         snapshot,
         dictionary_worker: Dictionary::installed()
             .map(|dict| dictionary::spawn(window, WM_APP_DICTIONARY, dict)),
@@ -1205,7 +1201,7 @@ impl App {
             indexing: self.indexing,
             look: self.look,
             launch: self.launch.as_ref(),
-            behind: self.behind.as_ref(),
+            loading: self.launch.is_some() && self.waits_for_icons(),
         };
         self.renderer.paint(self.window, self.scale, &view);
     }
@@ -1485,26 +1481,6 @@ fn show(window: HWND, launcher: bool) {
     with_app(|app| {
         app.leaving = false;
         app.renderer.reset_pages(slides);
-        // Still fading out, it would see itself and keeps what it had.
-        // SAFETY: Asks about our own window.
-        let gone = unsafe { !IsWindowVisible(window).as_bool() };
-        if gone || app.behind.is_none() {
-            app.behind = app
-                .launch
-                .as_ref()
-                .filter(|_| glass && gone && app.look.blur && transparency_enabled())
-                .and_then(Launch::plan)
-                .and_then(|plan| {
-                    let (bar, scale) = (plan.bar, app.scale);
-                    let at = |from: i32, by: f32| from + (by * scale).round() as i32;
-                    Behind::new(RECT {
-                        left: at(area.left, bar.left),
-                        top: at(area.top, bar.top),
-                        right: at(area.left, bar.left + bar.width),
-                        bottom: at(area.top, bar.top + plan.room()),
-                    })
-                });
-        }
         app.paint();
         app.renderer.settle(!animate);
     });
@@ -1645,7 +1621,6 @@ fn vanish(window: HWND) {
     }
     with_app(|app| {
         app.leaving = false;
-        app.behind = None;
     });
     rest_later(window);
 }

@@ -471,8 +471,6 @@
   "launchShape": "Disposition du Launchpad",
   "launchShapeHint": "Verre réunit toutes les apps dans un panneau transparent au-dessus du bureau. Montre dispose des icônes rondes en nid d'abeille ; le nom s'affiche en haut au survol.",
   "launchShapeGlass": "Verre",
-  "launchGlassBlur": "Verre dépoli",
-  "launchGlassBlurHint": "Floute ce qui se trouve derrière le panneau. Désactivé, on le voit nettement.",
   "light": "Lumière",
   "lightFollow": "Lumière qui suit le pointeur",
   "lightFollowHint": "Une lumière douce s'allume en haut ou sur les côtés de l'écran à l'approche du pointeur et se déplace avec lui.",

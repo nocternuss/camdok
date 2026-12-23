@@ -16,7 +16,7 @@ use crate::launchpad::{Lens, WATCH_ICON};
 /// Space around each icon for the ring of the one pointed at.
 pub const ROOM: f32 = 6.0;
 /// The scroll settles in about this long, with a trace of give at the end.
-const GLIDE_MS: i64 = 380;
+pub(super) const GLIDE_MS: i64 = 380;
 const GLIDE_DAMPING: f32 = 0.88;
 /// Scrolling on past an end pushes the page this fast, and it springs back.
 const PUSH: f32 = 1500.0;
@@ -49,6 +49,7 @@ pub(super) struct Bubbles {
     target: Cell<Option<f32>>,
     laid: Option<(Lens, f32)>,
     scale: Cell<f32>,
+    glide: Cell<i64>,
 }
 
 struct Bubble {
@@ -69,6 +70,7 @@ impl Bubbles {
             target: Cell::new(None),
             laid: None,
             scale: Cell::new(1.0),
+            glide: Cell::new(GLIDE_MS),
         })
     }
 
@@ -76,9 +78,11 @@ impl Bubbles {
         &self.view
     }
 
-    /// What a device independent pixel is worth on the page being scrolled.
-    pub(super) fn set_scale(&self, scale: f32) {
+    /// What a device independent pixel is worth on the page being scrolled, and
+    /// how long a scroll takes on it.
+    pub(super) fn set_scale(&self, scale: f32, glide: i64) {
         self.scale.set(scale);
+        self.glide.set(glide);
     }
 
     pub(super) fn show(&self, shown: bool) -> Result<()> {
@@ -114,7 +118,7 @@ impl Bubbles {
         let spring = self.view.Compositor()?.CreateSpringScalarAnimation()?;
         spring.SetDampingRatio(damping)?;
         spring.SetPeriod(TimeSpan {
-            Duration: GLIDE_MS * 10_000,
+            Duration: self.glide.get() * 10_000,
         })?;
         let to: IReference<f32> = PropertyValue::CreateSingle(to)?.cast()?;
         spring.SetFinalValue(&to)?;
@@ -196,7 +200,7 @@ impl Surface {
         let compositor = self.root.Compositor()?;
         let moved = self.bubbles.laid != Some((*lens, scale));
         self.bubbles.laid = Some((*lens, scale));
-        self.bubbles.set_scale(scale);
+        self.bubbles.set_scale(scale, GLIDE_MS);
         let side = (WATCH_ICON + 2.0 * ROOM) * scale;
         let pixels = side.ceil() as i32;
         for gone in self.bubbles.all.drain(spots.len().min(self.bubbles.all.len())..) {

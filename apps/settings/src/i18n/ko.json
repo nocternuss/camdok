@@ -460,8 +460,6 @@
   "launchShape": "Launchpad 배열",
   "launchShapeHint": "유리는 모든 앱을 바탕 화면 위의 투명한 패널에 모읍니다. 시계는 둥근 아이콘을 벌집 모양으로 배치하며, 앱을 가리키면 이름이 위에 표시됩니다.",
   "launchShapeGlass": "유리",
-  "launchGlassBlur": "반투명 유리",
-  "launchGlassBlurHint": "패널 뒤를 흐리게 합니다. 끄면 뒤가 선명하게 보입니다.",
   "light": "빛",
   "lightFollow": "포인터를 따라가는 빛",
   "lightFollowHint": "포인터가 화면 위쪽이나 양옆에 가까워지면 부드러운 빛이 켜지고 함께 움직입니다.",

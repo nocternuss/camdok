@@ -2,15 +2,13 @@
 
 use camdok_shell::tiles;
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_GRADIENT_STOP,
-    D2D1_PIXEL_FORMAT,
+    D2D_RECT_F, D2D1_COLOR_F, D2D1_GRADIENT_STOP,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_BITMAP_PROPERTIES, D2D1_EXTEND_MODE_CLAMP,
+    D2D1_EXTEND_MODE_CLAMP,
     D2D1_GAMMA_2_2, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_ROUNDED_RECT,
     ID2D1LinearGradientBrush,
 };
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::core::Result;
 use windows_numerics::{Matrix3x2, Vector2};
 
@@ -146,15 +144,15 @@ impl Painter<'_> {
                 height: rows.height,
                 ..plan.bar
             };
-            self.draw_pane(view, plan, area)?;
+            self.draw_pane(area)?;
             self.shifted(plan.bar.left, plan.bar.top, |painter| {
                 painter.draw_contents(view, chip_areas)
             })?;
             self.draw_popup(view, launch);
             return Ok(());
         }
-        self.draw_pane(view, plan, plan.bar)?;
-        self.draw_pane(view, plan, plan.panel)?;
+        self.draw_pane(plan.bar)?;
+        self.draw_pane(plan.panel)?;
         self.shifted(plan.bar.left, plan.bar.top, |painter| {
             painter.draw_search_bar(view)
         })?;
@@ -190,7 +188,7 @@ impl Painter<'_> {
     }
 
     /// Draws with `paint` as if its corner were at `(x, y)`.
-    fn shifted(
+    pub(super) fn shifted(
         &mut self,
         x: f32,
         y: f32,
@@ -239,19 +237,15 @@ impl Painter<'_> {
         }
     }
 
-    /// A pane of dark glass, paler towards the bottom, with light on its edge.
-    fn draw_pane(&self, view: &View, plan: &Glass, area: Area) -> Result<()> {
-        // Without the blur, text needs more to stand on.
-        let cover = if view.behind.is_some() { 0.42 } else { 0.66 };
+    /// A pane of see-through black, with light on its edge.
+    fn draw_pane(&self, area: Area) -> Result<()> {
         let (right, bottom) = (area.left + area.width, area.top + area.height);
-        let glass = self.gradient(
-            (area.left, area.top),
-            (area.left, bottom),
-            &[
-                (0.0, color(8, 8, 10, cover + 0.12)),
-                (1.0, color(52, 52, 58, cover)),
-            ],
-        )?;
+        // SAFETY: A brush of the surface being drawn on.
+        let glass = unsafe {
+            self.target
+                .surface
+                .CreateSolidColorBrush(&color(4, 4, 6, 0.82), None)?
+        };
         let edge = self.gradient(
             (area.left, area.top),
             (right, bottom),
@@ -272,39 +266,8 @@ impl Painter<'_> {
             radiusX: GLASS_CORNER - inset,
             radiusY: GLASS_CORNER - inset,
         };
-        // SAFETY: Drawing on the surface of the frame in progress; the pixels
-        // are `height` rows of `width` of 4 bytes, copied by the call.
+        // SAFETY: Drawing on the surface of the frame in progress.
         unsafe {
-            if let Some(behind) = view.behind {
-                let (width, height) = (behind.width as u32, behind.height as u32);
-                let properties = D2D1_BITMAP_PROPERTIES {
-                    pixelFormat: D2D1_PIXEL_FORMAT {
-                        format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                        alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-                    },
-                    dpiX: 96.0,
-                    dpiY: 96.0,
-                };
-                let bitmap = self.target.surface.CreateBitmap(
-                    D2D_SIZE_U { width, height },
-                    Some(behind.pixels.as_ptr().cast()),
-                    width * 4,
-                    &properties,
-                )?;
-                let brush = self.target.surface.CreateBitmapBrush(&bitmap, None, None)?;
-                brush.SetInterpolationMode(D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
-                brush.SetTransform(&Matrix3x2 {
-                    M11: plan.bar.width / width as f32,
-                    M12: 0.0,
-                    M21: 0.0,
-                    M22: plan.room() / height as f32,
-                    M31: plan.bar.left,
-                    M32: plan.bar.top,
-                });
-                self.target
-                    .surface
-                    .FillRoundedRectangle(&round(0.0), &brush);
-            }
             self.target.surface.FillRoundedRectangle(&round(0.0), &glass);
             self.target
                 .surface
