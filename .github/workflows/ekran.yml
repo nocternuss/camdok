@@ -1,0 +1,42 @@
+name: Ekran
+
+# Pictures of a finished build, taken on the runner.
+on:
+  workflow_dispatch:
+    inputs:
+      calisma:
+        description: Run of "Derle" to look at
+        required: true
+      betik:
+        description: Script in araclar to run
+        type: choice
+        options: [ekran, tikla, launchpad, cam, oyun, dugme, dugme-tarayici]
+        default: ekran
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  resimler:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.betik == 'ekran' && 'camdok' || 'dock' }}
+          path: camdok
+          run-id: ${{ inputs.calisma }}
+          github-token: ${{ github.token }}
+      - name: Pictures
+        shell: powershell
+        env:
+          BETIK: ${{ inputs.betik }}
+        run: '& "araclar/$env:BETIK.ps1" -Program camdok -Cikti ekran'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ekran
+          path: ekran
+          retention-days: 7

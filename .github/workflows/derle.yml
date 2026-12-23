@@ -1,0 +1,127 @@
+name: Derle
+
+# Portable files; started by hand it makes the unsigned installer too.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**', 'araclar/**', '.github/workflows/ekran.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: derle-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  program:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      # full LTO takes ages on the runner
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: Swatinem/rust-cache@v2
+      - name: Dock
+        run: cargo build --release -p camdok -p camdok-hook
+      # Ready to try while the panel is still building.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dock
+          path: |
+            target/release/camdok.exe
+            target/release/camdok_hook.dll
+          if-no-files-found: error
+          retention-days: 7
+      # The panel changes less often than the dock and takes longer.
+      - uses: actions/cache@v4
+        id: panel
+        with:
+          path: panel
+          key: panel-${{ hashFiles('apps/settings/**', 'crates/camdok-config/**', 'crates/camdok-shell/**', 'Cargo.lock', 'Cargo.toml') }}
+      - name: Panel
+        if: steps.panel.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
+        working-directory: apps/settings
+        run: |
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE) { exit 1 }
+          $out = "$env:GITHUB_WORKSPACE/target/release"
+          New-Item -ItemType Directory -Force src-tauri/binaries | Out-Null
+          Copy-Item $out/camdok.exe src-tauri/binaries/camdok-x86_64-pc-windows-msvc.exe
+          Copy-Item $out/camdok_hook.dll src-tauri/binaries/
+          # Typed: a lone string would be splatted letter by letter.
+          [string[]]$extra = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { @() } else { @('--no-bundle') }
+          pnpm tauri build --config src-tauri/tauri.bundle.conf.json @extra
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE/panel" | Out-Null
+          Copy-Item $out/camdok-settings.exe "$env:GITHUB_WORKSPACE/panel"
+      - name: Collect
+        run: |
+          New-Item -ItemType Directory paket, kurulum | Out-Null
+          Copy-Item target/release/camdok.exe, panel/camdok-settings.exe, target/release/camdok_hook.dll, LICENSE paket
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            Copy-Item target/release/bundle/nsis/*-setup.exe kurulum/Camdok-kurulum.exe
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: camdok
+          path: paket
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: kurulum
+          path: kurulum
+          if-no-files-found: error
+          retention-days: 7
+
+  panel-testleri:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Settings page tests
+        working-directory: apps/settings
+        run: |
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE) { exit 1 }
+          pnpm test
+
+  testler:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests
+        run: |
+          cargo test --no-fail-fast -p camdok-config -p camdok-core -p camdok
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test -p camdok-shell -- switches tiles background overflow_layout boost sample
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test -p camdok-search launchpad
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Sound needs speakers, which a runner has not: tried by hand.
+          New-Item -ItemType Directory ses | Out-Null
+          Get-ChildItem target/debug -Recurse -Filter 'camdok_shell-*.exe' | Select-Object -First 1 | Copy-Item -Destination ses/ses-testi.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ses-testi
+          path: ses
+          retention-days: 3

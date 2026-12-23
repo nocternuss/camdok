@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "publisher": "Camdok",
+    "copyright": "Copyright (c) 2026 Muelle contributors, nocternuss",
+    "homepage": "https://github.com/nocternuss/camdok",
+    "shortDescription": "Black glass dock, menu bar and notch for Windows",
+    "category": "Utility",
+    "externalBin": [
+      "binaries/camdok"
+    ],
+    "resources": {
+      "binaries/camdok_hook.dll": "camdok_hook.dll"
+    },
+    "windows": {
+      "nsis": {
+        "template": "installer/installer.nsi",
+        "installerHooks": "installer/hooks.nsh",
+        "installMode": "currentUser",
+        "languages": [
+          "English",
+          "Turkish",
+          "Spanish",
+          "French"
+        ],
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico"
+      }
+    },
+    "createUpdaterArtifacts": false
+  }
+}
