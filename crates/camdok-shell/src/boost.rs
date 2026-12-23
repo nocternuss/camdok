@@ -1562,7 +1562,9 @@ mod tests {
         amplifier.run(&mut tone(48_000, 0.5 * HUSH), 1.0, 3.0);
         let mut sound = tone(PACKET, 0.8);
         assert_eq!(amplifier.run(&mut sound, 1.0, 3.0), Heard::TooLoud);
-        assert!(peak(&sound[30..]) == 0.0);
+        // What was under way before comes out, and nothing after it.
+        assert!(peak(&sound) <= CEILING);
+        assert!(peak(&sound[AHEAD + 30..]) == 0.0);
     }
 
     #[test]
