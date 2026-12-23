@@ -40,6 +40,8 @@
   "showStart": "Başlat’ı göster",
   "startOnPointerDisplay": "Windows tuşu Başlat’ı işaretçinin bulunduğu ekranda açsın",
   "startOnPointerDisplayHint": "Tuşa basıldığında Başlat, fare işaretçisinin bulunduğu ekranda, Dock’un üzerinde ortalanmış olarak açılır. Başlat’ın yerini Launchpad aldıysa tuş Launchpad’i açar.",
+  "showRunning": "Çalışan uygulamaları göster",
+  "showRunningHint": "Oka tıklayınca çalışan uygulamalar açılır; her birini sabitleyebilir ya da durdurabilirsin.",
   "showTrash": "Geri Dönüşüm Kutusu’nu göster",
   "showDownloads": "İndirilenler’i göster",
   "pinExplorer": "Dosya Gezgini’ni sabitle",

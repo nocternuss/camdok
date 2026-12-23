@@ -43,7 +43,7 @@ use windows::{
             HiDpi::GetDpiForWindow,
             Input::KeyboardAndMouse::{
                 MAPVK_VK_TO_CHAR, MapVirtualKeyW, ReleaseCapture, SetCapture, VK_DOWN, VK_END,
-                VK_ESCAPE, VK_HOME, VK_RETURN, VK_SPACE, VK_UP,
+                VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_UP,
             },
             WindowsAndMessaging::{
                 AppendMenuW, CS_DROPSHADOW, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
@@ -80,6 +80,16 @@ pub struct Detail {
     pub glyph: Option<char>,
     /// Shortcut text on the right, e.g. "Shift+Click".
     pub hint: Option<&'static str>,
+    pub danger: bool,
+    /// Small buttons at the end of the row, each with a command of its own.
+    pub buttons: [Option<RowButton>; 2],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct RowButton {
+    pub glyph: char,
+    pub command: u32,
+    /// Red under the pointer.
     pub danger: bool,
 }
 
@@ -293,6 +303,10 @@ const ICON_TEXT_LEFT: f32 = 32.0;
 /// The gray white glyphs take on a light menu, near the text's.
 const DARK_GLYPH: u8 = 0x1F;
 const TEXT_RIGHT: f32 = 24.0;
+/// A row's buttons, and the larger icon such a row has room for.
+const ROW_BUTTON: f32 = 32.0;
+const ROW_BUTTON_OPACITY: f32 = 0.6;
+const BUTTONS_ICON: f32 = 20.0;
 const FONT: f32 = 13.5;
 const MIN_WIDTH: f32 = 180.0;
 /// Space kept between the menu and the screen's edges.
@@ -328,6 +342,15 @@ struct Row {
     /// The label in the theme's ink, and in white over the selection.
     normal: Option<Visual>,
     selected: Option<Visual>,
+    buttons: Vec<Spot>,
+}
+
+/// One of a row's buttons, from `left` on and `ROW_BUTTON` wide.
+struct Spot {
+    command: u32,
+    left: f32,
+    idle: Visual,
+    lit: Visual,
 }
 
 struct Popup {
@@ -340,6 +363,8 @@ struct Popup {
     height: f32,
     scale: f32,
     hot: Option<usize>,
+    /// The button under the pointer, in the hot row.
+    hot_button: Option<usize>,
     opened: Instant,
     armed: bool,
     previous: HWND,
@@ -431,8 +456,16 @@ impl Popup {
             (false, true) => ICON_TEXT_LEFT,
             (false, false) => TEXT_LEFT,
         });
+        let has_buttons = items.iter().any(|item| {
+            matches!(item, MenuItem::Action { detail, .. } if detail.buttons.iter().any(Option::is_some))
+        });
+        let buttons_width = if has_buttons {
+            px(ROW_BUTTON) * 2.0
+        } else {
+            0.0
+        };
         let icon_left = px(INSET) + px(if roomy { ROOMY_ICON_LEFT } else { ICON_LEFT });
-        let width = (text_width + hint_width + text_left + px(TEXT_RIGHT)).max(px(MIN_WIDTH));
+        let width = (text_width + hint_width + buttons_width + text_left + px(TEXT_RIGHT)).max(px(MIN_WIDTH));
         let mut height = px(PAD_Y) * 2.0;
         for item in items {
             height += match item {
@@ -527,7 +560,7 @@ impl Popup {
                     let selected = place(&brushes.selected)?;
                     selected.SetIsVisible(false)?;
                     if let Some(icon) = icon {
-                        let side = px(ICON);
+                        let side = px(if has_buttons { BUTTONS_ICON } else { ICON });
                         // A white glyph made for a dark taskbar (Edge's tasks)
                         // takes the text's ink on a light menu; over the
                         // selection it stays white, as the text does.
@@ -603,7 +636,39 @@ impl Popup {
                             )?;
                         }
                     }
+                    let mut spots = Vec::new();
+                    for (slot, button) in detail.buttons.iter().enumerate() {
+                        let Some(button) = button else { continue };
+                        let left = width - px(INSET) - px(ROW_BUTTON) * (2 - slot) as f32;
+                        let lit_ink = if button.danger { Ink::Danger } else { ink };
+                        let draw = |ink: Ink, opacity: f32| -> Result<Visual> {
+                            let mark =
+                                gfx.glyph_brush(&[(button.glyph, 1.0)], scale * 0.9, ink)?;
+                            let group = c.CreateContainerVisual()?;
+                            add_sprite(
+                                &group.Children()?,
+                                mark.brush.cast()?,
+                                left + ((px(ROW_BUTTON) - mark.width) / 2.0).round(),
+                                top + ((row_height - mark.height) / 2.0).round(),
+                                mark.width,
+                                mark.height,
+                            )?;
+                            group.SetOpacity(opacity)?;
+                            layers.InsertAtTop(&group)?;
+                            Ok(group.cast()?)
+                        };
+                        let idle = draw(ink, ROW_BUTTON_OPACITY)?;
+                        let lit = draw(lit_ink, 1.0)?;
+                        lit.SetIsVisible(false)?;
+                        spots.push(Spot {
+                            command: button.command,
+                            left,
+                            idle,
+                            lit,
+                        });
+                    }
                     rows.push(Row {
+                        buttons: spots,
                         command: Some(*command),
                         enabled: *enabled,
                         mnemonic: strip_mnemonic(label).1,
@@ -631,6 +696,7 @@ impl Popup {
                         layers.InsertAtTop(&group)?;
                     }
                     rows.push(Row {
+                        buttons: Vec::new(),
                         command: None,
                         enabled: false,
                         mnemonic: None,
@@ -652,6 +718,7 @@ impl Popup {
                         scale.max(1.0).floor(),
                     )?;
                     rows.push(Row {
+                        buttons: Vec::new(),
                         command: None,
                         enabled: false,
                         mnemonic: None,
@@ -747,6 +814,7 @@ impl Popup {
             height,
             scale,
             hot: None,
+            hot_button: None,
             opened: Instant::now(),
             armed: false,
             previous,
@@ -849,6 +917,7 @@ impl Popup {
                 let hot = self.row_at(x, y);
                 if hot.is_some() || !self.inside(x, y) {
                     self.set_hot(hot);
+                    self.set_button(hot.and_then(|index| self.button_at(index, x)));
                 }
                 if self.opened.elapsed() > ARM_DELAY {
                     self.armed = true;
@@ -867,7 +936,9 @@ impl Popup {
                     return Handled::Yes;
                 }
                 match self.row_at(x, y) {
-                    Some(index) => Handled::Close(self.rows[index].command),
+                    Some(index) => {
+                        Handled::Close(self.command(index, self.button_at(index, x)))
+                    }
                     None => Handled::Yes,
                 }
             }
@@ -882,9 +953,21 @@ impl Popup {
         match key {
             k if k == VK_ESCAPE.0 => Handled::Close(None),
             k if k == VK_RETURN.0 || k == VK_SPACE.0 => match self.hot {
-                Some(index) => Handled::Close(self.rows[index].command),
+                Some(index) => Handled::Close(self.command(index, self.hot_button)),
                 None => Handled::Yes,
             },
+            // Along the row: the app itself, then its buttons.
+            k if k == VK_RIGHT.0 || k == VK_LEFT.0 => {
+                let count = self.hot.map_or(0, |index| self.rows[index].buttons.len());
+                let now = self.hot_button.map_or(0, |button| button + 1);
+                let next = if k == VK_RIGHT.0 {
+                    (now + 1).min(count)
+                } else {
+                    now.saturating_sub(1)
+                };
+                self.set_button(next.checked_sub(1));
+                Handled::Yes
+            }
             k if k == VK_DOWN.0 => {
                 self.step(1);
                 Handled::Yes
@@ -964,10 +1047,40 @@ impl Popup {
             .position(|row| row.enabled && y >= row.top && y < row.top + row.height)
     }
 
+    fn button_at(&self, row: usize, x: f32) -> Option<usize> {
+        let wide = (ROW_BUTTON * self.scale).round();
+        self.rows[row]
+            .buttons
+            .iter()
+            .position(|button| x >= button.left && x < button.left + wide)
+    }
+
+    fn command(&self, row: usize, button: Option<usize>) -> Option<u32> {
+        let row = &self.rows[row];
+        button
+            .and_then(|button| row.buttons.get(button))
+            .map(|button| button.command)
+            .or(row.command)
+    }
+
+    fn set_button(&mut self, button: Option<usize>) {
+        if button == self.hot_button {
+            return;
+        }
+        let spots = self.hot.map_or(&[][..], |index| self.rows[index].buttons.as_slice());
+        for (index, spot) in spots.iter().enumerate() {
+            let lit = button == Some(index);
+            let _ = spot.idle.SetIsVisible(!lit);
+            let _ = spot.lit.SetIsVisible(lit);
+        }
+        self.hot_button = button;
+    }
+
     fn set_hot(&mut self, hot: Option<usize>) {
         if hot == self.hot {
             return;
         }
+        self.set_button(None);
         let show = |row: &Row, selected: bool| {
             if let (Some(normal), Some(on)) = (&row.normal, &row.selected) {
                 let _ = normal.SetIsVisible(!selected);

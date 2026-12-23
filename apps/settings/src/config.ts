@@ -210,6 +210,8 @@ export interface Config {
   /** A tap of the Windows key opens Start on the display with the pointer. */
   startOnPointerDisplay?: boolean;
   showTrash: boolean;
+  /** The arrow that lists the running apps. */
+  showRunning?: boolean;
   showDownloads: boolean;
   pinExplorer: boolean;
   genie: boolean;

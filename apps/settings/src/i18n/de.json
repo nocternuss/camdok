@@ -40,6 +40,8 @@
   "showStart": "Start anzeigen",
   "startOnPointerDisplay": "Windows-Taste öffnet Start auf dem Bildschirm des Mauszeigers",
   "startOnPointerDisplayHint": "Ein Tastendruck öffnet Start mittig über dem Dock auf dem Bildschirm mit dem Mauszeiger. Ersetzt Launchpad das Startmenü, wird stattdessen Launchpad geöffnet.",
+  "showRunning": "Laufende Apps anzeigen",
+  "showRunningHint": "Der Pfeil listet laufende Apps auf; jede lässt sich anheften oder beenden.",
   "showTrash": "Papierkorb anzeigen",
   "showDownloads": "Downloads anzeigen",
   "pinExplorer": "Datei-Explorer anheften",

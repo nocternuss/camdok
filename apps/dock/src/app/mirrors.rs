@@ -703,13 +703,14 @@ impl App {
     }
 
     fn mirror_click(&mut self, hwnd: HWND) -> Result<Option<Outside>> {
-        let Some((entry, _, screen)) = self.mirror_entry_at(hwnd) else {
+        let Some((entry, point, screen)) = self.mirror_entry_at(hwnd) else {
             return Ok(None);
         };
         let (Some(id), role) = (entry.id.clone(), entry.role) else {
             return Ok(None);
         };
         Ok(match role {
+            Role::Running => self.running_menu_at(point, crate::menu::Placement::Above)?,
             Role::App => self.click_app_on(id, Some(screen)),
             Role::Start => Some(self.open_start(self.mirror_start_anchor(hwnd))),
             Role::Window => window_of(&id).and_then(|w| self.activating(vec![w])),

@@ -973,11 +973,12 @@ export function App() {
               <Card>
                 <FeatureTiles
                   label={t.dockItems}
-                  columns={4}
+                  columns={3}
                 >
                   <FeatureTile key="start" label={t.showStart} preview={<DockItemPreview item="start" />} checked={config.showStart ?? true} onChange={(showStart) => update({ showStart })} />
                   <FeatureTile key="explorer" label={t.pinExplorer} hint={t.pinExplorerHint} preview={<DockItemPreview item="explorer" />} checked={config.pinExplorer ?? true} onChange={(pinExplorer) => update({ pinExplorer })} />
                   <FeatureTile key="downloads" label={t.showDownloads} preview={<DockItemPreview item="downloads" />} checked={config.showDownloads ?? true} onChange={(showDownloads) => update({ showDownloads })} />
+                  <FeatureTile key="running" label={t.showRunning} hint={t.showRunningHint} preview={<DockItemPreview item="running" />} checked={config.showRunning ?? true} onChange={(showRunning) => update({ showRunning })} />
                   <FeatureTile key="trash" label={t.showTrash} preview={<DockItemPreview item="trash" />} checked={config.showTrash ?? true} onChange={(showTrash) => update({ showTrash })} />
                 </FeatureTiles>
               </Card>

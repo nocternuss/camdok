@@ -31,7 +31,7 @@ use crate::thumbnails::Corners;
 use super::{
     App, BADGE_CORNER, BOUNCE_HEIGHT, ENTER_HALO, Entry, FLOAT_MARGIN, LABEL_ROOM, LEAVE_HALO,
     RANGE_IN_ICONS, REORDER_DURATION, REVEAL_STRIP, ReorderMotion, Role, SHADOW_ROOM,
-    SIDE_LABEL_MAX, START_ID, Stage, StageKey, TRIM_DELAY_MS, TRIM_TIMER, place, window_id,
+    RUNNING_ID, SIDE_LABEL_MAX, START_ID, Stage, StageKey, TRIM_DELAY_MS, TRIM_TIMER, place, window_id,
     window_of,
 };
 
@@ -285,6 +285,9 @@ impl App {
             && let Some(downloads) = &self.downloads
         {
             entries.push(icon(downloads, Role::Folder, false));
+        }
+        if self.config.show_running {
+            entries.push(icon(RUNNING_ID, Role::Running, false));
         }
         if self.config.show_trash {
             entries.push(icon(recycle_bin::PARSING_NAME, Role::Trash, false));

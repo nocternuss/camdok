@@ -15,6 +15,57 @@ const fn hex(value: u32) -> D2D1_COLOR_F {
 }
 
 impl Gfx {
+    /// The arrow that lists the running apps: a faint glass tile, so it reads
+    /// as a control among the apps.
+    pub fn running_brush(
+        &self,
+        side: u32,
+        margin: f32,
+        light: bool,
+    ) -> Result<CompositionSurfaceBrush> {
+        let size = side as f32;
+        self.draw(side, side, |dc| {
+            let inset = size * margin;
+            let radius = (size - 2.0 * inset) * 0.225;
+            let tile = |inset: f32| D2D1_ROUNDED_RECT {
+                rect: D2D_RECT_F {
+                    left: inset,
+                    top: inset,
+                    right: size - inset,
+                    bottom: size - inset,
+                },
+                radiusX: radius,
+                radiusY: radius,
+            };
+            let shade = if light { 0.0 } else { 1.0 };
+            let line = (size * 0.055).max(1.5);
+            let points = [(0.33, 0.57), (0.5, 0.41), (0.67, 0.57)]
+                .map(|(x, y)| Vector2::new(size * x, size * y));
+            // SAFETY: Brushes and geometry live for these drawing calls.
+            unsafe {
+                let fill = dc.CreateSolidColorBrush(&rgb(shade, shade, shade, 0.11), None)?;
+                dc.FillRoundedRectangle(&tile(inset), &fill);
+                let edge = dc.CreateSolidColorBrush(&rgb(shade, shade, shade, 0.14), None)?;
+                dc.DrawRoundedRectangle(&tile(inset + 0.5), &edge, 1.0, None);
+                let ink = dc.CreateSolidColorBrush(&rgb(shade, shade, shade, 1.0), None)?;
+                dc.DrawLine(points[0], points[1], &ink, line, None);
+                dc.DrawLine(points[1], points[2], &ink, line, None);
+                // Round ends, and no notch where the two lines meet.
+                for point in points {
+                    dc.FillEllipse(
+                        &D2D1_ELLIPSE {
+                            point,
+                            radiusX: line / 2.0,
+                            radiusY: line / 2.0,
+                        },
+                        &ink,
+                    );
+                }
+            }
+            Ok(())
+        })
+    }
+
     /// `margin`: the tile's inset as a fraction of `side`, matching the other
     /// tiles while every icon is on one (`tiles::inset_for`).
     /// `logo_fraction`: the Windows logo's side as a fraction of `side`.

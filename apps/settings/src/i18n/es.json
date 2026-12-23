@@ -40,6 +40,8 @@
   "showStart": "Mostrar Inicio",
   "startOnPointerDisplay": "La tecla Windows abre Inicio en la pantalla del puntero",
   "startOnPointerDisplayHint": "Al pulsarla sola se abre Inicio en la pantalla donde está el puntero, centrado sobre su Dock. Mientras Launchpad ocupa el lugar de Inicio, la tecla abre Launchpad.",
+  "showRunning": "Mostrar apps en ejecución",
+  "showRunningHint": "La flecha muestra las apps en ejecución; puedes anclar o detener cada una.",
   "showTrash": "Mostrar la Papelera",
   "showDownloads": "Mostrar Descargas",
   "pinExplorer": "Fijar el Explorador",

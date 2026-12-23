@@ -524,7 +524,7 @@ export function DockIconsPreview({ start, explorer }: { start: "tile" | "logo"; 
   </span>;
 }
 
-export function DockItemPreview({ item }: { item: "start" | "start-logo" | "explorer" | "finder" | "downloads" | "trash" }) {
+export function DockItemPreview({ item }: { item: "start" | "start-logo" | "explorer" | "finder" | "downloads" | "trash" | "running" }) {
   if (item === "start-logo") {
     return START_LOGO;
   }
@@ -536,6 +536,12 @@ export function DockItemPreview({ item }: { item: "start" | "start-logo" | "expl
       <defs><linearGradient id="start-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#66ccff" /><stop offset="1" stopColor="#0a6bf2" /></linearGradient></defs>
       <rect x="3.84" y="3.84" width="40.32" height="40.32" rx="9.07" fill="url(#start-tile)" />
       {[[14, 14], [25, 14], [14, 25], [25, 25]].map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="10" height="10" fill="#fff" fillOpacity=".97" />)}
+    </svg>;
+  }
+  if (item === "running") {
+    return <svg className="dock-item" viewBox="0 0 48 48" aria-hidden="true">
+      <rect x="4.34" y="4.34" width="39.32" height="39.32" rx="9.07" fill="currentColor" fillOpacity=".11" stroke="currentColor" strokeOpacity=".16" />
+      <path d="M16 27.500 24 19.500 32 27.500" fill="none" stroke="currentColor" strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round" />
     </svg>;
   }
   const icon = item === "explorer" ? explorerIcon : item === "downloads" ? downloadsIcon : trashIcon;

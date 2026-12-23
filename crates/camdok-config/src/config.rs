@@ -108,6 +108,8 @@ pub struct Config {
     /// Off by default: Camdok then leaves the key alone.
     pub start_on_pointer_display: bool,
     pub show_trash: bool,
+    /// The arrow that lists the running apps.
+    pub show_running: bool,
     pub show_downloads: bool,
     /// Keep Explorer pinned; otherwise it appears only while its windows are open.
     pub pin_explorer: bool,
@@ -594,6 +596,7 @@ impl Default for Config {
             show_start: true,
             start_on_pointer_display: false,
             show_trash: true,
+            show_running: true,
             show_downloads: true,
             pin_explorer: true,
             magnified_size: 77,

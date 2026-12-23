@@ -30,6 +30,8 @@ use crate::tracker::{self, TrackedWindow};
 pub struct PreparedEndTask {
     processes: Vec<(u32, OwnedHandle)>,
     windows: Vec<(isize, u32)>,
+    /// A program with no window of its own: there is none to check again.
+    windowless: bool,
 }
 
 fn independent_windows() -> windows::core::Result<Vec<(isize, u32)>> {
@@ -56,7 +58,7 @@ fn independent_windows() -> windows::core::Result<Vec<(isize, u32)>> {
     Ok(windows)
 }
 
-fn window_pid(window: isize) -> u32 {
+pub(crate) fn window_pid(window: isize) -> u32 {
     let mut pid = 0;
     // SAFETY: Read-only query; a destroyed window yields zero.
     unsafe {
@@ -184,6 +186,7 @@ impl PreparedEndTask {
         let selection = Self {
             processes,
             windows: selected,
+            windowless: false,
         };
         if selection.processes.is_empty() {
             return None;
@@ -197,6 +200,53 @@ impl PreparedEndTask {
         Some(selection)
     }
 
+    /// Like `capture`, for a program that only has an icon by the clock:
+    /// `pids` are the processes of `image` found running. Their images are
+    /// read again here, so a number Windows has given away ends nothing else.
+    #[must_use]
+    pub fn capture_program(image: &str, pids: &[u32]) -> Option<Self> {
+        if pids.is_empty() || pids.len() > 128 || shared_host(image) {
+            return None;
+        }
+        let own = unsafe { GetCurrentProcessId() };
+        let shell = window_pid(unsafe { GetShellWindow() }.0 as isize);
+        let mut processes = Vec::new();
+        for &pid in pids {
+            if protected_pid(pid, own, shell) {
+                return None;
+            }
+            // One that has just closed needs no ending.
+            if tracker::process_image(pid).is_none() {
+                continue;
+            }
+            // SAFETY: Read and end rights only; the handle is owned below.
+            let raw = unsafe {
+                OpenProcess(
+                    PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | PROCESS_SYNCHRONIZE,
+                    false,
+                    pid,
+                )
+            }
+            .ok()?;
+            // SAFETY: OpenProcess transferred one valid, uniquely owned handle.
+            let handle = unsafe { OwnedHandle::from_raw_handle(raw.0) };
+            let mut critical = BOOL::default();
+            unsafe { IsProcessCritical(raw, &mut critical) }.ok()?;
+            if critical.as_bool() {
+                return None;
+            }
+            // Holding the handle keeps the number from being reused.
+            if tracker::process_image(pid).is_some_and(|now| now.eq_ignore_ascii_case(image)) {
+                processes.push((pid, handle));
+            }
+        }
+        (!processes.is_empty()).then_some(Self {
+            processes,
+            windows: Vec::new(),
+            windowless: true,
+        })
+    }
+
     fn includes(&self, current: &[(isize, u32)]) -> bool {
         !current.iter().any(|&(window, pid)| {
             self.processes.iter().any(|(target, _)| *target == pid)
@@ -207,7 +257,7 @@ impl PreparedEndTask {
     fn validate(&self) -> windows::core::Result<()> {
         let denied =
             || windows::core::Error::from_hresult(windows::Win32::Foundation::E_ACCESSDENIED);
-        if !self.includes(&independent_windows()?) {
+        if !self.windowless && !self.includes(&independent_windows()?) {
             return Err(denied());
         }
         // Validate every target before ending any. A background process whose
@@ -217,10 +267,11 @@ impl PreparedEndTask {
             if unsafe { WaitForSingleObject(handle, 0) } == WAIT_OBJECT_0 {
                 continue;
             }
-            if !self
-                .windows
-                .iter()
-                .any(|&(window, owner)| owner == *pid && window_pid(window) == *pid)
+            if !self.windowless
+                && !self
+                    .windows
+                    .iter()
+                    .any(|&(window, owner)| owner == *pid && window_pid(window) == *pid)
             {
                 return Err(denied());
             }

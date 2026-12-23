@@ -252,6 +252,7 @@ impl App {
             | Role::PinnedFolder
             | Role::Group
             | Role::Start
+            | Role::Running
             | Role::Window
             | Role::Shortcuts
             | Role::Separator => DropAction::Nothing,
@@ -716,6 +717,7 @@ mod pin_drop_tests {
             ("App", Role::App),
             ("Group", Role::Group),
             ("Start", Role::Start),
+            ("Running", Role::Running),
             ("Window", Role::Window),
             ("Shortcuts", Role::Shortcuts),
             ("Separator", Role::Separator),

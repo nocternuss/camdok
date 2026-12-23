@@ -8,7 +8,7 @@ use camdok_shell::{icons::IconImage, recycle_bin, tracker};
 use crate::{assets::fallback_name, strings::text};
 
 use super::{
-    App, Asset, GROUP_LABEL_CHARS, Role, START_ID, WINDOW_TITLE_CHARS, preferences::explorer_id,
+    App, Asset, GROUP_LABEL_CHARS, RUNNING_ID, Role, START_ID, WINDOW_TITLE_CHARS, preferences::explorer_id,
     shorten, window_of,
 };
 
@@ -156,7 +156,7 @@ impl App {
             } else {
                 ""
             };
-            let visual = if id == START_ID || window_of(id).is_some() {
+            let visual = if id == START_ID || id == RUNNING_ID || window_of(id).is_some() {
                 None
             } else {
                 self.icons.get(id, variant)
@@ -210,6 +210,24 @@ impl App {
                         icon,
                         label,
                         label_text,
+                        drawn_for: Vec::new(),
+                    },
+                );
+                continue;
+            }
+            if id == RUNNING_ID {
+                let inset = if self.config.icon_tiles {
+                    crate::tiles::inset_for(self.config.icon_tile_scale)
+                } else {
+                    0.08
+                };
+                let name = crate::strings::own("Çalışan uygulamalar", "Running apps");
+                self.assets.insert(
+                    id.clone(),
+                    Asset {
+                        icon: self.gfx.running_brush(wanted, inset, light).ok(),
+                        label: self.gfx.label_brush(name, scale, light, edge).ok(),
+                        label_text: name.to_owned(),
                         drawn_for: Vec::new(),
                     },
                 );

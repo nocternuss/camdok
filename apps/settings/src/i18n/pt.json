@@ -40,6 +40,8 @@
   "showStart": "Mostrar Iniciar",
   "startOnPointerDisplay": "A tecla Windows abre o Iniciar na tela do ponteiro",
   "startOnPointerDisplayHint": "Um toque na tecla abre o Iniciar na tela onde está o ponteiro, centralizado acima do Dock dessa tela. Enquanto o Launchpad ocupa o lugar do Iniciar, a tecla abre o Launchpad.",
+  "showRunning": "Mostrar apps em execução",
+  "showRunningHint": "A seta lista os apps em execução; fixe ou encerre cada um.",
   "showTrash": "Mostrar Lixeira",
   "showDownloads": "Mostrar Downloads",
   "pinExplorer": "Fixar o Explorador",

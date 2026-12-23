@@ -40,6 +40,8 @@
   "showStart": "স্টার্ট দেখান",
   "startOnPointerDisplay": "Windows কী পয়েন্টারের স্ক্রিনে স্টার্ট খোলে",
   "startOnPointerDisplayHint": "কী চাপলে মাউস পয়েন্টার যে স্ক্রিনে আছে সেখানে, তার Dock-এর ওপরে মাঝখানে স্টার্ট খোলে। Launchpad স্টার্টের জায়গা নিলে কী Launchpad খোলে।",
+  "showRunning": "চলমান অ্যাপ দেখান",
+  "showRunningHint": "তীরটি চলমান অ্যাপের তালিকা দেখায়; প্রতিটি পিন বা বন্ধ করা যায়।",
   "showTrash": "রিসাইকেল বিন দেখান",
   "showDownloads": "ডাউনলোড দেখান",
   "pinExplorer": "ফাইল এক্সপ্লোরার পিন করুন",

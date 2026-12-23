@@ -40,6 +40,8 @@
   "showStart": "Show Start",
   "startOnPointerDisplay": "Windows key opens Start on the pointer's display",
   "startOnPointerDisplayHint": "A tap of the key opens Start on the display with the mouse pointer, centred above its Dock. While Launchpad takes Start's place, the key opens Launchpad instead.",
+  "showRunning": "Show running apps",
+  "showRunningHint": "The arrow lists the running apps; pin or stop each one.",
   "showTrash": "Show Recycle Bin",
   "showDownloads": "Show Downloads",
   "pinExplorer": "Pin File Explorer",

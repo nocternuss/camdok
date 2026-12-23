@@ -36,6 +36,7 @@ mod previews;
 mod recent_dedup;
 mod rendering;
 mod status_menus;
+mod running_menu;
 mod system_menu;
 mod tint;
 mod visibility;
@@ -327,6 +328,7 @@ const MERGE_SIDE: f32 = 0.25;
 const GROUP_LABEL_CHARS: usize = 48;
 
 const START_ID: &str = "camdok:start";
+const RUNNING_ID: &str = "camdok:running";
 const WINDOW_ID_PREFIX: &str = "camdok:window:";
 const WINDOW_TITLE_CHARS: usize = 40;
 /// Fraction of a thumbnail slot covered by the app badge (see `scene`).
@@ -464,6 +466,8 @@ enum Role {
     /// The shortcuts folder: a click opens its contents as a menu.
     Shortcuts,
     Trash,
+    /// The arrow that lists the running apps.
+    Running,
     /// A separator the user placed among the pinned apps (issue #152): it
     /// is dragged and removed like a pinned app, and a click does nothing.
     Separator,
@@ -551,6 +555,7 @@ pub(crate) enum Outside {
     },
     /// The menu under the menu bar's circle.
     SystemMenu(system_menu::Request),
+    RunningMenu(running_menu::Request),
 }
 
 /// The per-app tiles chosen by hand, when every icon is on a tile (#195).

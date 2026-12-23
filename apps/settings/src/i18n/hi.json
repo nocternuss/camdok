@@ -40,6 +40,8 @@
   "showStart": "स्टार्ट दिखाएँ",
   "startOnPointerDisplay": "Windows कुंजी पॉइंटर वाली स्क्रीन पर स्टार्ट खोले",
   "startOnPointerDisplayHint": "कुंजी दबाने पर स्टार्ट उस स्क्रीन पर खुलता है जहाँ माउस पॉइंटर है, उसके Dock के ऊपर बीच में। जब Launchpad स्टार्ट की जगह लेता है, तब कुंजी Launchpad खोलती है।",
+  "showRunning": "चल रहे ऐप दिखाएँ",
+  "showRunningHint": "तीर चल रहे ऐप की सूची दिखाता है; हर ऐप को पिन करें या रोकें।",
   "showTrash": "रीसायकल बिन दिखाएँ",
   "showDownloads": "डाउनलोड दिखाएँ",
   "pinExplorer": "फ़ाइल एक्सप्लोरर पिन करें",

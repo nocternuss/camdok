@@ -348,6 +348,24 @@ pub fn process_image(pid: u32) -> Option<String> {
     }
 }
 
+/// The dock's id for a packaged app's process; `None` for any other.
+#[must_use]
+pub fn process_app_id(pid: u32) -> Option<String> {
+    // SAFETY: As in `process_image`.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buffer = [0u16; 1024];
+        let mut len = buffer.len() as u32;
+        let read = GetApplicationUserModelId(process, &mut len, Some(PWSTR(buffer.as_mut_ptr())));
+        let _ = CloseHandle(process);
+        read.is_ok().then(|| {
+            // `len` includes the null terminator.
+            let aumid = String::from_utf16_lossy(&buffer[..len.saturating_sub(1) as usize]);
+            format!("{APPS_FOLDER}{aumid}")
+        })
+    }
+}
+
 /// How far a window's top edge (`visible`) must drop for its title bar to
 /// clear `strip`, the screen strip the menu bar keeps for itself; `None` when
 /// it is not under it.

@@ -7,6 +7,14 @@ mod fixture;
 mod native;
 #[path = "tray/registry.rs"]
 mod registry;
+/// The programs that have had an icon by the clock, running or not.
+pub fn programs() -> Vec<std::path::PathBuf> {
+    registry::records()
+        .into_iter()
+        .filter_map(|record| record.executable)
+        .collect()
+}
+
 pub fn registry_path() -> windows::core::PCWSTR {
     registry::PATH
 }

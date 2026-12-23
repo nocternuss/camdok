@@ -362,6 +362,7 @@ impl App {
             Role::Start => Some(self.open_start(self.start_anchor())),
             Role::Window => window_of(&id).and_then(|hwnd| self.activating(vec![hwnd])),
             Role::Shortcuts => self.folder_menu(id)?,
+            Role::Running => self.running_menu()?,
             Role::PinnedFolder => {
                 if folder_was_open.as_deref() != Some(id.as_str()) {
                     self.open_folder_stack(&id)?

@@ -63,9 +63,9 @@ static ASKING: AtomicBool = AtomicBool::new(false);
 
 /// An app with windows open.
 #[derive(Debug, PartialEq, Eq)]
-struct Running {
-    id: String,
-    windows: Vec<isize>,
+pub(super) struct Running {
+    pub(super) id: String,
+    pub(super) windows: Vec<isize>,
 }
 
 /// What the menu needs, read while the app state is at hand.
@@ -85,7 +85,7 @@ pub(crate) struct Request {
 }
 
 /// Something that ends what the user is doing, or pauses it.
-enum Act {
+pub(super) enum Act {
     Sleep,
     Restart,
     ShutDown,
@@ -130,7 +130,7 @@ impl Act {
 
     /// Asks if need be, then acts, on a thread of its own: neither the
     /// question nor sleeping may hold up the dock.
-    fn perform(self) {
+    pub(super) fn perform(self) {
         let started = thread::Builder::new()
             .name("camdok-system".into())
             .spawn(move || {
@@ -181,7 +181,7 @@ fn program_of(id: &str) -> String {
 /// The apps with a window in `shown`, each with all of its windows, and all
 /// the windows filed under their apps. File Explorer is left out: ending it
 /// would take Windows' shell with it.
-fn running(
+pub(super) fn running(
     all: &[TrackedWindow],
     shown: &[TrackedWindow],
     explorer: &str,
@@ -216,7 +216,7 @@ fn running(
 }
 
 /// A label that shows `name` as it is, whatever it holds.
-fn label(name: &str) -> String {
+pub(super) fn label(name: &str) -> String {
     shorten(name, MENU_TITLE_CHARS).replace('&', "&&")
 }
 
@@ -259,7 +259,7 @@ fn main_items(front: Option<&str>, extra_actions: bool, user: &str) -> Vec<MenuI
 
 /// The name and icon of the app `id`, as the dock shows them. Read from the
 /// icon cache the dock keeps, so this is quick for apps it has seen.
-fn describe(id: &str) -> (String, Option<IconImage>) {
+pub(super) fn describe(id: &str) -> (String, Option<IconImage>) {
     match IconCache::default().get(id, ICON_PIXELS) {
         Ok(visual) => (visual.name, Some(visual.icon)),
         Err(_) => (fallback_name(id), None),

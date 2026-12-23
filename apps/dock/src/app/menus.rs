@@ -34,7 +34,7 @@ use super::{
     preferences::{
         explorer_id, fixed_item_preference, forget_shortcuts_folder, hide_fixed_item, save_settings,
     },
-    shorten, system_menu, window_of, with_app, with_app_then,
+    running_menu, shorten, system_menu, window_of, with_app, with_app_then,
 };
 
 pub(super) fn run_outside(outside: Outside) {
@@ -226,6 +226,20 @@ pub(super) fn run_outside(outside: Outside) {
             with_app("menú del sistema cerrado", App::system_menu_closed);
             if let Some(next) = next {
                 run_outside(next);
+            }
+        }
+        Outside::RunningMenu(request) => {
+            let chosen = running_menu::show(request, main_window());
+            with_app("lista de aplicaciones cerrada", App::after_menu);
+            match chosen {
+                Some(running_menu::Chosen::Do(next)) => run_outside(next),
+                Some(running_menu::Chosen::Bring(windows)) => {
+                    with_app_then("traer aplicación", |app| Ok(app.activating(windows)));
+                }
+                Some(running_menu::Chosen::Pin(id)) => {
+                    with_app_then("fijar aplicación", |app| app.toggle_pin(id));
+                }
+                None => {}
             }
         }
         Outside::Menu(request) => {
@@ -806,6 +820,9 @@ impl App {
                 items.push(MenuItem::Separator);
                 items.push(MenuItem::action(CMD_REMOVE_FOLDER, t.remove_from_dock));
             }
+            Role::Running => {
+                items.push(MenuItem::action(CMD_SETTINGS, t.system_camdok_settings));
+            }
             Role::Trash => {
                 items.push(MenuItem::action(CMD_OPEN, t.open));
                 items.push(MenuItem::Separator);
@@ -824,6 +841,27 @@ impl App {
             items.push(MenuItem::action(CMD_HIDE_FIXED, t.remove_from_dock));
         }
         (items, end_task, jump)
+    }
+
+    /// Pins the app, or takes it off the dock.
+    pub(super) fn toggle_pin(&mut self, id: String) -> Result<Option<Outside>> {
+        // Unpinning here also unpins on the Windows taskbar, as there is
+        // only one taskbar for the user. Pinning cannot go the other way.
+        let on_taskbar = self
+            .config
+            .taskbar_pins
+            .as_ref()
+            .is_some_and(|pins| pins.contains(&id));
+        let unpinning = self.roster.is_pinned(&id);
+        if unpinning {
+            self.roster.unpin(&id);
+            pins::forget_shortcut(&id);
+        } else {
+            self.roster.pin(&id);
+        }
+        save_settings(&self.roster, &self.config);
+        self.refresh()?;
+        Ok((unpinning && on_taskbar).then_some(Outside::UnpinFromTaskbar(id)))
     }
 
     pub(super) fn on_command(
@@ -896,6 +934,7 @@ impl App {
                 self.config.show_start = saved.show_start;
                 self.config.show_downloads = saved.show_downloads;
                 self.config.show_trash = saved.show_trash;
+                self.config.show_running = saved.show_running;
                 self.refresh()?;
                 None
             }
@@ -965,25 +1004,7 @@ impl App {
                 }
                 Some(Outside::Open(id))
             }
-            CMD_TOGGLE_PIN => {
-                // Unpinning here also unpins on the Windows taskbar, as there is
-                // only one taskbar for the user. Pinning cannot go the other way.
-                let on_taskbar = self
-                    .config
-                    .taskbar_pins
-                    .as_ref()
-                    .is_some_and(|pins| pins.contains(&id));
-                let unpinning = self.roster.is_pinned(&id);
-                if unpinning {
-                    self.roster.unpin(&id);
-                    pins::forget_shortcut(&id);
-                } else {
-                    self.roster.pin(&id);
-                }
-                save_settings(&self.roster, &self.config);
-                self.refresh()?;
-                (unpinning && on_taskbar).then_some(Outside::UnpinFromTaskbar(id))
-            }
+            CMD_TOGGLE_PIN => self.toggle_pin(id)?,
             CMD_RUN_AS_ADMIN => Some(Outside::OpenAsAdmin(id)),
             CMD_MINIMIZE => Some(Outside::Minimize(windows)),
             CMD_REVEAL => Some(Outside::Reveal(id)),

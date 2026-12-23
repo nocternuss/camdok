@@ -195,6 +195,7 @@ pub(super) fn fixed_item_preference(role: Role) -> Option<&'static str> {
         Role::Start => Some("showStart"),
         Role::Folder => Some("showDownloads"),
         Role::Trash => Some("showTrash"),
+        Role::Running => Some("showRunning"),
         _ => None,
     }
 }

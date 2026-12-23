@@ -961,7 +961,13 @@ fn overflow_layout(
         0
     };
     let margin = (HIDDEN_ICONS_MARGIN * target_dpi + 48) / 96;
-    let (left, top) = panels::position(screen, layout_size, (center, anchor_top - inset), margin);
+    // From the dock at the bottom it stands on its anchor instead.
+    let hang = if anchor_top > screen.top + (screen.bottom - screen.top) / 2 {
+        anchor_top - layout_size.1 + inset
+    } else {
+        anchor_top - inset
+    };
+    let (left, top) = panels::position(screen, layout_size, (center, hang), margin);
     if (rect.left, rect.top) == (left, top) && resize_to.is_none() {
         return None;
     }

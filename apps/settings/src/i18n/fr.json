@@ -40,6 +40,8 @@
   "showStart": "Afficher Démarrer",
   "startOnPointerDisplay": "La touche Windows ouvre Démarrer sur l'écran du pointeur",
   "startOnPointerDisplayHint": "Un appui sur la touche ouvre Démarrer sur l'écran où se trouve le pointeur, centré au-dessus de son Dock. Tant que Launchpad remplace Démarrer, la touche ouvre Launchpad.",
+  "showRunning": "Afficher les apps en cours",
+  "showRunningHint": "La flèche liste les apps en cours ; épinglez ou arrêtez chacune.",
   "showTrash": "Afficher la Corbeille",
   "showDownloads": "Afficher Téléchargements",
   "pinExplorer": "Épingler l’Explorateur",

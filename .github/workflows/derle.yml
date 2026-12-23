@@ -58,7 +58,8 @@ jobs:
           New-Item -ItemType Directory -Force src-tauri/binaries | Out-Null
           Copy-Item $out/camdok.exe src-tauri/binaries/camdok-x86_64-pc-windows-msvc.exe
           Copy-Item $out/camdok_hook.dll src-tauri/binaries/
-          $extra = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { @() } else { @('--no-bundle') }
+          # Typed: a lone string would be splatted letter by letter.
+          [string[]]$extra = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { @() } else { @('--no-bundle') }
           pnpm tauri build --config src-tauri/tauri.bundle.conf.json @extra
           if ($LASTEXITCODE) { exit 1 }
           New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE/panel" | Out-Null
@@ -112,6 +113,6 @@ jobs:
         run: |
           cargo test -p camdok-config -p camdok-core -p camdok
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo test -p camdok-shell -- switches tiles
+          cargo test -p camdok-shell -- switches tiles background overflow_layout
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test -p camdok-search launchpad
