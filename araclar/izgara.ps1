@@ -69,8 +69,11 @@ Tell 'kaydi'; [Fare]::Wheel(-120); [Fare]::Wheel(-120); Start-Sleep -Millisecond
 Toggle; Start-Sleep 8; Tell 'kapandi'; [Bellek]::Tell($isci)
 Toggle; Start-Sleep 2; Save-Shot 'g-yeniden'; Tell 'yeniden'; Toggle; Start-Sleep 2
 # Opened and closed again and again: what stays each time after it has rested.
-foreach ($i in 1..8) { Toggle; Start-Sleep -Milliseconds 1500; Toggle; Start-Sleep 5; Tell "tur-$i" }
+foreach ($i in 1..3) { Toggle; Start-Sleep -Milliseconds 1500; Toggle; Start-Sleep 5; Tell "tur-$i" }
 [Bellek]::Tell($isci)
+# Unused for a minute it starts over, and the next opening has to be as good.
+$eski = $isci; foreach ($i in 1..90) { $isci = (Get-CimInstance Win32_Process | Where-Object CommandLine -match 'search-worker').ProcessId; if ($isci -and @($isci).Count -eq 1 -and $isci -ne $eski) { break }; Start-Sleep 1 }
+"yenilendi $($isci -ne $eski) sure $i sn"; Start-Sleep 15; Tell 'yenilenince'; Toggle; Start-Sleep 2; Tell 'yenilenince-acik'; Save-Shot 'g-yenilenince'; Toggle; Start-Sleep 5; Tell 'yenilenince-kapali'
 Stop-Process -Id $p.Id
 "cokme $(@(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000 } -ErrorAction SilentlyContinue | Where-Object Message -match 'camdok').Count)"
 Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 12 -Encoding utf8

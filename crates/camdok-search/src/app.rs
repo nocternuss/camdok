@@ -116,6 +116,10 @@ const FADE_EVERY_MS: u32 = 15;
 /// time, the whole page is drawn again.
 const ICONS_TIMER: usize = 9;
 const ICONS_EVERY_MS: u32 = 120;
+/// Starts over once unused for this long after an opening. What Windows' own
+/// drawing and icon libraries took for it, they only give back that way.
+const RENEW_TIMER: usize = 10;
+const RENEW_AFTER_MS: u32 = 60_000;
 const RAISE_EVERY_MS: u32 = 60;
 const RAISE_TIMES: u32 = 12;
 
@@ -245,6 +249,8 @@ struct App {
 
     icon_requests: Sender<String>,
     icon_results: Receiver<Loaded>,
+    /// The window has shown since the process started.
+    opened: bool,
     /// Icons have come that the launcher does not show yet.
     icons_due: bool,
     icons_requested: HashSet<String>,
@@ -467,6 +473,7 @@ fn install(window: HWND, config: Config, config_path: PathBuf, dock: u32) -> Res
         indexed_at: Instant::now(),
         icon_requests,
         icon_results,
+        opened: false,
         icons_due: false,
         icons_requested: HashSet::new(),
         no_icon: HashSet::new(),
@@ -1466,7 +1473,10 @@ fn show(window: HWND, launcher: bool) {
     let glass = launcher && with_app(|app| app.look.panel) == Some(true);
     let animate = launcher && animations_on();
     let size = (area.right - area.left, area.bottom - area.top);
-    with_app(|app| app.window_size = size);
+    with_app(|app| {
+        app.window_size = size;
+        app.opened = true;
+    });
     // SAFETY: Placing and timing our own window.
     unsafe {
         let _ = KillTimer(Some(window), REST_TIMER);
@@ -1680,6 +1690,41 @@ fn rest(window: HWND) {
         .is_some();
     if released {
         power::trim_memory();
+        if with_app(|app| app.opened) == Some(true) {
+            // SAFETY: A timer on our own window.
+            unsafe {
+                SetTimer(Some(window), RENEW_TIMER, RENEW_AFTER_MS, None);
+            }
+        }
+    }
+}
+
+/// Hands over to a fresh process, unless there is something to keep.
+fn renew(window: HWND) {
+    // SAFETY: Our own timer and window.
+    let visible = unsafe {
+        let _ = KillTimer(Some(window), RENEW_TIMER);
+        IsWindowVisible(window).as_bool()
+    };
+    let kept = with_app(|app| {
+        app.hotkey_suspended || (app.config.keep_query && !app.field.is_empty())
+    });
+    if visible || kept != Some(false) || shell::busy() {
+        return;
+    }
+    // It waits for this one to end, as after a restart of the dock.
+    let next = std::env::current_exe().and_then(|exe| {
+        let arguments = std::env::args_os().skip(1);
+        std::process::Command::new(exe)
+            .args(arguments.filter(|argument| argument != crate::OPEN))
+            .spawn()
+    });
+    match next {
+        // SAFETY: Our own window, with the state not borrowed.
+        Ok(_) => unsafe {
+            let _ = DestroyWindow(window);
+        },
+        Err(error) => camdok_shell::log::line(&format!("búsqueda: {error}")),
     }
 }
 
@@ -2050,6 +2095,10 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                 let _ = KillTimer(Some(window), ICONS_TIMER);
             }
             Action::Redraw
+        }
+        WM_TIMER if wparam.0 == RENEW_TIMER => {
+            renew(window);
+            Action::None
         }
         WM_TIMER if wparam.0 == REST_TIMER => {
             rest(window);
