@@ -140,4 +140,12 @@ Stop-Process -Id $p.Id
 Get-Process camdok* | ForEach-Object { "$($_.Name) $($_.Id) $([math]::Round($_.PrivateMemorySize64 / 1MB, 1)) MB" }
 Get-Content "$env:LOCALAPPDATA\Camdok\camdok.log" -Tail 25 -Encoding utf8
 Stop-Process -Id $arka.Id
+if (-not $Oyun) {
+# On the bare desktop, with names again: the picture in the README.
+$ayar.search.launchNames = $true
+[IO.File]::WriteAllText("$dizin\config.json", ($ayar | ConvertTo-Json -Depth 8))
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 4
+Point-At 620 3; [Isik]::mouse_event(1, 2, 0, 0, [UIntPtr]::Zero); Start-Sleep 1; Save-Shot '9-isik'
+Open-Cold; Start-Sleep 4; Point-At 960 560; Save-Shot '9-vitrin'
+}
 "cokme sayisi $(@(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000 } -ErrorAction SilentlyContinue | Where-Object Message -match 'camdok').Count)"

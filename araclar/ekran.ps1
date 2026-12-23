@@ -111,6 +111,10 @@ Invoke-Click $orta 500; Start-Sleep 1
 foreach ($kez in 1, 3) {
     1..$kez | ForEach-Object { Start-Process "$Program\camdok-settings.exe"; Start-Sleep -Milliseconds 150 }
     Start-Sleep 12; Save-Shot "5-panel-$kez"
+    if ($kez -eq 1) {
+        Invoke-Click 595 276; Start-Sleep 2; Save-Shot '5-gorunum'; Invoke-Click 1000 200
+        foreach ($i in 1..3) { [Windows.Forms.SendKeys]::SendWait('{PGDN}'); Start-Sleep 1; Save-Shot "5-gorunum-$i" }
+    }
     "panel, $kez kez: $([Fare]::Windows('camdok-settings'))"
     Get-Process camdok-settings -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
 }
