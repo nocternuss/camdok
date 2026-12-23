@@ -208,7 +208,7 @@
   "menuBarClockSize": "日期大小",
   "menuBarHeight": "Bar height",
   "menuBarNotchInGames": "游戏中显示刘海",
-  "menuBarNotchInGamesHint": "游戏或视频全屏时，刘海仍留在顶部，指向它即可展开。关闭后全屏时隐藏。独占全屏的游戏上方无法显示任何内容。",
+  "menuBarNotchInGamesHint": "游戏或视频全屏时，刘海仍留在顶部，指向它即可展开。关闭后全屏时隐藏。独占全屏的游戏上方无法显示任何内容。 指针停在程序坞所在边缘时，程序坞也会出现。",
   "menuBarNotchCompact": "Small notch",
   "menuBarNotchCompactHint": "Closed, the notch stays tiny; while a song plays it shows only the cover and the bars. Point at it to open the panel.",
   "menuBarNotchWidth": "Notch width",

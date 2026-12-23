@@ -208,7 +208,7 @@
   "menuBarClockSize": "Tamanho da data",
   "menuBarHeight": "Bar height",
   "menuBarNotchInGames": "Notch sobre jogos",
-  "menuBarNotchInGamesHint": "O notch continua no topo quando um jogo ou vídeo está em tela cheia e abre ao apontar. Desative para ocultá-lo nesse caso. Nada pode aparecer sobre jogos em tela cheia exclusiva.",
+  "menuBarNotchInGamesHint": "O notch continua no topo quando um jogo ou vídeo está em tela cheia e abre ao apontar. Desative para ocultá-lo nesse caso. Nada pode aparecer sobre jogos em tela cheia exclusiva. O Dock também aparece quando o ponteiro para na sua borda.",
   "menuBarNotchCompact": "Small notch",
   "menuBarNotchCompactHint": "Closed, the notch stays tiny; while a song plays it shows only the cover and the bars. Point at it to open the panel.",
   "menuBarNotchWidth": "Notch width",

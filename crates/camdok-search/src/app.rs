@@ -112,6 +112,10 @@ const RAISE_TIMER: usize = 5;
 /// Moves on the fade of the wallpaper behind the launcher.
 const FADE_TIMER: usize = 8;
 const FADE_EVERY_MS: u32 = 15;
+/// Icons read while the launcher shows appear together, not one by one: each
+/// time, the whole page is drawn again.
+const ICONS_TIMER: usize = 9;
+const ICONS_EVERY_MS: u32 = 120;
 const RAISE_EVERY_MS: u32 = 60;
 const RAISE_TIMES: u32 = 12;
 
@@ -241,6 +245,8 @@ struct App {
 
     icon_requests: Sender<String>,
     icon_results: Receiver<Loaded>,
+    /// Icons have come that the launcher does not show yet.
+    icons_due: bool,
     icons_requested: HashSet<String>,
     /// Asked for, but there are none.
     no_icon: HashSet<String>,
@@ -461,6 +467,7 @@ fn install(window: HWND, config: Config, config_path: PathBuf, dock: u32) -> Res
         indexed_at: Instant::now(),
         icon_requests,
         icon_results,
+        icons_due: false,
         icons_requested: HashSet::new(),
         no_icon: HashSet::new(),
         snapshot,
@@ -1026,7 +1033,14 @@ impl App {
             self.keep_icon(loaded);
         }
         // The launcher's grid shows far more than the result rows.
-        if visible_changed || self.launch.is_some() {
+        if self.launch.is_some() && !self.icons_due {
+            self.icons_due = true;
+            // SAFETY: A timer on our own window.
+            unsafe {
+                SetTimer(Some(self.window), ICONS_TIMER, ICONS_EVERY_MS, None);
+            }
+        }
+        if visible_changed {
             Action::Redraw
         } else {
             Action::None
@@ -2028,6 +2042,14 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                 }
             }
             Action::None
+        }
+        WM_TIMER if wparam.0 == ICONS_TIMER => {
+            with_app(|app| app.icons_due = false)?;
+            // SAFETY: Our own timer.
+            unsafe {
+                let _ = KillTimer(Some(window), ICONS_TIMER);
+            }
+            Action::Redraw
         }
         WM_TIMER if wparam.0 == REST_TIMER => {
             rest(window);

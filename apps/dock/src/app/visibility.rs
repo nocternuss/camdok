@@ -507,7 +507,10 @@ impl App {
             Some("botón del ratón pulsado")
         } else if monitor_at(point).is_none_or(|monitor| monitor.screen != screen) {
             Some("el puntero ya no está en esa pantalla")
-        } else if full && !crate::window_buttons::fills_by_key(tracker::foreground_window()) {
+        } else if full
+            && !self.config.menu_bar_notch_in_games
+            && !crate::window_buttons::fills_by_key(tracker::foreground_window())
+        {
             Some("pantalla completa")
         } else {
             None
@@ -565,22 +568,22 @@ impl App {
             // Intelligent hiding now judges the app in front from here.
             self.update_smart_hiding()?;
         }
-        if self
-            .stage
-            .as_ref()
-            .is_some_and(|stage| stage.spans_reveal(point))
-        {
-            return self.on_mouse_move();
-        }
         if full {
-            // Discord or a browser, not a game: the dock comes out over it as
-            // it does over any other window, from where it cannot be seen.
+            // The dock comes out over it as over any other window, from where
+            // it cannot be seen. Over a game only while the notch may as well.
             self.summoned = true;
             if self.fullscreen {
                 self.slide = Spring::at(1.0, self.config.dock_auto_hide_speed.omega());
             }
             self.slide.target = 0.0;
             self.update_fullscreen()?;
+        }
+        if self
+            .stage
+            .as_ref()
+            .is_some_and(|stage| stage.spans_reveal(point))
+        {
+            return self.on_mouse_move();
         }
         self.slide.target = 0.0;
         self.last_frame = Instant::now();

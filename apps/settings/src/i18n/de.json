@@ -208,7 +208,7 @@
   "menuBarClockSize": "Datumsgröße",
   "menuBarHeight": "Bar height",
   "menuBarNotchInGames": "Notch über Spielen",
-  "menuBarNotchInGamesHint": "Die Notch bleibt oben, wenn ein Spiel oder Video im Vollbild läuft, und öffnet sich beim Zeigen. Ausgeschaltet wird sie dann ausgeblendet. Über Spielen im exklusiven Vollbild kann nichts angezeigt werden.",
+  "menuBarNotchInGamesHint": "Die Notch bleibt oben, wenn ein Spiel oder Video im Vollbild läuft, und öffnet sich beim Zeigen. Ausgeschaltet wird sie dann ausgeblendet. Über Spielen im exklusiven Vollbild kann nichts angezeigt werden. Auch das Dock erscheint, wenn der Zeiger an seinem Rand ruht.",
   "menuBarNotchCompact": "Small notch",
   "menuBarNotchCompactHint": "Closed, the notch stays tiny; while a song plays it shows only the cover and the bars. Point at it to open the panel.",
   "menuBarNotchWidth": "Notch width",

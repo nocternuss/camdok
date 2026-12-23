@@ -170,6 +170,8 @@ $sag = $ekran.Width
 Click-At ($r.r - 68) ($r.t + 16)
 "-- pencere: yesil iki kez"; Click-At ($r.r - 26) ($r.t + 16); Save-Shot 'discord-buyuk'; Click-At ($sag - 18) 16; "-- gorevler"
 foreach ($i in 9..0) { [void][Fare]::SetCursorPos(960, $ekran.Height - 1 - $i); [Fare]::Nudge(); Start-Sleep -Milliseconds 40 }; Start-Sleep 2; Save-Shot 'discord-pencere-cubuk'; [void][Fare]::SetCursorPos(900, 500)
+# A click on the dock gives its helper the right to bring a window forward; here nobody clicked.
+[void][Fare]::SystemParametersInfo(0x2001, 0, [IntPtr]0, 3)
 # The mute task of a jump list, through the program that opens it.
 $kisa = "$env:TEMP\gorev.lnk"; $k = (New-Object -ComObject WScript.Shell).CreateShortcut($kisa); $k.TargetPath = $sahte.Path
 Start-Process notepad; Start-Sleep 3

@@ -208,7 +208,7 @@
   "menuBarClockSize": "اندازهٔ تاریخ",
   "menuBarHeight": "Bar height",
   "menuBarNotchInGames": "ناچ روی بازی‌ها",
-  "menuBarNotchInGamesHint": "وقتی بازی یا ویدیو تمام‌صفحه است ناچ در بالا می‌ماند و با اشاره باز می‌شود. برای پنهان کردنش خاموش کنید. روی بازی‌های تمام‌صفحه انحصاری چیزی نمایش داده نمی‌شود.",
+  "menuBarNotchInGamesHint": "وقتی بازی یا ویدیو تمام‌صفحه است ناچ در بالا می‌ماند و با اشاره باز می‌شود. برای پنهان کردنش خاموش کنید. روی بازی‌های تمام‌صفحه انحصاری چیزی نمایش داده نمی‌شود. نوار پایین هم وقتی نشانگر روی لبه‌اش بماند ظاهر می‌شود.",
   "menuBarNotchCompact": "Small notch",
   "menuBarNotchCompactHint": "Closed, the notch stays tiny; while a song plays it shows only the cover and the bars. Point at it to open the panel.",
   "menuBarNotchWidth": "Notch width",

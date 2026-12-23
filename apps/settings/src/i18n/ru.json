@@ -208,7 +208,7 @@
   "menuBarClockSize": "Размер даты",
   "menuBarHeight": "Bar height",
   "menuBarNotchInGames": "Вырез поверх игр",
-  "menuBarNotchInGamesHint": "Вырез остаётся вверху, когда игра или видео на весь экран, и открывается при наведении. Отключите, чтобы скрывать его. Поверх игр в эксклюзивном полноэкранном режиме ничего показать нельзя.",
+  "menuBarNotchInGamesHint": "Вырез остаётся вверху, когда игра или видео на весь экран, и открывается при наведении. Отключите, чтобы скрывать его. Поверх игр в эксклюзивном полноэкранном режиме ничего показать нельзя. Док тоже появляется, если задержать указатель у его края.",
   "menuBarNotchCompact": "Small notch",
   "menuBarNotchCompactHint": "Closed, the notch stays tiny; while a song plays it shows only the cover and the bars. Point at it to open the panel.",
   "menuBarNotchWidth": "Notch width",

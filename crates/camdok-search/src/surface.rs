@@ -26,9 +26,9 @@ use windows::Win32::Graphics::Direct2D::{
 };
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice,
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
 };
-use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+use windows::Win32::Graphics::Dxgi::{IDXGIDevice, IDXGIDevice3};
 use windows::Win32::System::WinRT::Composition::{
     ICompositionDrawingSurfaceInterop, ICompositorDesktopInterop, ICompositorInterop,
 };
@@ -74,6 +74,7 @@ pub struct Surface {
     light: light::Light,
     graphics: CompositionGraphicsDevice,
     device: ID2D1Device,
+    d3d: ID3D11Device,
 }
 
 /// A drawing surface and the size it has now.
@@ -88,7 +89,7 @@ impl Surface {
         let compositor = Compositor::new()?;
         // SAFETY: D3D writes only to the output slot, and the devices are kept
         // alive by the graphics device made from them.
-        let (graphics, device) = unsafe {
+        let (graphics, device, d3d) = unsafe {
             let mut d3d = None;
             // Drawn in software, as the dock does, to hold less memory.
             D3D11CreateDevice(
@@ -102,12 +103,13 @@ impl Surface {
                 None,
                 None,
             )?;
-            let dxgi: IDXGIDevice = d3d.ok_or_else(windows::core::Error::empty)?.cast()?;
+            let d3d: ID3D11Device = d3d.ok_or_else(windows::core::Error::empty)?;
+            let dxgi: IDXGIDevice = d3d.cast()?;
             let d2d = D2D1CreateDevice(&dxgi, None)?;
             let graphics = compositor
                 .cast::<ICompositorInterop>()?
                 .CreateGraphicsDevice(&d2d)?;
-            (graphics, d2d)
+            (graphics, d2d, d3d)
         };
         let base = Layer::new(&graphics)?;
         let root = compositor.CreateContainerVisual()?;
@@ -167,6 +169,7 @@ impl Surface {
             light,
             graphics,
             device,
+            d3d,
         })
     }
 
@@ -271,8 +274,17 @@ impl Surface {
 
     /// Gives back what drawing left behind and nothing shows any more.
     pub fn tidy(&self) {
-        // SAFETY: Only drops what the device keeps for reuse.
-        unsafe { self.device.ClearResources(0) };
+        // SAFETY: Only drops what the devices keep for reuse, once what was
+        // let go of has really gone.
+        unsafe {
+            self.device.ClearResources(0);
+            if let Ok(context) = self.d3d.GetImmediateContext() {
+                context.Flush();
+            }
+            if let Ok(dxgi) = self.d3d.cast::<IDXGIDevice3>() {
+                dxgi.Trim();
+            }
+        }
     }
 
     /// Keeps the picture of the page showing, so another can be drawn beside

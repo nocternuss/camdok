@@ -208,7 +208,7 @@
   "menuBarClockSize": "Date size",
   "menuBarHeight": "Bar height",
   "menuBarNotchInGames": "Notch over games",
-  "menuBarNotchInGamesHint": "The notch stays at the top while a game or video is full screen, and opens when you point at it. Turn this off to hide it then. Nothing can be drawn over games in exclusive full screen.",
+  "menuBarNotchInGamesHint": "The notch stays at the top while a game or video is full screen, and opens when you point at it. Turn this off to hide it then. Nothing can be drawn over games in exclusive full screen. The Dock also comes out when the pointer rests at its edge.",
   "menuBarNotchCompact": "Small notch",
   "menuBarNotchCompactHint": "Closed, the notch stays tiny; while a song plays it shows only the cover and the bars. Point at it to open the panel.",
   "menuBarNotchWidth": "Notch width",

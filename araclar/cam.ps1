@@ -135,6 +135,8 @@ $p = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoPr
 foreach ($i in 6..0) { [void][Fare]::SetCursorPos(960 + $i, 4); Start-Sleep -Milliseconds 20 }
 Save-Motion '9-centik-acilis' 1400; Start-Sleep 1; Save-Shot '9-centik-acik'
 [void][Fare]::SetCursorPos(960, 800); Save-Motion '9-centik-kapanis' 1200
+foreach ($i in 9..0) { [void][Fare]::SetCursorPos(960, $ekran.Height - 1 - $i); Start-Sleep -Milliseconds 40 }; Start-Sleep -Milliseconds 700; Save-Shot '9-cubuk-1'; Start-Sleep 2; Save-Shot '9-cubuk'
+[void][Fare]::SetCursorPos(960, 500); Start-Sleep 5; Save-Shot '9-cubuk-gitti'
 Stop-Process -Id $p.Id
 }
 Get-Process camdok* | ForEach-Object { "$($_.Name) $($_.Id) $([math]::Round($_.PrivateMemorySize64 / 1MB, 1)) MB" }

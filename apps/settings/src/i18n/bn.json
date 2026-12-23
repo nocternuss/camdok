@@ -208,7 +208,7 @@
   "menuBarClockSize": "তারিখের আকার",
   "menuBarHeight": "Bar height",
   "menuBarNotchInGames": "গেমের উপর নচ",
-  "menuBarNotchInGamesHint": "গেম বা ভিডিও পূর্ণ পর্দায় থাকলেও নচ উপরে থাকে এবং পয়েন্টার রাখলে খোলে। বন্ধ করলে তখন লুকিয়ে যায়। এক্সক্লুসিভ পূর্ণ পর্দার গেমের উপর কিছু দেখানো যায় না।",
+  "menuBarNotchInGamesHint": "গেম বা ভিডিও পূর্ণ পর্দায় থাকলেও নচ উপরে থাকে এবং পয়েন্টার রাখলে খোলে। বন্ধ করলে তখন লুকিয়ে যায়। এক্সক্লুসিভ পূর্ণ পর্দার গেমের উপর কিছু দেখানো যায় না। পয়েন্টার প্রান্তে থামলে ডকও বেরিয়ে আসে।",
   "menuBarNotchCompact": "Small notch",
   "menuBarNotchCompactHint": "Closed, the notch stays tiny; while a song plays it shows only the cover and the bars. Point at it to open the panel.",
   "menuBarNotchWidth": "Notch width",
