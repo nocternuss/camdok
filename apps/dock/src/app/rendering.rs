@@ -790,7 +790,7 @@ impl App {
         unsafe { SetTimer(Some(self.input), TRIM_TIMER, TRIM_DELAY_MS, None) };
     }
 
-    pub(super) fn trim_if_idle(&self) {
+    pub(super) fn trim_if_idle(&mut self) {
         if !self.hovering && !self.is_animating() {
             if let Err(error) = self.flush_weather_drawings() {
                 crate::recovery::graphics_error(&error);
@@ -799,6 +799,16 @@ impl App {
             if let Err(error) = self.gfx.trim_resources() {
                 crate::recovery::graphics_error(&error);
                 camdok_shell::log::line(&format!("liberación gráfica en reposo: {error:#}"));
+            }
+            if self.snapshots.capacity() > self.snapshots.len().saturating_mul(2) + 2 {
+                self.snapshots.shrink_to_fit();
+            }
+            if self.last_rects.len() > 64 {
+                self.last_rects.clear();
+                self.last_rects.shrink_to_fit();
+            }
+            if self.glyphs.capacity() > self.glyphs.len().saturating_mul(2) + 8 {
+                self.glyphs.shrink_to_fit();
             }
             camdok_shell::screen::release_capture_cache();
             power::trim_memory();

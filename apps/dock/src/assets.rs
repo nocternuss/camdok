@@ -59,9 +59,10 @@ pub struct Visuals {
 
 impl Visuals {
     pub fn new(window: HWND, message: u32) -> Result<Self> {
-        Self::start(
+        Self::start_inner(
             window,
             message,
+            false,
             |id, variant| IconCache::default().stored(id, variant, ICON_SIZE),
             |id, variant| {
                 IconCache::default()
@@ -74,9 +75,20 @@ impl Visuals {
 
     /// `stored` gives what was saved last time without asking the shell;
     /// `load` the checked visual, from the shell when the saved one is stale.
+    #[cfg_attr(not(test), allow(dead_code))]
     fn start(
         window: HWND,
         message: u32,
+        stored: impl Fn(&str, &str) -> Option<AppVisual> + Send + Sync + 'static,
+        load: impl Fn(&str, &str) -> Option<AppVisual> + Send + Sync + 'static,
+    ) -> Result<Self> {
+        Self::start_inner(window, message, true, stored, load)
+    }
+
+    fn start_inner(
+        window: HWND,
+        message: u32,
+        recheck: bool,
         stored: impl Fn(&str, &str) -> Option<AppVisual> + Send + Sync + 'static,
         load: impl Fn(&str, &str) -> Option<AppVisual> + Send + Sync + 'static,
     ) -> Result<Self> {
@@ -128,7 +140,9 @@ impl Visuals {
                                     .then(|| stored(&request.id, request.variant))
                                     .flatten();
                                 let visual = if saved.is_some() {
-                                    unchecked.push_back(request.clone());
+                                    if recheck {
+                                        unchecked.push_back(request.clone());
+                                    }
                                     saved
                                 } else {
                                     com_ok.then(|| load(&request.id, request.variant)).flatten()

@@ -259,7 +259,7 @@ impl MenuBar {
             notch_sites: camdok_config::default_notch_sites(),
             outside_click_hook: None,
             keyboard: None,
-            bluetooth: primary
+            bluetooth: (primary && !widgets.notch_only)
                 .then(|| bluetooth::Monitor::new(hwnd.0 as isize, BLUETOOTH_CHANGED).ok())
                 .flatten(),
             icon_row_span: Span::default(),
@@ -267,16 +267,16 @@ impl MenuBar {
             picture: None,
             icon_center: None,
             status_tip: None,
-            _network: primary
+            _network: (primary && !widgets.notch_only)
                 .then(|| NetworkWatch::new(hwnd.0 as isize, STATUS_CHANGED))
                 .flatten(),
-            privacy_watch: primary
+            privacy_watch: (primary && !widgets.notch_only)
                 .then(|| status::watch_privacy(hwnd.0 as isize, REGISTRY_CHANGED))
                 .flatten(),
-            tray: primary
+            tray: (primary && !widgets.notch_only)
                 .then(|| tray::Watch::new(hwnd.0 as isize, TRAY_CHANGED))
                 .flatten(),
-            tray_registry: primary
+            tray_registry: (primary && !widgets.notch_only)
                 .then(|| {
                     RegistryWatch::new(
                         tray::registry_path(),
@@ -286,13 +286,13 @@ impl MenuBar {
                     )
                 })
                 .flatten(),
-            settings_watch: primary
+            settings_watch: (primary && !widgets.notch_only)
                 .then(|| status::watch_taskbar_settings(hwnd.0 as isize, REGISTRY_CHANGED))
                 .flatten(),
-            search_watch: primary
+            search_watch: (primary && !widgets.notch_only)
                 .then(|| status::watch_search_settings(hwnd.0 as isize, REGISTRY_CHANGED))
                 .flatten(),
-            airplane_watch: primary
+            airplane_watch: (primary && !widgets.notch_only)
                 .then(|| status::watch_airplane_mode(hwnd.0 as isize, STATUS_CHANGED))
                 .flatten(),
             _saver_watch: primary.then(|| camdok_shell::power::SaverWatch::new(hwnd.0 as isize)),
@@ -877,8 +877,58 @@ impl MenuBar {
         if !widgets.island_hover_expand {
             self.cancel_island_hover();
         }
+        let was_notch_only = self.widgets.notch_only;
         self.widgets = widgets;
+        if self.mirror.is_none() && was_notch_only != self.widgets.notch_only {
+            self.sync_bar_watchers();
+        }
         self.refresh(gfx)
+    }
+
+    /// Starts or tears down top-bar-only OS watchers (UIAutomation tray,
+    /// Bluetooth, network, registry monitors) when switching notch-only mode.
+    fn sync_bar_watchers(&mut self) {
+        if self.widgets.notch_only {
+            self.tray_registry = None;
+            self.tray = None;
+            self.bluetooth = None;
+            self._network = None;
+            self.privacy_watch = None;
+            self.settings_watch = None;
+            self.search_watch = None;
+            self.airplane_watch = None;
+            return;
+        }
+        let hwnd = self.hwnd.0 as isize;
+        if self.bluetooth.is_none() {
+            self.bluetooth = bluetooth::Monitor::new(hwnd, BLUETOOTH_CHANGED).ok();
+        }
+        if self._network.is_none() {
+            self._network = NetworkWatch::new(hwnd, STATUS_CHANGED);
+        }
+        if self.privacy_watch.is_none() {
+            self.privacy_watch = status::watch_privacy(hwnd, REGISTRY_CHANGED);
+        }
+        if self.tray.is_none() {
+            self.tray = tray::Watch::new(hwnd, TRAY_CHANGED);
+        }
+        if self.tray_registry.is_none() {
+            self.tray_registry = RegistryWatch::new(
+                tray::registry_path(),
+                true,
+                hwnd,
+                TRAY_REGISTRY_CHANGED,
+            );
+        }
+        if self.settings_watch.is_none() {
+            self.settings_watch = status::watch_taskbar_settings(hwnd, REGISTRY_CHANGED);
+        }
+        if self.search_watch.is_none() {
+            self.search_watch = status::watch_search_settings(hwnd, REGISTRY_CHANGED);
+        }
+        if self.airplane_watch.is_none() {
+            self.airplane_watch = status::watch_airplane_mode(hwnd, STATUS_CHANGED);
+        }
     }
 
     pub fn set_notch_sites(

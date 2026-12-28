@@ -895,6 +895,7 @@ impl App {
             if !fullscreen {
                 self.schedule_stand_in();
             }
+            self.schedule_trim();
             // The desktop is back after the lock screen: sample it again.
             if fullscreen {
                 self.behind_lock_screen = tracker::foreground_is_lock_screen();
