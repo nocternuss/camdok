@@ -10,6 +10,7 @@
 mod diagnostics;
 mod navigation;
 mod search;
+mod updater;
 mod usage;
 mod wallpapers;
 mod weather;
@@ -24,14 +25,12 @@ use std::{
         Mutex,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
 };
 
 use camdok_config::Config;
 use camdok_shell::{autostart, dock_link, launcher};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindowBuilder};
-use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// The dock is installed next to this app.
 fn dock_exe() -> io::Result<PathBuf> {
@@ -208,61 +207,62 @@ async fn set_autostart(enabled: bool) -> Result<(), String> {
     .map_err(|error| error.to_string())?
 }
 
-/// The update found by the last check, kept until the user installs it.
+/// The update found by the last check, kept until the user installs or skips it.
 #[derive(Default)]
-struct PendingUpdate(Mutex<Option<Update>>);
+struct PendingUpdate(Mutex<PendingState>);
 
-/// Asks GitHub Releases for a newer version; returns it, if any. Only runs
-/// while Settings is open: the dock itself never touches the network.
+#[derive(Default)]
+struct PendingState {
+    update: Option<updater::ReleaseUpdate>,
+    standalone: bool,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PendingUpdateView {
+    update: updater::ReleaseUpdate,
+    standalone: bool,
+}
+
+#[tauri::command]
+fn pending_update(pending: State<'_, PendingUpdate>) -> Option<PendingUpdateView> {
+    let guard = pending.0.lock().ok()?;
+    let update = guard.update.clone()?;
+    Some(PendingUpdateView {
+        update,
+        standalone: guard.standalone,
+    })
+}
+
+/// Asks GitHub Releases (`nocternuss/camdok`) for a newer version; returns it,
+/// if any. Only runs while Settings or `--update` is active.
 #[tauri::command]
 async fn check_update(
-    app: tauri::AppHandle,
     pending: State<'_, PendingUpdate>,
-) -> Result<Option<UpdateInfo>, String> {
+) -> Result<Option<updater::ReleaseUpdate>, String> {
     if !camdok_shell::updates::ENABLED {
         return Ok(None);
     }
-    let update = app
-        .updater()
-        .map_err(|error| error.to_string())?
-        .check()
+    let found = tauri::async_runtime::spawn_blocking(updater::fetch_latest)
         .await
-        .map_err(|error| error.to_string())?;
-    let info = update.as_ref().map(|update| UpdateInfo {
-        version: update.version.clone(),
-        notes: update.body.clone().filter(|notes| is_release_page(notes)),
-    });
-    *pending.0.lock().map_err(|error| error.to_string())? = update;
-    Ok(info)
+        .map_err(|error| error.to_string())??;
+    let mut guard = pending.0.lock().map_err(|error| error.to_string())?;
+    guard.update = found.clone();
+    Ok(found)
 }
 
-/// What the window shows about an available update.
-#[derive(Serialize)]
-struct UpdateInfo {
-    version: String,
-    /// The release page, when the manifest points at one.
-    notes: Option<String>,
-}
-
-/// Download progress, sent to the window as `update-progress`.
-#[derive(Clone, Serialize)]
-struct Progress {
-    downloaded: u64,
-    total: Option<u64>,
-}
-
-const RELEASES: &str = "https://github.com/nocternuss/camdok/releases/";
-
-/// The update manifest is not signed (only the installer is), so the only
-/// link it may open is a release page of this repository.
-fn is_release_page(url: &str) -> bool {
-    url.starts_with(RELEASES) && !url.contains(char::is_whitespace)
+#[tauri::command]
+fn skip_update(version: String, pending: State<'_, PendingUpdate>) {
+    camdok_shell::updates::skip_version(&version);
+    if let Ok(mut guard) = pending.0.lock() {
+        guard.update = None;
+    }
 }
 
 #[tauri::command]
 fn open_release_notes(url: String) -> Result<(), String> {
-    if !is_release_page(&url) {
-        return Err("enlace no permitido".into());
+    if !updater::is_release_page(&url) {
+        return Err("URL not allowed".into());
     }
     launcher::open(&url).map_err(|error| error.to_string())
 }
@@ -357,63 +357,102 @@ async fn menu_icon_preview(path: String) -> Option<String> {
     .flatten()
 }
 
-/// Downloads the signed installer and runs it; the installer stops the dock,
-/// replaces both apps and starts the dock again. This process exits.
+/// Downloads `Camdok-kurulum.exe` from GitHub Releases with live progress
+/// events, verifies SHA-256, and launches silent `/S /UPDATE`.
 #[tauri::command]
 async fn install_update(
     app: tauri::AppHandle,
     pending: State<'_, PendingUpdate>,
 ) -> Result<(), String> {
-    // Cloned, not taken: if the download fails the user can try again.
     let update = pending
         .0
         .lock()
         .map_err(|error| error.to_string())?
+        .update
         .clone()
-        .ok_or("no hay ninguna actualización pendiente")?;
-    let mut downloaded = 0u64;
-    update
-        .download_and_install(
-            |chunk, total| {
-                downloaded += chunk as u64;
-                let _ = app.emit("update-progress", Progress { downloaded, total });
-            },
-            || {},
-        )
+        .ok_or("No pending update")?;
+    tauri::async_runtime::spawn_blocking(move || updater::download_and_install(&app, &update))
         .await
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?
 }
 
-/// The argument the dock starts this app with for a background update.
+/// The argument the dock starts this app with for a background update check.
 const UPDATE_ARG: &str = "--update";
 
-/// Checks for a newer version and installs it without asking, as the user
-/// chose in Settings; the installer stops and restarts the dock. Exits when
-/// there is nothing to do or anything fails: the next try is tomorrow.
+/// Checks GitHub Releases in the background without opening a window. If a
+/// newer version is found (and not skipped), opens a sleek compact glass update
+/// prompt asking the user if they want to update; otherwise exits immediately.
 async fn update_in_background(app: AppHandle) {
     let config = get_config();
-    let allowed =
-        camdok_shell::updates::ENABLED && config.check_updates && config.auto_update;
-    let found = match app.updater_builder().timeout(Duration::from_secs(60)) {
-        // The installer starts the dock again; this app need not come back.
-        builder if allowed => match builder.restart_after_install(false).build() {
-            Ok(updater) => updater.check().await.ok().flatten(),
-            Err(_) => None,
-        },
-        _ => None,
+    let allowed = camdok_shell::updates::ENABLED && config.check_updates;
+    let found = if allowed {
+        tauri::async_runtime::spawn_blocking(updater::fetch_latest)
+            .await
+            .ok()
+            .and_then(|res| res.ok())
+            .flatten()
+    } else {
+        None
     };
-    // Opening Settings meanwhile lands in this process (single instance):
-    // then it stays as the user's Settings, which shows the update itself,
-    // and installing must not close it under them.
+
     let window_opened = || app.get_webview_window("main").is_some();
-    if let Some(update) = found.filter(|_| !window_opened())
-        && let Err(error) = update.download_and_install(|_, _| {}, || {}).await
-    {
-        eprintln!("camdok-settings: actualización: {error}");
+    if let Some(info) = found {
+        let skipped = camdok_shell::updates::skipped_version();
+        if skipped.as_deref() != Some(info.version.as_str()) {
+            let standalone = !window_opened();
+            if let Ok(mut guard) = app.state::<PendingUpdate>().0.lock() {
+                guard.update = Some(info.clone());
+                guard.standalone = standalone;
+            }
+            if standalone {
+                show_update_window(&app);
+            } else {
+                let _ = app.emit(
+                    "update-available",
+                    PendingUpdateView {
+                        update: info,
+                        standalone: false,
+                    },
+                );
+            }
+            return;
+        }
     }
     if !window_opened() {
         app.exit(0);
     }
+}
+
+/// Opens a compact, centered, borderless acrylic glass window exclusively for
+/// the update prompt and download progress view.
+fn show_update_window(app: &AppHandle) {
+    if OPENING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    } else if let Some(config) = app.config().app.windows.first() {
+        match WebviewWindowBuilder::from_config(app, config).and_then(|builder| {
+            builder
+                .title("Camdok Update")
+                .inner_size(480.0, 430.0)
+                .min_inner_size(440.0, 380.0)
+                .resizable(false)
+                .maximizable(false)
+                .center()
+                .visible(false)
+                .build()
+        }) {
+            Ok(window) => {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+            Err(error) => eprintln!("camdok-settings: update window: {error}"),
+        }
+    }
+    OPENING.store(false, Ordering::Release);
 }
 
 /// Set while the window is being built. Building runs a message loop of its
@@ -535,6 +574,20 @@ fn main() {
             // The open window checks for updates itself; a background update
             // started meanwhile has nothing to do.
             if !args.iter().any(|arg| arg == UPDATE_ARG) {
+                let was_standalone = app
+                    .state::<PendingUpdate>()
+                    .0
+                    .lock()
+                    .map(|mut guard| std::mem::replace(&mut guard.standalone, false))
+                    .unwrap_or(false);
+                if was_standalone && let Some(window) = app.get_webview_window("main") {
+                    let _ = window.set_resizable(true);
+                    let _ = window.set_maximizable(true);
+                    let _ = window.set_min_size(Some(tauri::LogicalSize::new(680.0, 480.0)));
+                    let _ = window.set_size(tauri::LogicalSize::new(897.0, 644.0));
+                    let _ = window.center();
+                    let _ = app.emit("show-settings", ());
+                }
                 let weather = args.iter().any(|arg| arg == navigation::WEATHER_ARG);
                 if weather {
                     app.state::<navigation::Navigation>().request_weather();
@@ -582,7 +635,9 @@ fn main() {
             pick_menu_icon,
             menu_icon_preview,
             check_update,
+            pending_update,
             install_update,
+            skip_update,
             open_release_notes,
             open_repository,
             diagnostics::diagnostics,

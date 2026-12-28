@@ -14,10 +14,11 @@ use windows::{
 
 const CAMDOK_KEY: PCWSTR = w!(r"Software\Camdok");
 const LAST_CHECK: PCWSTR = w!("LastUpdateCheck");
+const SKIPPED_VERSION: PCWSTR = w!("SkippedUpdateVersion");
 
-/// Off until we have signed releases of our own. Otherwise it would pull
-/// Muelle's installer over this one.
-pub const ENABLED: bool = false;
+/// Checks GitHub Releases (`nocternuss/camdok`) for newer signed/verified
+/// installers and offers a one-click in-app update dialog.
+pub const ENABLED: bool = true;
 
 /// How long until the next look is due, `every` after the last one: zero if
 /// it is due now, or if Camdok never looked.
@@ -77,6 +78,83 @@ fn last_check() -> Option<u64> {
     }
     .is_ok()
     .then_some(value)
+}
+
+/// Returns the version the user chose to skip, if any.
+#[must_use]
+pub fn skipped_version() -> Option<String> {
+    use windows::Win32::System::Registry::RRF_RT_REG_SZ;
+    let mut size = 0u32;
+    // SAFETY: Querying required byte length with a null output buffer.
+    unsafe {
+        if RegGetValueW(
+            HKEY_CURRENT_USER,
+            CAMDOK_KEY,
+            SKIPPED_VERSION,
+            RRF_RT_REG_SZ,
+            None,
+            None,
+            Some(&mut size),
+        )
+        .is_err()
+            || size < 2
+            || size > 256
+        {
+            return None;
+        }
+        let mut buf = vec![0u16; (size as usize).div_ceil(2)];
+        if RegGetValueW(
+            HKEY_CURRENT_USER,
+            CAMDOK_KEY,
+            SKIPPED_VERSION,
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+        .is_err()
+        {
+            return None;
+        }
+        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        let text = String::from_utf16_lossy(&buf[..end]).trim().to_owned();
+        (!text.is_empty()).then_some(text)
+    }
+}
+
+/// Remembers a version the user explicitly chose to skip so background prompts
+/// stay quiet until a newer version ships.
+pub fn skip_version(version: &str) {
+    use windows::Win32::System::Registry::REG_SZ;
+    let trimmed = version.trim();
+    if trimmed.is_empty() || trimmed.len() > 64 {
+        return;
+    }
+    let wide: Vec<u16> = trimmed.encode_utf16().chain(std::iter::once(0)).collect();
+    let bytes =
+        // SAFETY: Reinterprets a valid `Vec<u16>` as its exact byte slice.
+        unsafe { std::slice::from_raw_parts(wide.as_ptr().cast::<u8>(), wide.len() * 2) };
+    let mut key = HKEY::default();
+    // SAFETY: Key is closed before returning; `bytes` lives through the call.
+    unsafe {
+        if RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            CAMDOK_KEY,
+            None,
+            None,
+            REG_OPTION_NON_VOLATILE,
+            KEY_SET_VALUE,
+            None,
+            &mut key,
+            None,
+        )
+        .is_err()
+        {
+            return;
+        }
+        let _ = RegSetValueExW(key, SKIPPED_VERSION, None, REG_SZ, Some(bytes));
+        let _ = RegCloseKey(key);
+    }
 }
 
 fn now_seconds() -> u64 {

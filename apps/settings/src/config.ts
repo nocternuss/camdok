@@ -485,3 +485,29 @@ export const clearSearchHistory = () => invoke<void>("clear_search_history");
 export interface DockUsage { processes: number; bytes: number }
 export const loadDockUsage = () => invoke<DockUsage>("dock_usage");
 export const initialSection = () => invoke<string | null>("initial_section");
+
+export interface ReleaseUpdate {
+  version: string;
+  currentVersion: string;
+  notes: string;
+  releaseUrl: string;
+  downloadUrl: string;
+  size: number;
+  sha256: string | null;
+}
+export interface PendingUpdateView {
+  update: ReleaseUpdate;
+  standalone: boolean;
+}
+export interface UpdateProgress {
+  stage: "downloading" | "verifying" | "installing";
+  downloaded: number;
+  total: number | null;
+  bytesPerSec: number;
+}
+export const loadPendingUpdate = () =>
+  invoke<PendingUpdateView | null>("pending_update").catch(() => null);
+export const checkUpdate = () => invoke<ReleaseUpdate | null>("check_update");
+export const installUpdate = () => invoke<void>("install_update");
+export const skipUpdate = (version: string) => invoke<void>("skip_update", { version });
+export const openReleaseNotes = (url: string) => invoke<void>("open_release_notes", { url });

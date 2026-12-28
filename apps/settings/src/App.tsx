@@ -30,6 +30,10 @@ import {
   MAX_MAGNIFIED_SIZE,
   type IconProblem,
   type MenuBarIcon,
+  type PendingUpdateView,
+  type ReleaseUpdate,
+  checkUpdate,
+  loadPendingUpdate,
   menuIconPreview,
   pickMenuIcon,
   defaultConfig,
@@ -57,6 +61,7 @@ import {
 import { type SectionId, SectionIcon } from "./icons";
 import { SearchSection } from "./SearchSection";
 import { Overview } from "./Overview";
+import { UpdateDialog } from "./UpdateDialog";
 import { WallpaperGallery } from "./WallpaperGallery";
 import { WeatherSettings } from "./WeatherSettings";
 import { type Texts, LANGUAGE_OPTIONS, resolveLanguage, textsFor } from "./i18n";
@@ -82,6 +87,10 @@ export function App() {
   const [importText, setImportText] = useState("");
   const [importState, setImportState] = useState<"" | "done" | "empty" | "invalid" | "error">("");
   const [wallpaper, setWallpaper] = useState<string | null>(null);
+  const [availableUpdate, setAvailableUpdate] = useState<ReleaseUpdate | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [standaloneUpdate, setStandaloneUpdate] = useState(false);
+  const [updateCheckState, setUpdateCheckState] = useState<"" | "checking" | "upToDate" | "error">("");
   const wallpaperRevision = useRef(0);
   const pending = useRef<Partial<Config> | null>(null);
   const writes = useRef(Promise.resolve(true));
@@ -156,6 +165,22 @@ export function App() {
     };
     initialSection().then(openSection).catch(() => { });
     const shown = listen<string>("show-section", ({ payload }) => openSection(payload));
+    loadPendingUpdate().then((pendingView) => {
+      if (!alive || !pendingView) return;
+      setAvailableUpdate(pendingView.update);
+      setStandaloneUpdate(pendingView.standalone);
+      setUpdateModalOpen(true);
+    }).catch(() => { });
+    const updateFound = listen<PendingUpdateView>("update-available", ({ payload }) => {
+      if (!alive) return;
+      setAvailableUpdate(payload.update);
+      setStandaloneUpdate(payload.standalone);
+      setUpdateModalOpen(true);
+    });
+    const showSettings = listen("show-settings", () => {
+      if (!alive) return;
+      setStandaloneUpdate(false);
+    });
     getVersion()
       .then((current) => alive && setVersion(current))
       .catch(logError("version"));
@@ -200,6 +225,8 @@ export function App() {
       window.clearTimeout(timer.current);
       window.clearTimeout(resetTimer.current);
       shown.then((unlisten) => unlisten()).catch(() => { });
+      updateFound.then((unlisten) => unlisten()).catch(() => { });
+      showSettings.then((unlisten) => unlisten()).catch(() => { });
       navigation.then((unlisten) => unlisten()).catch(() => { });
       close.then((unlisten) => unlisten()).catch(() => { });
     };
@@ -316,6 +343,35 @@ export function App() {
   if (!config) return <div className="window" />;
   const language = resolveLanguage(config.language, config.language === "auto" ? navigator.language : "");
   const t = textsFor(language);
+  const checkForUpdatesNow = () => {
+    if (updateCheckState === "checking") return;
+    setUpdateCheckState("checking");
+    checkUpdate()
+      .then((found) => {
+        if (found) {
+          setAvailableUpdate(found);
+          setUpdateModalOpen(true);
+          setUpdateCheckState("");
+        } else {
+          setUpdateCheckState("upToDate");
+        }
+      })
+      .catch(() => setUpdateCheckState("error"));
+  };
+  if (standaloneUpdate && availableUpdate) {
+    return (
+      <UpdateDialog
+        update={availableUpdate}
+        t={t}
+        standalone
+        onClose={() => {
+          setUpdateModalOpen(false);
+          setStandaloneUpdate(false);
+          getCurrentWindow().close().catch(() => { });
+        }}
+      />
+    );
+  }
   const durationFormat = new Intl.NumberFormat(config.language === "auto" ? navigator.language : config.language);
   const chooseFolder = () => {
     pickFolder(config.shortcutsFolder)
@@ -1521,6 +1577,49 @@ export function App() {
                 </Row>
               </Card>
               <Card>
+                <Row
+                  icon={<SettingIcon name="start" />}
+                  label={t.updateCheckTitle}
+                  hint={
+                    availableUpdate
+                      ? t.updateAvailableTitle.replace("{version}", `v${availableUpdate.version}`)
+                      : updateCheckState === "checking"
+                        ? t.updateChecking
+                        : updateCheckState === "upToDate"
+                          ? t.updateUpToDate.replace("{version}", version ? `v${version}` : "")
+                          : updateCheckState === "error"
+                            ? t.updateCheckFailed
+                            : t.updateCheckHint
+                  }
+                >
+                  <button
+                    type="button"
+                    className={availableUpdate ? "push push-primary" : "push"}
+                    disabled={updateCheckState === "checking"}
+                    onClick={() => {
+                      if (availableUpdate) {
+                        setUpdateModalOpen(true);
+                      } else {
+                        checkForUpdatesNow();
+                      }
+                    }}
+                  >
+                    {availableUpdate
+                      ? t.updateNow
+                      : updateCheckState === "checking"
+                        ? t.updateChecking
+                        : t.updateCheckButton}
+                  </button>
+                </Row>
+                <Row label={t.updateAutoCheck} hint={t.updateAutoCheckHint}>
+                  <Toggle
+                    label={t.updateAutoCheck}
+                    checked={config.checkUpdates ?? true}
+                    onChange={(checkUpdates) => update({ checkUpdates })}
+                  />
+                </Row>
+              </Card>
+              <Card>
                 <Row icon={<SettingIcon name="reset" />} label={t.reset} hint={confirmingReset ? t.resetConfirmHint : t.resetHint}>
                   <button
                     type="button"
@@ -1587,6 +1686,13 @@ export function App() {
           ) : null}
         </div>
       </main>
+      {updateModalOpen && availableUpdate ? (
+        <UpdateDialog
+          update={availableUpdate}
+          t={t}
+          onClose={() => setUpdateModalOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

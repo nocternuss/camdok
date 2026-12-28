@@ -116,6 +116,8 @@ function fixture(section = "menubar", config = {}, save = async () => { }, galle
           case "wallpaper_selection": return typeof galleryNative.selection === "function" ? galleryNative.selection() : galleryNative.selection ?? null;
           case "apply_wallpaper": wallpaperCalls.push({ ...args }); return galleryNative.apply?.(args.id);
           case "list_video_wallpapers": return [];
+          case "pending_update": return null;
+          case "check_update": return null;
           case "wallpaper_slideshow": return typeof galleryNative.slideshow === "function" ? galleryNative.slideshow() : galleryNative.slideshow ?? { enabled: false, intervalMinutes: 4 };
           case "set_wallpaper_slideshow": {
             const { progress, ...request } = args;

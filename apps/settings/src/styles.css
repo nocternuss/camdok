@@ -3059,3 +3059,393 @@ input.tint-swatch::-webkit-color-swatch {
   border: 0;
   opacity: 0;
 }
+
+/* Monochrome black / gray / white frosted-glass software update modal */
+.update-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(5, 6, 8, 0.64);
+  backdrop-filter: blur(12px);
+}
+
+.update-standalone-root {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  background: rgba(9, 10, 13, 0.88);
+}
+
+.update-shell {
+  width: 100%;
+  max-width: 448px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 24px 24px;
+  border-radius: 16px;
+  color: #f5f5f7;
+  background:
+    radial-gradient(ellipse 90% 55% at 50% -15%, rgba(255, 255, 255, 0.09), transparent 65%),
+    linear-gradient(180deg, rgba(22, 24, 29, 0.94) 0%, rgba(11, 12, 16, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 24px 64px rgba(0, 0, 0, 0.58);
+}
+
+.update-shell.standalone {
+  max-width: none;
+  height: 100%;
+  border-radius: 0;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.update-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+}
+
+.update-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.update-close {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.update-close:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.update-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.update-badge {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: #f5f5f7;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.update-badge.active {
+  color: #090a0d;
+  background: linear-gradient(180deg, #ffffff 0%, #d8dbe2 100%);
+  border-color: rgba(255, 255, 255, 0.9);
+}
+
+.update-heading {
+  min-width: 0;
+}
+
+.update-heading h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: #ffffff;
+}
+
+.update-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.update-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.update-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+}
+
+.update-pill.muted {
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.update-arrow {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.update-notes-link {
+  margin-inline-start: auto;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.72);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.update-notes-link:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.update-notes {
+  flex: 1 1 auto;
+  min-height: 92px;
+  max-height: 168px;
+  overflow-y: auto;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.update-notes ul {
+  margin: 0;
+  padding-inline-start: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.update-notes li {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.update-progress-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.update-progress-card.error {
+  border-color: rgba(255, 110, 110, 0.35);
+  background: rgba(255, 90, 90, 0.08);
+}
+
+.update-error-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.update-error-detail {
+  margin: 0;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.72);
+  word-break: break-word;
+}
+
+.update-steps {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.update-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.42);
+  transition: color 180ms ease;
+}
+
+.update-step-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  transition: background 180ms ease, box-shadow 180ms ease;
+}
+
+.update-step.current {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.update-step.current .update-step-dot {
+  background: #ffffff;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.75);
+}
+
+.update-step.done {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.update-step.done .update-step-dot {
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.update-percent-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.update-percent {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+}
+
+.update-transfer {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.68);
+  text-align: end;
+}
+
+.update-progress-track {
+  height: 8px;
+  width: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.update-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #cfd3dc 0%, #ffffff 100%);
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.35);
+  transition: width 160ms ease-out;
+}
+
+.update-progress-fill.pulse {
+  animation: update-pulse 1.3s ease-in-out infinite;
+}
+
+@keyframes update-pulse {
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 1; }
+}
+
+.update-actions {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.update-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.update-btn-link {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.54);
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 8px;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.update-btn-link:hover {
+  color: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.update-btn-ghost {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.update-btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.update-btn-primary {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #090a0d;
+  background: linear-gradient(180deg, #ffffff 0%, #e4e6ec 100%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 16px rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+.update-btn-primary:hover {
+  background: #ffffff;
+  box-shadow: 0 6px 20px rgba(255, 255, 255, 0.28);
+  transform: translateY(-1px);
+}
+
+.update-btn-primary:active {
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-progress-fill.pulse {
+    animation: none;
+  }
+  .update-btn-primary,
+  .update-progress-fill {
+    transition: none;
+  }
+}

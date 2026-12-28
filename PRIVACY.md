@@ -12,4 +12,6 @@ It only goes online for these features, and each one can be turned off in the pa
 | Weather | Open-Meteo, MET Norway as a backup, BigDataCloud for city names | Approximate coordinates or the city you typed |
 | Wallpapers | GitHub | Only the image you pick is downloaded |
 
-Like any website, these services can see your IP address. Update checks are switched off in this version.
+| Updates | GitHub Releases (`nocternuss/camdok`) | Only checks the latest release version and downloads the installer when you confirm |
+
+Like any website, these services can see your IP address. Automatic update checks can be turned off in **Settings → System**.

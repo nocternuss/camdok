@@ -277,11 +277,11 @@ const EDGE_TIMER: usize = 15;
 /// The charger act at most this often, however many times it is plugged.
 const CHARGING_AGAIN: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 const PREVIEW_DWELL_MS: u32 = 420;
-const UPDATE_EVERY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+const UPDATE_EVERY: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
 /// After the dock starts, the look waits this long, so it never slows signing in.
-const UPDATE_AFTER_START: std::time::Duration = std::time::Duration::from_secs(2 * 60);
+const UPDATE_AFTER_START: std::time::Duration = std::time::Duration::from_secs(60);
 /// While a full-screen app (a game, a presentation) is in front, try later.
-const UPDATE_RETRY: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+const UPDATE_RETRY: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 const SWITCHER_TIMER: usize = 9;
 /// Short enough to see every Tab press (a key stays down 50-100 ms).
 const SWITCHER_POLL_MS: u32 = 16;

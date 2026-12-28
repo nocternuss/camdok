@@ -619,10 +619,7 @@ impl App {
     pub(super) fn schedule_update(&self) {
         // SAFETY: Timers on our own window; setting one again replaces it.
         unsafe {
-            if !camdok_shell::updates::ENABLED
-                || !self.config.check_updates
-                || !self.config.auto_update
-            {
+            if !camdok_shell::updates::ENABLED || !self.config.check_updates {
                 let _ = KillTimer(Some(self.input), UPDATE_TIMER);
                 return;
             }
@@ -649,10 +646,7 @@ impl App {
         unsafe {
             let _ = KillTimer(Some(self.input), UPDATE_TIMER);
         }
-        if !camdok_shell::updates::ENABLED
-                || !self.config.check_updates
-                || !self.config.auto_update
-            {
+        if !camdok_shell::updates::ENABLED || !self.config.check_updates {
             return;
         }
         // Installing restarts the dock: not in the middle of a game.
