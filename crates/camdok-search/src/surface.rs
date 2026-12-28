@@ -287,6 +287,17 @@ impl Surface {
         }
     }
 
+    /// Empties all drawing surfaces and flushes Direct2D/DXGI caches before
+    /// the surface is dropped while hidden.
+    pub fn release_layers(&self) {
+        let _ = self.hide_pages();
+        let _ = self.hide_sheet();
+        let _ = self.hide_lift();
+        let _ = self.base.empty();
+        let _ = self.lift.1.empty();
+        self.tidy();
+    }
+
     /// Keeps the picture of the page showing, so another can be drawn beside
     /// it and slid in.
     pub fn turn_page(&self) {

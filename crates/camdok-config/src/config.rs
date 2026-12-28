@@ -349,6 +349,8 @@ pub struct Config {
     /// Folders pinned to the dock's right section that open as macOS-style stacks (issue #176).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pinned_folders: Vec<PinnedFolder>,
+    /// Optional local video file played behind desktop icons (hardware-decoded, auto-paused in fullscreen).
+    pub video_wallpaper: Option<String>,
     /// The search window, opened by its shortcut or the menu bar's button.
     pub search: SearchConfig,
     // Retired switches, whose saved values are ignored: the attention
@@ -708,6 +710,7 @@ impl Default for Config {
             menu_bar_appearance: None,
             shortcuts_folder: None,
             pinned_folders: Vec::new(),
+            video_wallpaper: None,
             search: SearchConfig::default(),
         }
     }

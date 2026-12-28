@@ -16,7 +16,7 @@ import {
   rebuildSearchIndex,
   suspendSearchHotkey,
 } from "./config";
-import { Card, Row, Select, Slider, SubRow, Toggle, VisualChoices } from "./controls";
+import { Advanced, Card, Row, Select, Slider, SubRow, Toggle, VisualChoices } from "./controls";
 import { LaunchShapePreview, LaunchStylePreview } from "./visuals";
 import type { Texts } from "./i18n";
 
@@ -351,95 +351,97 @@ export function SearchSection({ t, search, onChange, flush }: SearchSectionProps
                 onChange={(corners) => onChange({ corners })} />
             </Row>
           </Card>
-          <Card title={t.searchGroupWindow}>
-            {toggle("keepQuery", t.searchKeepQuery)}
-            {toggle("closeOnBlur", t.searchCloseOnBlur)}
-            <Row label={t.searchWidth}>
-              <Slider label={t.searchWidth} value={search.width} {...SEARCH_LIMITS.width}
-                onChange={(width) => onChange({ width })} />
-            </Row>
-            <Row label={t.searchPosition}>
-              <Slider label={t.searchPosition} value={search.position} {...SEARCH_LIMITS.position} unit="%"
-                onChange={(position) => onChange({ position })} />
-            </Row>
-            <Row label={t.searchRows}>
-              <Slider label={t.searchRows} value={search.maxRows} {...SEARCH_LIMITS.maxRows} unit=""
-                onChange={(maxRows) => onChange({ maxRows })} />
-            </Row>
-            {toggle("compact", t.searchCompact)}
-            {toggle("headers", t.searchHeaders)}
-            <p className="card-note row-hint">{t.searchWindowHint}</p>
-          </Card>
-          <Card title={t.searchGroupResults}>
-            {toggle("showApps", t.searchShowApps)}
-            {toggle("showSystemSettings", t.searchShowSystemSettings)}
-            {toggle("showFolders", t.searchShowFolders)}
-            {toggle("showFiles", t.searchShowFiles)}
-            {toggle("showContents", t.searchShowContents, t.searchShowContentsHint)}
-            <SubRow label={t.searchContentResults} open={search.showContents}>
-              <Slider label={t.searchContentResults} value={search.contentResults}
-                {...SEARCH_LIMITS.contentResults} unit=""
-                onChange={(contentResults) => onChange({ contentResults })} />
-            </SubRow>
-            {toggle("showDefinitions", t.searchShowDefinitions,
-              status?.dictionary === false ? t.searchDictionaryMissing : undefined)}
-            {toggle("showCalculator", t.searchShowCalculator)}
-            {toggle("showAddresses", t.searchShowAddresses)}
-            {toggle("showWebSearch", t.searchShowWeb)}
-            {toggle("learn", t.searchLearn)}
-            <Row label={t.searchHistory} hint={cleared ? t.searchHistoryCleared : undefined}>
-              <button type="button" className="push"
-                onClick={() => run(() => clearSearchHistory().then(() => setCleared(true)))}>
-                {t.searchHistoryClear}
-              </button>
-            </Row>
-          </Card>
-          <Card title={t.searchGroupFiles}>
-            {standard.map(([key, label]) => (
-              <Row label={label} key={key}>
-                <Toggle label={label} checked={search.standardFolders[key]}
-                  onChange={(on) => onChange({ standardFolders: { ...search.standardFolders, [key]: on } })} />
+          <Advanced label={t.advancedSettings}>
+            <Card title={t.searchGroupWindow}>
+              {toggle("keepQuery", t.searchKeepQuery)}
+              {toggle("closeOnBlur", t.searchCloseOnBlur)}
+              <Row label={t.searchWidth}>
+                <Slider label={t.searchWidth} value={search.width} {...SEARCH_LIMITS.width}
+                  onChange={(width) => onChange({ width })} />
               </Row>
-            ))}
-            {folderList("folders", t.searchFolders)}
-            {folderList("excludedFolders", t.searchExcluded)}
-            {toggle("hiddenFiles", t.searchHiddenFiles)}
-            <Row label={t.searchRefresh}>
-              <Select
-                label={t.searchRefresh}
-                value={String(search.refreshMinutes)}
-                // A value written by hand stays listed.
-                options={[...new Set([...REFRESH_MINUTES, search.refreshMinutes])]
-                  .sort((a, b) => a - b)
-                  .map((minutes) => ({ value: String(minutes), label: t.searchMinutes.replace("{minutes}", String(minutes)) }))}
-                onChange={(minutes) => onChange({ refreshMinutes: Number(minutes) })}
-              />
-            </Row>
-            <Row label={t.searchRebuild}>
-              <button type="button" className="push" onClick={() => run(rebuildSearchIndex)}>
-                {t.searchRebuildAction}
-              </button>
-            </Row>
-          </Card>
-          <Card title={t.searchGroupWeb}>
-            <Row label={t.searchEngine}>
-              <Select<SearchEngine>
-                label={t.searchEngine}
-                value={search.engine}
-                options={[...ENGINES, { value: "custom", label: t.searchEngineCustom }]}
-                onChange={(engine) => onChange({ engine })}
-              />
-            </Row>
-            {search.engine === "custom" ? (
-              <AddressField t={t} saved={search.customSearch}
-                onSave={(customSearch) => onChange({ customSearch })} />
-            ) : null}
-            {toggle("keywordsEnabled", t.searchKeywords, t.searchKeywordsHint)}
-            {search.keywordsEnabled ? (
-              <KeywordList t={t} keywords={search.keywords}
-                onChange={(keywords) => onChange({ keywords })} />
-            ) : null}
-          </Card>
+              <Row label={t.searchPosition}>
+                <Slider label={t.searchPosition} value={search.position} {...SEARCH_LIMITS.position} unit="%"
+                  onChange={(position) => onChange({ position })} />
+              </Row>
+              <Row label={t.searchRows}>
+                <Slider label={t.searchRows} value={search.maxRows} {...SEARCH_LIMITS.maxRows} unit=""
+                  onChange={(maxRows) => onChange({ maxRows })} />
+              </Row>
+              {toggle("compact", t.searchCompact)}
+              {toggle("headers", t.searchHeaders)}
+              <p className="card-note row-hint">{t.searchWindowHint}</p>
+            </Card>
+            <Card title={t.searchGroupResults}>
+              {toggle("showApps", t.searchShowApps)}
+              {toggle("showSystemSettings", t.searchShowSystemSettings)}
+              {toggle("showFolders", t.searchShowFolders)}
+              {toggle("showFiles", t.searchShowFiles)}
+              {toggle("showContents", t.searchShowContents, t.searchShowContentsHint)}
+              <SubRow label={t.searchContentResults} open={search.showContents}>
+                <Slider label={t.searchContentResults} value={search.contentResults}
+                  {...SEARCH_LIMITS.contentResults} unit=""
+                  onChange={(contentResults) => onChange({ contentResults })} />
+              </SubRow>
+              {toggle("showDefinitions", t.searchShowDefinitions,
+                status?.dictionary === false ? t.searchDictionaryMissing : undefined)}
+              {toggle("showCalculator", t.searchShowCalculator)}
+              {toggle("showAddresses", t.searchShowAddresses)}
+              {toggle("showWebSearch", t.searchShowWeb)}
+              {toggle("learn", t.searchLearn)}
+              <Row label={t.searchHistory} hint={cleared ? t.searchHistoryCleared : undefined}>
+                <button type="button" className="push"
+                  onClick={() => run(() => clearSearchHistory().then(() => setCleared(true)))}>
+                  {t.searchHistoryClear}
+                </button>
+              </Row>
+            </Card>
+            <Card title={t.searchGroupFiles}>
+              {standard.map(([key, label]) => (
+                <Row label={label} key={key}>
+                  <Toggle label={label} checked={search.standardFolders[key]}
+                    onChange={(on) => onChange({ standardFolders: { ...search.standardFolders, [key]: on } })} />
+                </Row>
+              ))}
+              {folderList("folders", t.searchFolders)}
+              {folderList("excludedFolders", t.searchExcluded)}
+              {toggle("hiddenFiles", t.searchHiddenFiles)}
+              <Row label={t.searchRefresh}>
+                <Select
+                  label={t.searchRefresh}
+                  value={String(search.refreshMinutes)}
+                  // A value written by hand stays listed.
+                  options={[...new Set([...REFRESH_MINUTES, search.refreshMinutes])]
+                    .sort((a, b) => a - b)
+                    .map((minutes) => ({ value: String(minutes), label: t.searchMinutes.replace("{minutes}", String(minutes)) }))}
+                  onChange={(minutes) => onChange({ refreshMinutes: Number(minutes) })}
+                />
+              </Row>
+              <Row label={t.searchRebuild}>
+                <button type="button" className="push" onClick={() => run(rebuildSearchIndex)}>
+                  {t.searchRebuildAction}
+                </button>
+              </Row>
+            </Card>
+            <Card title={t.searchGroupWeb}>
+              <Row label={t.searchEngine}>
+                <Select<SearchEngine>
+                  label={t.searchEngine}
+                  value={search.engine}
+                  options={[...ENGINES, { value: "custom", label: t.searchEngineCustom }]}
+                  onChange={(engine) => onChange({ engine })}
+                />
+              </Row>
+              {search.engine === "custom" ? (
+                <AddressField t={t} saved={search.customSearch}
+                  onSave={(customSearch) => onChange({ customSearch })} />
+              ) : null}
+              {toggle("keywordsEnabled", t.searchKeywords, t.searchKeywordsHint)}
+              {search.keywordsEnabled ? (
+                <KeywordList t={t} keywords={search.keywords}
+                  onChange={(keywords) => onChange({ keywords })} />
+              ) : null}
+            </Card>
+          </Advanced>
         </>
       ) : null}
     </>

@@ -50,6 +50,7 @@ mod thumbnails;
 use camdok_shell::tiles;
 mod tray;
 mod usage;
+mod video_wallpaper;
 mod weather;
 mod window_buttons;
 

@@ -364,6 +364,15 @@ pub fn pick_image(owner: isize, images: &str) -> Option<String> {
     pick_with(owner, None, Pick::Image { images })
 }
 
+/// Asks for a video file with the standard Windows dialog; `None` if the user
+/// cancels. `videos` names its file type.
+///
+/// Initializes COM on the calling thread for the duration of the call.
+#[must_use]
+pub fn pick_video(owner: isize, videos: &str) -> Option<String> {
+    pick_with(owner, None, Pick::Video { videos })
+}
+
 /// What the standard dialog asks for.
 #[derive(Clone, Copy)]
 enum Pick<'a> {
@@ -375,6 +384,9 @@ enum Pick<'a> {
     },
     Image {
         images: &'a str,
+    },
+    Video {
+        videos: &'a str,
     },
 }
 
@@ -399,7 +411,7 @@ fn start_folder(initial: &str, kind: Pick<'_>) -> Option<String> {
             .filter(|parent| parent.is_absolute())
             .map(|parent| parent.to_string_lossy().into_owned()),
         // Opens wherever Windows last picked one.
-        Pick::Image { .. } => None,
+        Pick::Image { .. } | Pick::Video { .. } => None,
     }
 }
 
@@ -437,6 +449,14 @@ fn pick_in_apartment(
                 dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
                     pszName: PCWSTR(images.as_ptr()),
                     pszSpec: w!("*.png;*.ico;*.jpg;*.jpeg;*.bmp"),
+                }])?;
+            }
+            Pick::Video { videos } => {
+                dialog.SetOptions(options | FOS_FILEMUSTEXIST)?;
+                let videos = HSTRING::from(videos);
+                dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+                    pszName: PCWSTR(videos.as_ptr()),
+                    pszSpec: w!("*.mp4;*.webm;*.mov;*.mkv;*.wmv;*.m4v"),
                 }])?;
             }
         }

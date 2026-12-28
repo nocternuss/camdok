@@ -42,13 +42,13 @@ pub struct Entry {
     /// Replaces the usual second line.
     note: Option<Box<str>>,
     /// Lowercased name.
-    lower: String,
+    lower: Box<str>,
     /// Lowercased name with word boundaries (including camel case) as spaces.
-    words: String,
+    words: Box<str>,
     /// `words` with spaces stripped, for separator-insensitive prefix checks.
-    compact: String,
+    compact: Box<str>,
     /// First character of each word in `words`, for initialism matching ("vsc").
-    initials: String,
+    initials: Box<str>,
     /// Precomputed path-depth penalty for files and folders.
     depth_penalty: i32,
     /// Cached check for `"uninstall"` in `lower`.
@@ -59,10 +59,18 @@ impl Entry {
     pub fn new(kind: Kind, name: impl Into<String>, target: impl Into<String>) -> Self {
         let name = name.into();
         let target = target.into();
-        let lower = name.to_lowercase();
-        let words = split_words(&name);
-        let compact: String = words.chars().filter(|&c| c != ' ').collect();
-        let initials: String = words.split(' ').filter_map(|w| w.chars().next()).collect();
+        let lower = name.to_lowercase().into_boxed_str();
+        let words = split_words(&name).into_boxed_str();
+        let compact = words
+            .chars()
+            .filter(|&c| c != ' ')
+            .collect::<String>()
+            .into_boxed_str();
+        let initials = words
+            .split(' ')
+            .filter_map(|w| w.chars().next())
+            .collect::<String>()
+            .into_boxed_str();
         let depth_penalty = if matches!(kind, Kind::File | Kind::Folder) {
             target.bytes().filter(|&b| b == b'\\').count().min(20) as i32 * 4
         } else {
@@ -180,7 +188,7 @@ impl<'a> PreparedQuery<'a> {
 /// How well `q` (already lowercased and trimmed) matches the entry's name.
 fn match_score(q: &PreparedQuery<'_>, entry: &Entry) -> Option<i32> {
     let query = q.query;
-    let name = entry.lower.as_str();
+    let name: &str = &entry.lower;
     if name == query {
         return Some(1000);
     }

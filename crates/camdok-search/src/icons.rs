@@ -1,10 +1,7 @@
-//! Loads icons on a background thread, as the dock loads its own: what was
-//! saved last time at once, and once all are there, whatever has changed.
+//! Loads icons on a background thread, reading cached bitmaps from disk first
+//! so Explorer shell extensions stay unloaded unless an icon is not cached yet.
 
-use std::collections::{HashSet, VecDeque};
-use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::time::Duration;
+use std::sync::mpsc::{Receiver, Sender, channel};
 
 use camdok_shell::icon_cache::{AppVisual, IconCache};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
@@ -16,11 +13,6 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 const ICON_PIXELS: u32 = 64;
 /// What Windows gives without a frame for an app that has only a small icon.
 const SMALL_PIXELS: u32 = 48;
-
-/// Saved icons are checked once nothing has been asked for this long, so that
-/// it never slows the launcher's opening.
-const SETTLED: Duration = Duration::from_millis(1500);
-const BETWEEN: Duration = Duration::from_millis(5);
 
 pub struct Icon {
     pub width: u32,
@@ -77,44 +69,10 @@ pub fn spawn(window: HWND, message: u32) -> (Sender<String>, Receiver<Loaded>) {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         }
         let cache = IconCache::default();
-        // Shown as saved, each with a mark of what that was.
-        let mut unchecked: VecDeque<(String, u64)> = VecDeque::new();
-        // Asked for again, they are not checked a second time.
-        let mut checked = HashSet::new();
-        let trusted = std::env::args_os().any(|argument| argument == crate::RENEWED);
-        let mut patience = SETTLED;
-        loop {
-            let asked = if unchecked.is_empty() {
-                incoming.recv().map_err(|_| RecvTimeoutError::Disconnected)
-            } else {
-                incoming.recv_timeout(patience)
-            };
-            let (target, icon) = match asked {
-                Ok(target) => {
-                    patience = SETTLED;
-                    let icon = match load(&cache, &target, true) {
-                        Some(icon) => {
-                            if !trusted && checked.insert(target.clone()) {
-                                unchecked.push_back((target.clone(), mark(&icon)));
-                            }
-                            Some(icon)
-                        }
-                        None => load(&cache, &target, false),
-                    };
-                    (target, icon)
-                }
-                Err(RecvTimeoutError::Timeout) => {
-                    patience = BETWEEN;
-                    let Some((target, before)) = unchecked.pop_front() else {
-                        continue;
-                    };
-                    match load(&cache, &target, false) {
-                        Some(icon) if mark(&icon) != before => (target, Some(icon)),
-                        _ => continue,
-                    }
-                }
-                Err(RecvTimeoutError::Disconnected) => break,
-            };
+        while let Ok(target) = incoming.recv() {
+            // Trust the disk cache when present; only ask Windows Shell COM for
+            // uncached targets so Explorer shell extensions do not inflate RAM.
+            let icon = load(&cache, &target, true).or_else(|| load(&cache, &target, false));
             if outgoing.send(Loaded { target, icon }).is_err() {
                 break;
             }
@@ -124,12 +82,6 @@ pub fn spawn(window: HWND, message: u32) -> (Sender<String>, Receiver<Loaded>) {
         }
     });
     (requests, results)
-}
-
-fn mark(icon: &Icon) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    icon.pixels.hash(&mut hasher);
-    hasher.finish()
 }
 
 /// The icon for `key`; with `saved`, only as it was kept on disk.

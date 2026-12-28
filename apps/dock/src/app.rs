@@ -221,7 +221,7 @@ const SYNC_DELAY_MS: u32 = 40;
 /// Minimized windows whose snapshot is kept to fly them back out of the dock.
 /// Each costs a quarter of the window's pixels; older ones restore without
 /// the genie.
-const MAX_SNAPSHOTS: usize = 8;
+const MAX_SNAPSHOTS: usize = 4;
 /// After Explorer restarts or the system resumes, the new taskbar needs time
 /// to apply its initial state before it can be taken over again.
 const TASKBAR_TIMER: usize = 3;

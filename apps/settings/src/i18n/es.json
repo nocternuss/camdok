@@ -358,7 +358,20 @@
   "wallpaperApplying": "Preparando fondo…",
   "wallpaperApplied": "Fondo aplicado.",
   "wallpaperApplyError": "No se pudo descargar o aplicar el fondo. Inténtalo de nuevo.",
-  "wallpaperNames": ["Obsidian", "Graphite", "Onyx", "Basalt", "Carbon", "Ember", "Tide", "Amber", "Aurora", "Garnet", "Slate", "Midnight"],
+  "wallpaperNames": [
+    "Obsidian",
+    "Graphite",
+    "Onyx",
+    "Basalt",
+    "Carbon",
+    "Ember",
+    "Tide",
+    "Amber",
+    "Aurora",
+    "Garnet",
+    "Slate",
+    "Midnight"
+  ],
   "search": "Búsqueda",
   "menuBarLook": "Iconos y reloj",
   "menuBarExtras": "Botones y menús",
@@ -488,5 +501,15 @@
   "launchNamesHint": "Si se desactiva, solo se ve el nombre de la app que señalas.",
   "dockLabels": "Nombres de las apps en el Dock",
   "dockLabelsHint": "Muestra el nombre de una app al señalar su icono.",
-  "searchBackgroundDim": "Atenuación"
+  "searchBackgroundDim": "Atenuación",
+  "advancedSettings": "Ajustes avanzados",
+  "videoWallpaperTitle": "Video wallpaper library",
+  "videoWallpaperHint": "Hardware-decoded MP4/WebM wallpaper behind desktop icons. Pauses automatically in fullscreen games and uses 0 MB when off.",
+  "videoWallpaperAdd": "Add video…",
+  "videoWallpaperStop": "Stop video",
+  "videoWallpaperRemove": "Remove",
+  "videoWallpaperEmpty": "No videos added yet. Add MP4, WebM, MOV or MKV files to build your library.",
+  "videoWallpaperFilter": "Video files",
+  "videoWallpaperError": "Could not add this video. Use MP4, WebM, MOV, MKV or WMV up to 512 MB.",
+  "videoWallpaperActive": "Playing"
 }

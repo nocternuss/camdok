@@ -115,6 +115,7 @@ function fixture(section = "menubar", config = {}, save = async () => { }, galle
           case "pick_menu_icon": iconPicks.push({ ...args }); if (galleryNative.iconProblem) throw galleryNative.iconProblem; return galleryNative.icon ?? null;
           case "wallpaper_selection": return typeof galleryNative.selection === "function" ? galleryNative.selection() : galleryNative.selection ?? null;
           case "apply_wallpaper": wallpaperCalls.push({ ...args }); return galleryNative.apply?.(args.id);
+          case "list_video_wallpapers": return [];
           case "wallpaper_slideshow": return typeof galleryNative.slideshow === "function" ? galleryNative.slideshow() : galleryNative.slideshow ?? { enabled: false, intervalMinutes: 4 };
           case "set_wallpaper_slideshow": {
             const { progress, ...request } = args;
@@ -566,8 +567,9 @@ test("retired Windows status-item overrides expose no controls and create no sav
         menuBarWidgets: old, menuBarBatteryPercent: old, menuBarIconAnimation: old, menuBarIslandShadow: old
       });
       assert.deepEqual([...elements(island.body())].filter((node) => "checked" in node.props).map((node) => node.props.label),
-        [texts[language].islandShow, texts[language].menuBarIslandAiNotices, texts[language].menuBarShelf, texts[language].menuBarUsageSeparate, texts[language].islandHoverExpand,
-        texts[language].musicVisualizer, texts[language].menuBarNotchPanel, texts[language].menuBarNotchOnly, texts[language].menuBarNotchInGames, texts[language].menuBarNotchCompact, texts[language].menuBarIslandMerged, texts[language].menuBarIslandCoverTint, texts[language].menuBarIslandDarkPopups, texts[language].menuBarUsagePercent, texts[language].menuBarUsageWeekly, texts[language].menuBarUsageManualSpacing, ...NOTCH_TABS.map((key) => texts[language][key])]);
+        [texts[language].islandShow, texts[language].menuBarNotchPanel, texts[language].menuBarNotchOnly, texts[language].menuBarNotchInGames, texts[language].menuBarNotchCompact, texts[language].islandHoverExpand,
+        texts[language].menuBarIslandAiNotices, texts[language].menuBarShelf, texts[language].menuBarUsageSeparate, texts[language].musicVisualizer,
+        texts[language].menuBarIslandMerged, texts[language].menuBarIslandCoverTint, texts[language].menuBarIslandDarkPopups, texts[language].menuBarUsagePercent, texts[language].menuBarUsageWeekly, texts[language].menuBarUsageManualSpacing, ...NOTCH_TABS.map((key) => texts[language][key])]);
       view.fire(32);
       await settle();
       assert.deepEqual(view.calls, []);

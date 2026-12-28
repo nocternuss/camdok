@@ -121,6 +121,8 @@ impl Surface {
     }
 
     pub fn hide_sheet(&self) -> Result<()> {
-        self.glass.opening.SetIsVisible(false)
+        self.glass.opening.SetIsVisible(false)?;
+        self.glass.picture.1.empty()?;
+        self.glass.ring.1.empty()
     }
 }

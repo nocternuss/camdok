@@ -792,6 +792,10 @@ impl App {
                 crate::recovery::graphics_error(&error);
                 camdok_shell::log::line(&format!("liberación gráfica del clima: {error:#}"));
             }
+            if let Err(error) = self.gfx.trim_resources() {
+                crate::recovery::graphics_error(&error);
+                camdok_shell::log::line(&format!("liberación gráfica en reposo: {error:#}"));
+            }
             camdok_shell::screen::release_capture_cache();
             power::trim_memory();
         }

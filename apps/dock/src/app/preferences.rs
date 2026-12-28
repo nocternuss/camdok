@@ -316,6 +316,7 @@ impl App {
         }
         self.apply_menu_bar_setting();
         self.sync_edge_light();
+        crate::video_wallpaper::sync(&self.gfx.compositor, self.config.video_wallpaper.as_deref());
         self.watch_win_key();
         self.update_menu_bar_app()?;
         self.calm_windows();
@@ -324,6 +325,7 @@ impl App {
         } else {
             self.refresh()?;
         }
+        self.schedule_trim();
         self.sync_thumbnails();
         if follow_changed || self.config.menu_bar_dim_inactive {
             // Turned on: dims the other displays' bars at once. Turned off:

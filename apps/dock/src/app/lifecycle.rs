@@ -542,9 +542,11 @@ pub fn run() -> Result<()> {
         app.sync_desktop_corner();
         crate::window_buttons::set_enabled(app.config.window_buttons);
         app.sync_edge_light();
+        crate::video_wallpaper::sync(&app.gfx.compositor, app.config.video_wallpaper.as_deref());
         // The day's greeting, or a new version's celebration; and again
         // after an unlock (see `on_session_change`).
         app.arm_welcome();
+        app.schedule_trim();
         let _ = WTSRegisterSessionNotification(input, NOTIFY_FOR_THIS_SESSION);
         APP.set(Some(app));
     }
@@ -558,6 +560,7 @@ pub fn run() -> Result<()> {
     message_loop();
     // Its thread is waited for, and Windows ends it before our own statics go.
     crate::edge_light::set(None);
+    crate::video_wallpaper::stop();
     power_mode::restore_saver();
     camdok_shell::screen::release_capture_cache();
     // The taskbar's overlay calls go back to Explorer.

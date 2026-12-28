@@ -119,19 +119,26 @@ const ICONS_EVERY_MS: u32 = 120;
 /// Starts over once unused for this long after an opening. What Windows' own
 /// drawing and icon libraries took for it, they only give back that way.
 const RENEW_TIMER: usize = 10;
-const RENEW_AFTER_MS: u32 = 60_000;
+const RENEW_AFTER_MS: u32 = 30_000;
 const RAISE_EVERY_MS: u32 = 60;
 const RAISE_TIMES: u32 = 12;
 
 enum IndexUpdate {
     Apps(Vec<Entry>),
-    /// Always the last message of a rebuild, with the request's number.
+    /// Completes an apps-only refresh without touching the file index.
+    AppsOnly(u64),
+    /// Always the last message of a full rebuild, with the request's number.
     Files(u64, Vec<Entry>),
 }
 
 /// Builds the index on its own thread each time it is asked to.
-fn spawn_indexer(window: HWND) -> (Sender<(u64, index::Options)>, Receiver<IndexUpdate>) {
-    let (requests, incoming) = channel::<(u64, index::Options)>();
+fn spawn_indexer(
+    window: HWND,
+) -> (
+    Sender<(u64, index::Options, bool)>,
+    Receiver<IndexUpdate>,
+) {
+    let (requests, incoming) = channel::<(u64, index::Options, bool)>();
     let (outgoing, updates) = channel();
     let window = window.0 as isize;
     std::thread::spawn(move || {
@@ -147,16 +154,23 @@ fn spawn_indexer(window: HWND) -> (Sender<(u64, index::Options)>, Receiver<Index
             sent
         };
         while let Ok(mut request) = incoming.recv() {
-            // Only the newest settings matter.
+            // Only the newest settings matter, but keep a file scan if any queued request asked for it.
+            let mut include_files = request.2;
             while let Ok(newer) = incoming.try_recv() {
+                include_files |= newer.2;
                 request = newer;
             }
             // On failure, keep whatever list of apps we already have.
             if let Ok(apps) = index::apps() {
                 publish(IndexUpdate::Apps(apps));
             }
-            let files = index::files(&request.1);
-            if !publish(IndexUpdate::Files(request.0, files)) {
+            let done = if include_files {
+                let files = index::files(&request.1);
+                publish(IndexUpdate::Files(request.0, files))
+            } else {
+                publish(IndexUpdate::AppsOnly(request.0))
+            };
+            if !done {
                 break;
             }
         }
@@ -239,12 +253,16 @@ struct App {
     files: Vec<Entry>,
     /// The files that matched the last queries typed, searched first.
     narrowing: Narrowing,
-    indexer: Sender<(u64, index::Options)>,
+    indexer: Sender<(u64, index::Options, bool)>,
     index_updates: Receiver<IndexUpdate>,
     index_options: index::Options,
     /// Numbers the latest request to rebuild.
     index_id: u64,
     indexing: bool,
+    /// Whether the in-flight index request already includes files.
+    indexing_files: bool,
+    /// Whether `files` currently holds an indexed file list (dropped while resting).
+    files_indexed: bool,
     indexed_at: Instant,
 
     icon_requests: Sender<String>,
@@ -470,6 +488,8 @@ fn install(window: HWND, config: Config, config_path: PathBuf, dock: u32) -> Res
         index_updates,
         index_id: 0,
         indexing: false,
+        indexing_files: false,
+        files_indexed: false,
         indexed_at: Instant::now(),
         icon_requests,
         icon_results,
@@ -512,7 +532,8 @@ fn install(window: HWND, config: Config, config_path: PathBuf, dock: u32) -> Res
     if app.config.launchpad() {
         app.read_start();
     }
-    app.rebuild_index(true);
+    // Load apps eagerly for instant Launchpad; index files lazily when search opens.
+    app.rebuild_index(true, false);
     app.look.glass = effective_glass(
         app.look.glass,
         app.host_backdrop,
@@ -726,7 +747,7 @@ impl App {
         let options = index::Options::new(&self.config);
         if options != self.index_options {
             self.index_options = options;
-            self.rebuild_index(true);
+            self.rebuild_index(true, self.files_indexed);
         }
         self.look = look(&self.config, self.appearance, self.tiles);
         self.forget_lookups();
@@ -745,11 +766,13 @@ impl App {
         }
     }
 
-    fn rebuild_index(&mut self, even_if_busy: bool) {
-        if even_if_busy || !self.indexing {
+    fn rebuild_index(&mut self, even_if_busy: bool, include_files: bool) {
+        let upgrade = include_files && !self.files_indexed && !self.indexing_files;
+        if even_if_busy || !self.indexing || upgrade {
             self.index_id += 1;
-            let request = (self.index_id, self.index_options.clone());
+            let request = (self.index_id, self.index_options.clone(), include_files);
             self.indexing = self.indexer.send(request).is_ok();
+            self.indexing_files = self.indexing && include_files;
         }
     }
 
@@ -777,11 +800,19 @@ impl App {
                         changed = true;
                     }
                 }
+                IndexUpdate::AppsOnly(id) if id == self.index_id => {
+                    self.indexing = false;
+                    self.indexing_files = false;
+                    self.indexed_at = Instant::now();
+                }
+                IndexUpdate::AppsOnly(_) => {}
                 IndexUpdate::Files(id, files) if id == self.index_id => {
                     changed |= !(files.is_empty() && self.files.is_empty());
                     self.files = files;
+                    self.files_indexed = true;
                     self.narrowing.clear();
                     self.indexing = false;
+                    self.indexing_files = false;
                     self.indexed_at = Instant::now();
                 }
                 // Built with settings that have since changed.
@@ -1057,8 +1088,13 @@ impl App {
     /// Chooses where to appear, on the screen picked in the settings.
     fn prepare_show(&mut self, launcher: bool) -> RECT {
         let age = Duration::from_secs(u64::from(self.config.refresh_minutes) * 60);
-        if std::mem::take(&mut self.apps_changed) || self.indexed_at.elapsed() > age {
-            self.rebuild_index(false);
+        let stale = std::mem::take(&mut self.apps_changed) || self.indexed_at.elapsed() > age;
+        if !launcher {
+            if !self.files_indexed || stale {
+                self.rebuild_index(false, true);
+            }
+        } else if stale {
+            self.rebuild_index(false, false);
         }
         // Windows may have switched between light and dark, or changed its
         // accent colour; the dictionary may have been added since starting.
@@ -1298,6 +1334,12 @@ impl App {
     fn edited(&mut self) -> Action {
         if let Some(launch) = &mut self.launch {
             launch.popup = None;
+        }
+        if !self.files_indexed
+            && !self.field.is_empty()
+            && (self.config.show_files || self.config.show_folders)
+        {
+            self.rebuild_index(false, true);
         }
         self.search_dirty = true;
         Action::Redraw
@@ -1683,9 +1725,19 @@ fn rest(window: HWND) {
     }
     let released = !visible
         && with_app(|app| {
+            app.index_id += 1;
+            app.indexing = false;
+            app.indexing_files = false;
+            app.files = Vec::new();
+            app.files_indexed = false;
+            app.rows = Vec::new();
             app.narrowing.clear();
+            app.dictionary_cache = HashMap::new();
+            app.no_icon.clear();
+            app.no_icon.shrink_to_fit();
             app.renderer.release();
             app.forget_launcher_icons();
+            app.icons_requested.shrink_to_fit();
         })
         .is_some();
     if released {
@@ -1984,7 +2036,7 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             return Some(LRESULT(1));
         }
         search_link::REBUILD_INDEX => {
-            with_app(|app| app.rebuild_index(true))?;
+            with_app(|app| app.rebuild_index(true, true))?;
             return Some(LRESULT(1));
         }
         search_link::CLEAR_HISTORY => {

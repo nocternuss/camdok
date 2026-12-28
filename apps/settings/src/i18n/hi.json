@@ -358,7 +358,20 @@
   "wallpaperApplying": "वॉलपेपर तैयार हो रहा है…",
   "wallpaperApplied": "वॉलपेपर लगा दिया गया।",
   "wallpaperApplyError": "वॉलपेपर डाउनलोड या लागू नहीं हो सका। फिर कोशिश करें।",
-  "wallpaperNames": ["Obsidian", "Graphite", "Onyx", "Basalt", "Carbon", "Ember", "Tide", "Amber", "Aurora", "Garnet", "Slate", "Midnight"],
+  "wallpaperNames": [
+    "Obsidian",
+    "Graphite",
+    "Onyx",
+    "Basalt",
+    "Carbon",
+    "Ember",
+    "Tide",
+    "Amber",
+    "Aurora",
+    "Garnet",
+    "Slate",
+    "Midnight"
+  ],
   "search": "खोज",
   "menuBarLook": "आइकन और घड़ी",
   "menuBarExtras": "बटन और मेन्यू",
@@ -488,5 +501,15 @@
   "launchNamesHint": "बंद होने पर केवल उसी ऐप का नाम दिखता है जिस पर पॉइंटर है।",
   "dockLabels": "Dock में ऐप के नाम",
   "dockLabelsHint": "आइकन पर पॉइंटर ले जाने पर ऐप का नाम दिखाता है।",
-  "searchBackgroundDim": "मंद करना"
+  "searchBackgroundDim": "मंद करना",
+  "advancedSettings": "उन्नत सेटिंग्स",
+  "videoWallpaperTitle": "Video wallpaper library",
+  "videoWallpaperHint": "Hardware-decoded MP4/WebM wallpaper behind desktop icons. Pauses automatically in fullscreen games and uses 0 MB when off.",
+  "videoWallpaperAdd": "Add video…",
+  "videoWallpaperStop": "Stop video",
+  "videoWallpaperRemove": "Remove",
+  "videoWallpaperEmpty": "No videos added yet. Add MP4, WebM, MOV or MKV files to build your library.",
+  "videoWallpaperFilter": "Video files",
+  "videoWallpaperError": "Could not add this video. Use MP4, WebM, MOV, MKV or WMV up to 512 MB.",
+  "videoWallpaperActive": "Playing"
 }

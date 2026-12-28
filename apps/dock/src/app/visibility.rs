@@ -901,6 +901,7 @@ impl App {
             } else if std::mem::take(&mut self.behind_lock_screen) {
                 super::events::queue_backdrop_recovery(self.input);
             }
+            crate::video_wallpaper::set_paused(self.fullscreen || self.behind_lock_screen);
             // Windows only moved here: stop or resume the dock shimmer now, since an idle dock
             // may not draw another frame.
             if let Some(stage) = &self.stage {

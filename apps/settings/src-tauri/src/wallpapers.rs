@@ -181,5 +181,151 @@ fn set_static(path: &Path) -> Result<(), String> {
     .map_err(|error| error.to_string())
 }
 
+const VIDEO_EXTENSIONS: [&str; 6] = ["mp4", "webm", "mov", "mkv", "wmv", "m4v"];
+const MAX_VIDEO_BYTES: u64 = 512 * 1024 * 1024;
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoWallpaper {
+    pub name: String,
+    pub path: String,
+    pub size_bytes: u64,
+}
+
+fn video_library_dir() -> Result<PathBuf, String> {
+    Ok(cache_dir()?.join("Videos"))
+}
+
+fn is_video_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| VIDEO_EXTENSIONS.iter().any(|ok| ext.eq_ignore_ascii_case(ok)))
+}
+
+fn video_entry(path: PathBuf) -> Option<VideoWallpaper> {
+    let meta = std::fs::metadata(&path).ok()?;
+    if !meta.is_file() || !is_video_file(&path) {
+        return None;
+    }
+    let name = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or_else(|| "Video".to_owned());
+    Some(VideoWallpaper {
+        name,
+        path: path.to_string_lossy().into_owned(),
+        size_bytes: meta.len(),
+    })
+}
+
+fn unique_library_path(dir: &Path, source: &Path) -> PathBuf {
+    let stem = source
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "video".to_owned());
+    let clean_stem: String = stem
+        .chars()
+        .map(|c| {
+            if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let clean_stem = clean_stem.trim().trim_matches('.');
+    let clean_stem = if clean_stem.is_empty() { "video" } else { clean_stem };
+    let ext = source
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_else(|| "mp4".to_owned());
+    let first = dir.join(format!("{clean_stem}.{ext}"));
+    if !first.exists() {
+        return first;
+    }
+    for index in 2..1000 {
+        let candidate = dir.join(format!("{clean_stem} ({index}).{ext}"));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    first
+}
+
+/// Lists all locally imported video wallpapers in `%LOCALAPPDATA%\Camdok\Wallpapers\Videos`.
+#[tauri::command]
+pub async fn list_video_wallpapers() -> Result<Vec<VideoWallpaper>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let dir = video_library_dir()?;
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            return Ok(Vec::new());
+        };
+        let mut videos: Vec<VideoWallpaper> = entries
+            .filter_map(Result::ok)
+            .filter_map(|entry| video_entry(entry.path()))
+            .collect();
+        videos.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        Ok(videos)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Prompts for a local video file and imports a copy into Camdok's video library.
+#[tauri::command]
+pub async fn add_video_wallpaper(
+    window: tauri::WebviewWindow,
+    videos: String,
+) -> Result<Option<VideoWallpaper>, String> {
+    let owner = window
+        .hwnd()
+        .map(|hwnd| hwnd.0 as isize)
+        .unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(picked) = camdok_shell::folder::pick_video(owner, &videos) else {
+            return Ok(None);
+        };
+        let source = PathBuf::from(&picked);
+        if !is_video_file(&source) {
+            return Err("unsupported".into());
+        }
+        let meta = std::fs::metadata(&source).map_err(|error| error.to_string())?;
+        if meta.len() > MAX_VIDEO_BYTES {
+            return Err("too_large".into());
+        }
+        let dir = video_library_dir()?;
+        std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+        let dest = unique_library_path(&dir, &source);
+        if source.canonicalize().ok() != dest.canonicalize().ok() {
+            std::fs::copy(&source, &dest).map_err(|error| error.to_string())?;
+        }
+        video_entry(dest).map(Some).ok_or_else(|| "import".into())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Removes a video file from Camdok's own video library folder.
+#[tauri::command]
+pub async fn remove_video_wallpaper(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = video_library_dir()?;
+        let Ok(root) = dir.canonicalize() else {
+            return Ok(());
+        };
+        let target = PathBuf::from(path);
+        let Ok(canonical) = target.canonicalize() else {
+            return Ok(());
+        };
+        if !canonical.starts_with(&root) || !canonical.is_file() {
+            return Err("forbidden".into());
+        }
+        std::fs::remove_file(&canonical).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[cfg(test)]
 mod tests;

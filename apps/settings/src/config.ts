@@ -252,6 +252,8 @@ export interface Config {
   dockClockHours?: ClockHours;
   dockClockDate?: boolean;
   dockClockSeconds?: boolean;
+  /** Hardware-decoded video file played behind desktop icons; null for static wallpaper. */
+  videoWallpaper?: string | null;
   /** The cards' order, as dragged in the Dock. */
   dockWidgetOrder?: string[];
   weatherTemperatureUnit?: WeatherTemperatureUnit;
@@ -452,6 +454,10 @@ export const applyWallpaper = async (id: number) => {
 
 export interface WallpaperSlideshow { enabled: boolean; intervalMinutes: number }
 export interface WallpaperProgress { completed: number; total: number }
+export interface VideoWallpaper { name: string; path: string; sizeBytes: number }
+export const loadVideoWallpapers = () => invoke<VideoWallpaper[]>("list_video_wallpapers").catch(() => [] as VideoWallpaper[]);
+export const addVideoWallpaper = (videos: string) => invoke<VideoWallpaper | null>("add_video_wallpaper", { videos });
+export const removeVideoWallpaper = (path: string) => invoke<void>("remove_video_wallpaper", { path });
 export const loadWallpaperSlideshow = () => invoke<WallpaperSlideshow>("wallpaper_slideshow");
 export const setWallpaperSlideshow = async (enabled: boolean, intervalMinutes: number, onProgress?: (progress: WallpaperProgress) => void) => {
   const progress = new Channel<WallpaperProgress>();

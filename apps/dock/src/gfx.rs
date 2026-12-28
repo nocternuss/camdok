@@ -90,7 +90,7 @@ use windows::{
                 DWRITE_WORD_WRAPPING_NO_WRAP, DWriteCreateFactory, IDWriteFactory,
                 IDWriteTextFormat, IDWriteTextLayout,
             },
-            Dxgi::{Common::DXGI_FORMAT_B8G8R8A8_UNORM, IDXGIDevice},
+            Dxgi::{Common::DXGI_FORMAT_B8G8R8A8_UNORM, IDXGIDevice, IDXGIDevice3},
         },
         System::WinRT::Composition::{ICompositionDrawingSurfaceInterop, ICompositorInterop},
     },
@@ -205,6 +205,26 @@ impl Gfx {
         }
         Ok(())
     }
+    /// Releases cached Direct2D/DXGI scratch resources on idle so the WARP
+    /// software device returns committed memory without recreating live surfaces.
+    pub(crate) fn trim_resources(&self) -> Result<()> {
+        // SAFETY: Uses the owned D2D/D3D devices on the UI thread under D2D's
+        // factory lock, keeping Enter/Leave balanced.
+        unsafe {
+            let context = self.d3d.GetImmediateContext()?;
+            let dxgi: Option<IDXGIDevice3> = self.d3d.cast().ok();
+            let threading: ID2D1Multithread = self._d2d.GetFactory()?.cast()?;
+            threading.Enter();
+            self._d2d.ClearResources(0);
+            context.Flush();
+            if let Some(dxgi) = &dxgi {
+                dxgi.Trim();
+            }
+            threading.Leave();
+        }
+        Ok(())
+    }
+
     pub fn new() -> Result<Self> {
         let compositor = Compositor::new().context("inicio gráfico: crear el compositor")?;
         // SAFETY: D3D writes only to the initialized output slot; the returned

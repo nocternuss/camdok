@@ -16,6 +16,27 @@ export function Card({ title, children }: CardProps) {
   );
 }
 
+interface AdvancedProps {
+  label: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}
+
+/** Keeps secondary tweaks out of sight until asked, using native disclosure. */
+export function Advanced({ label, defaultOpen = false, children }: AdvancedProps) {
+  return (
+    <details className="advanced-group" open={defaultOpen || undefined}>
+      <summary className="advanced-summary">
+        <span>{label}</span>
+        <svg className="advanced-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+          <path d="m4 6 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </summary>
+      <div className="advanced-body">{children}</div>
+    </details>
+  );
+}
+
 interface RowProps {
   label: string;
   hint?: string;

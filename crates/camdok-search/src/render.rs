@@ -600,18 +600,27 @@ impl Renderer {
     /// Drops the icons `stays` does not answer for.
     pub fn retain_icons(&mut self, stays: impl Fn(&str) -> bool) {
         self.icons.retain(|key, _| stays(key));
+        self.icons.shrink_to_fit();
     }
 
     pub fn clear_icons(&mut self) {
         self.sheet = None;
         self.icons.clear();
+        self.icons.shrink_to_fit();
         self.bitmaps.clear();
+        self.bitmaps.shrink_to_fit();
     }
 
     /// Lets go of the drawing surface and what the graphics device holds for
     /// it; the next paint makes them again. Icons already read are kept.
     pub fn release(&mut self) {
         self.bitmaps.clear();
+        self.bitmaps.shrink_to_fit();
+        self.blocks.clear();
+        self.blocks.shrink_to_fit();
+        if let Some(surface) = &self.surface {
+            surface.release_layers();
+        }
         self.surface = None;
         self.page = None;
         self.sheet = None;

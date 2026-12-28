@@ -782,18 +782,24 @@ pub fn menu_bar_finish_hide(completed_epoch: Option<usize>) {
 }
 
 pub fn menu_bar_finish_panel_close(completed_epoch: Option<usize>) {
-    with_app("cerrar panel", |app| match &mut app.menubar {
-        Some(bar) => bar.finish_panel_close(&app.gfx, completed_epoch),
-        None => Ok(()),
+    with_app("cerrar panel", |app| {
+        let result = match &mut app.menubar {
+            Some(bar) => bar.finish_panel_close(&app.gfx, completed_epoch),
+            None => Ok(()),
+        };
+        app.schedule_trim();
+        result
     });
 }
 
 pub fn menu_bar_finish_window_shrink() {
     with_app("ajustar altura de barra superior", |app| {
-        match &mut app.menubar {
+        let result = match &mut app.menubar {
             Some(bar) => bar.finish_window_shrink(),
             None => Ok(()),
-        }
+        };
+        app.schedule_trim();
+        result
     });
 }
 
@@ -1218,6 +1224,7 @@ pub(super) unsafe extern "system" fn wndproc(
                     } else if displays_changed {
                         app.rebuild()?;
                         app.refresh_backdrops()?;
+                        crate::video_wallpaper::resize();
                     } else if host_rebuild {
                         app.recover_dock_backdrops()?;
                     } else {

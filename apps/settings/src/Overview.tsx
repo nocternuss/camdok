@@ -4,7 +4,7 @@ import { Card, Row, Toggle } from "./controls";
 import { SettingIcon } from "./visuals";
 import type { Texts } from "./i18n";
 
-const REFRESH_MS = 3000;
+const REFRESH_MS = 4000;
 
 // Things that keep a helper process or a timer alive.
 const LIGHT: Partial<Config> = {
@@ -78,20 +78,15 @@ export function Overview({ t, config, version, update }: OverviewProps) {
             onChange={(light) => update(light ? LIGHT : FULL)}
           />
         </Row>
-      </Card>
-      <Card title={t.overviewHover}>
-        <Row label={t.overviewHoverTop} hint={t.overviewHoverHint}>
-          <Toggle label={t.overviewHoverTop} checked={config.menuBarAutoHide}
-            onChange={(on) => update({ menuBarAutoHide: on, menuBarSmartHide: false })} />
-        </Row>
-        <Row label={t.overviewHoverBottom} hint={t.overviewHoverHint}>
-          <Toggle label={t.overviewHoverBottom} checked={config.autoHide}
-            onChange={(on) => update({ autoHide: on, smartHide: false })} />
-        </Row>
-        <Row label={t.overviewHoverNotch}>
-          <Toggle label={t.overviewHoverNotch} checked={config.menuBarIslandHoverExpand ?? false}
-            onChange={(menuBarIslandHoverExpand) => update({ menuBarIslandHoverExpand })} />
-        </Row>
+        {config.search?.enabled ? (
+          <Row label={`${t.search} — ${t.searchOnDemand}`} hint={t.searchOnDemandHint}>
+            <Toggle
+              label={t.searchOnDemand}
+              checked={config.search.onDemand ?? false}
+              onChange={(onDemand) => update({ search: { ...config.search, onDemand } })}
+            />
+          </Row>
+        ) : null}
       </Card>
       <Card title={t.overviewQuick}>
         <Row label={t.menuBarNotchOnly} hint={t.menuBarNotchOnlyHint}>
@@ -101,6 +96,14 @@ export function Overview({ t, config, version, update }: OverviewProps) {
         <Row label={t.menuBarNotchPanel} hint={t.menuBarNotchPanelHint}>
           <Toggle label={t.menuBarNotchPanel} checked={config.menuBarNotchPanel ?? true}
             onChange={(menuBarNotchPanel) => update({ menuBarNotchPanel })} />
+        </Row>
+        <Row label={t.islandHoverExpand} hint={t.islandHoverExpandHint}>
+          <Toggle label={t.islandHoverExpand} checked={config.menuBarIslandHoverExpand ?? false}
+            onChange={(menuBarIslandHoverExpand) => update({ menuBarIslandHoverExpand })} />
+        </Row>
+        <Row label={`${t.overviewHoverBottom} (${t.dockHidingAutomatic})`} hint={t.dockHidingAutomaticHint}>
+          <Toggle label={t.overviewHoverBottom} checked={config.autoHide}
+            onChange={(on) => update({ autoHide: on, smartHide: false })} />
         </Row>
         <Row label={t.magnification} hint={t.magnificationHint}>
           <Toggle label={t.magnification} checked={config.magnification}

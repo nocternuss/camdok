@@ -28,7 +28,7 @@ use windows::Win32::{
     UI::WindowsAndMessaging::PostMessageW,
 };
 
-const WORKERS: usize = 2;
+const WORKERS: usize = 1;
 const QUEUE_CAPACITY: usize = 64;
 const ICON_SIZE: u32 = 256;
 
@@ -273,9 +273,18 @@ impl Visuals {
 
     pub fn retain(&mut self, mut needed: impl FnMut(&str) -> bool) {
         self.ready.retain(|request, _| needed(&request.id));
+        if self.ready.capacity() > self.ready.len().saturating_mul(2) + 8 {
+            self.ready.shrink_to_fit();
+        }
         self.avatars.retain(|id, _| needed(id));
+        if self.avatars.capacity() > self.avatars.len().saturating_mul(2) + 8 {
+            self.avatars.shrink_to_fit();
+        }
         self.generations
             .retain(|id, _| needed(id) || self.pending.iter().any(|request| request.id == *id));
+        if self.generations.capacity() > self.generations.len().saturating_mul(2) + 8 {
+            self.generations.shrink_to_fit();
+        }
     }
 
     /// Keep the previous pixels visible until their replacement arrives. A

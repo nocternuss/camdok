@@ -16,8 +16,9 @@ use crate::search::{Entry, Kind};
 use crate::shell;
 use crate::strings::{PAGES, Strings};
 
-/// Upper bound on indexed files and folders, which keeps typing responsive.
-const MAX_FILES: usize = 200_000;
+/// Upper bound on indexed files and folders, which keeps typing responsive
+/// and memory bounded.
+const MAX_FILES: usize = 40_000;
 const MAX_DEPTH: usize = 12;
 /// Opens the search page of Camdok's settings rather than a file or address.
 pub const OWN_SETTINGS: &str = "camdok:search-settings";
@@ -236,10 +237,32 @@ fn walk(options: &Options, limit: usize) -> Vec<Entry> {
 pub fn is_noise(name: &str) -> bool {
     [
         ".git",
+        ".omc",
+        ".yerel",
+        ".venv",
+        ".next",
+        ".nuxt",
+        ".turbo",
+        ".cache",
+        ".gradle",
+        ".idea",
+        ".vs",
         "node_modules",
         "__pycache__",
         "venv",
         "site-packages",
+        "vendor",
+        "dist",
+        "build",
+        "out",
+        "obj",
+        "bin",
+        "coverage",
+        "Cache",
+        "Code Cache",
+        "GPUCache",
+        "Temp",
+        "Logs",
         "AppData",
         "$RECYCLE.BIN",
     ]

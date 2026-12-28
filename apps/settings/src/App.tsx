@@ -48,7 +48,7 @@ import {
   saveConfig,
   setAutostart,
 } from "./config";
-import { Card, FeatureTile, FeatureTiles, Row, Segmented, Select, Slider, SubRow, Toggle, VisualChoices } from "./controls";
+import { Advanced, Card, FeatureTile, FeatureTiles, Row, Segmented, Select, Slider, SubRow, Toggle, VisualChoices } from "./controls";
 import {
   AccessoriesTilePreview, DisplaysTilePreview, DockClockPreview, DockDensityPreview, DockIconsPreview, DockItemPreview, DockPreview, dockWidgets, HidingPreview, HoverPreview,
   IslandPreview, MenuIconPreview, MonitorTilePreview, MusicTilePreview, MusicVisualizerPreview, NotificationsTilePreview, PlayerStylePreview, SettingIcon,
@@ -444,14 +444,16 @@ export function App() {
       <aside className="sidebar" data-tauri-drag-region>
         <nav>
           {SECTIONS.map((id) => (
-            <NavItem
-              key={id}
-              section={id}
-              active={section === id}
-              onSelect={() => setSection(id)}
-            >
-              {sectionTitle(t, id)}
-            </NavItem>
+            <div key={id}>
+              {id === "dock" || id === "system" ? <div className="nav-divider" aria-hidden="true" /> : null}
+              <NavItem
+                section={id}
+                active={section === id}
+                onSelect={() => setSection(id)}
+              >
+                {sectionTitle(t, id)}
+              </NavItem>
+            </div>
           ))}
         </nav>
         <footer className="sidebar-footer">
@@ -526,10 +528,17 @@ export function App() {
                   <Slider label={t.lightSize} value={config.lightSize ?? 100} min={50} max={200} unit="%" onChange={(lightSize) => update({ lightSize })} />
                 </SubRow>
               </Card>
-              <WallpaperGallery texts={t} onApplied={(image) => {
-                wallpaperRevision.current += 1;
-                setWallpaper(image);
-              }} />
+              <Advanced label={t.wallpaperGalleryTitle}>
+                <WallpaperGallery
+                  texts={t}
+                  videoWallpaper={config.videoWallpaper ?? null}
+                  onVideoChange={(videoWallpaper) => update({ videoWallpaper })}
+                  onApplied={(image) => {
+                    wallpaperRevision.current += 1;
+                    setWallpaper(image);
+                  }}
+                />
+              </Advanced>
             </>
           ) : section === "dock" ? (
             <>
@@ -544,68 +553,6 @@ export function App() {
                   ]}
                   onChange={(dockPosition) => update({ dockPosition })}
                 />
-                <SubRow
-                  label={t.dockPositionByDisplay}
-                  hint={t.dockPositionByDisplayHint}
-                  stacked
-                  open={Boolean(config.dockAllDisplays && displays.length > 1)}
-                >
-                  <div className="display-positions">
-                    {displays.map((display, index) => {
-                      const title = `${index + 1} · ${display.name}`;
-                      const meta = `${display.width} × ${display.height}${display.primary ? ` · ${t.dockMonitorPrimary}` : ""}`;
-                      return (
-                        <div className="display-position-row" key={display.id}>
-                          <div className="display-position-info">
-                            <span className="display-position-name">{title}</span>
-                            <span className="display-position-meta">{meta}</span>
-                          </div>
-                          <Segmented<DisplayPositionChoice>
-                            label={`${t.dockPositionByDisplay}: ${title}`}
-                            value={displayPositionOf(config.dockPositionByDisplay, display.id)}
-                            options={[
-                              { value: "default", label: t.dockPositionDefault },
-                              { value: "left", label: t.dockPositionLeft },
-                              { value: "bottom", label: t.dockPositionBottom },
-                              { value: "right", label: t.dockPositionRight },
-                            ]}
-                            onChange={(choice) => update({
-                              dockPositionByDisplay: withDisplayPosition(
-                                config.dockPositionByDisplay,
-                                display.id,
-                                choice,
-                              ),
-                            })}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </SubRow>
-                <Row label={t.dockMonitor}>
-                  <Select label={t.dockMonitor} value={config.dockAllDisplays ? allDisplaysValue : selectedDisplay?.id ?? config.dockMonitor ?? ""}
-                    options={monitorChoices} onChange={(dockMonitor) => update(dockMonitor === allDisplaysValue
-                      ? { dockAllDisplays: true }
-                      : { dockAllDisplays: false, dockMonitor: dockMonitor || null })} />
-                </Row>
-                {(displays.length !== 1 || config.dockApps === "display") && (
-                  <Row label={t.dockApps} hint={t.dockAppsHint}>
-                    <Select<DockApps> label={t.dockApps} value={config.dockApps ?? "all"}
-                      options={[{ value: "all", label: t.dockAppsAll }, { value: "display", label: t.dockAppsDisplay }]}
-                      onChange={(dockApps) => update({ dockApps })} />
-                  </Row>
-                )}
-                {(displays.length > 1 || config.startOnPointerDisplay) && (
-                  <Row label={t.startOnPointerDisplay} hint={t.startOnPointerDisplayHint}>
-                    <Toggle label={t.startOnPointerDisplay} checked={config.startOnPointerDisplay ?? false}
-                      onChange={(startOnPointerDisplay) => update({ startOnPointerDisplay })} />
-                  </Row>
-                )}
-                <Row label={t.dockEdgeGap}>
-                  <Slider label={t.dockEdgeGap} value={config.dockEdgeGap ?? 8}
-                    min={DOCK_EDGE_GAP.min} max={DOCK_EDGE_GAP.max}
-                    onChange={(dockEdgeGap) => update({ dockEdgeGap })} />
-                </Row>
                 <Row label={t.size}>
                   <Slider
                     label={t.size}
@@ -615,18 +562,37 @@ export function App() {
                     onChange={(iconSize) => update({ iconSize })}
                   />
                 </Row>
-                <VisualChoices<DockDensity>
-                  label={t.dockDensity}
-                  value={config.dockDensity ?? "normal"}
+                <Row icon={<SettingIcon name="magnification" />} label={t.magnification} hint={t.magnificationHint}>
+                  <Toggle
+                    label={t.magnification}
+                    checked={config.magnification}
+                    onChange={(magnification) => update({ magnification })}
+                  />
+                </Row>
+                <SubRow label={t.magnifiedSize} open={config.magnification}>
+                  <Slider
+                    label={t.magnifiedSize}
+                    value={config.magnifiedSize}
+                    min={config.iconSize}
+                    max={MAX_MAGNIFIED_SIZE}
+                    onChange={(magnifiedSize) => update({ magnifiedSize })}
+                  />
+                </SubRow>
+                <VisualChoices<DockHidingMode>
+                  label={t.dockHidingMode}
+                  value={config.autoHide ? "automatic" : config.smartHide ? "intelligent" : "visible"}
                   options={[
-                    { value: "compact", label: t.dockDensityCompact, preview: <DockDensityPreview density="compact" /> },
-                    { value: "normal", label: t.dockDensityNormal, preview: <DockDensityPreview density="normal" /> },
-                    { value: "spacious", label: t.dockDensitySpacious, preview: <DockDensityPreview density="spacious" /> },
+                    { value: "visible", label: t.dockHidingVisible, hint: t.dockHidingVisibleHint, preview: <HidingPreview mode="visible" target="dock" wallpaper={wallpaper} /> },
+                    { value: "automatic", label: t.dockHidingAutomatic, hint: t.dockHidingAutomaticHint, preview: <HidingPreview mode="automatic" target="dock" wallpaper={wallpaper} /> },
+                    { value: "intelligent", label: t.dockHidingIntelligent, hint: t.dockHidingIntelligentHint, preview: <HidingPreview mode="intelligent" target="dock" wallpaper={wallpaper} /> },
                   ]}
-                  onChange={(dockDensity) => update({ dockDensity })}
+                  onChange={(mode) => update({ autoHide: mode === "automatic", smartHide: mode === "intelligent" })}
                 />
+              </Card>
+              <Card title={t.iconStyle}>
                 <VisualChoices<IconStyle>
                   label={t.iconStyle}
+                  hideLabel
                   columns={2}
                   value={config.iconTiles ? config.iconTileStyle ?? "light" : "original"}
                   options={(
@@ -672,133 +638,19 @@ export function App() {
                     </button>
                   </div>
                 </SubRow>
-                <SubRow label={t.iconTileColors} hint={t.iconTileColorsHint} open={Boolean(config.iconTiles)}>
-                  {tileColorCount > 0 ? (
-                    <button type="button" className="push" onClick={() => update({ iconTileColors: {} })}>
-                      {t.iconTileColorsReset.replace("{count}", String(tileColorCount))}
-                    </button>
-                  ) : null}
-                </SubRow>
-                <VisualChoices<ExplorerIcon>
-                  label={t.explorerIcon}
-                  value={config.explorerIcon ?? "native"}
-                  options={[
-                    { value: "native", label: t.explorerIconNative, preview: <DockIconsPreview start={config.startIcon ?? "logo"} explorer="native" /> },
-                    { value: "finder", label: t.explorerIconFinder, preview: <DockIconsPreview start={config.startIcon ?? "logo"} explorer="finder" /> },
-                  ]}
-                  onChange={(explorerIcon) => update({ explorerIcon })}
-                />
-                <VisualChoices<StartIcon>
-                  label={t.startIcon}
-                  value={config.startIcon ?? "logo"}
-                  options={[
-                    { value: "tile", label: t.startIconTile, preview: <DockIconsPreview start="tile" explorer={config.explorerIcon ?? "native"} /> },
-                    { value: "logo", label: t.startIconLogo, preview: <DockIconsPreview start="logo" explorer={config.explorerIcon ?? "native"} /> },
-                  ]}
-                  onChange={(startIcon) => update({ startIcon })}
-                />
-                <Row icon={<SettingIcon name="magnification" />} label={t.magnification} hint={t.magnificationHint}>
-                  <Toggle
-                    label={t.magnification}
-                    checked={config.magnification}
-                    onChange={(magnification) => update({ magnification })}
-                  />
-                </Row>
-                <SubRow label={t.magnifiedSize} open={config.magnification}>
-                  <Slider
-                    label={t.magnifiedSize}
-                    value={config.magnifiedSize}
-                    min={config.iconSize}
-                    max={MAX_MAGNIFIED_SIZE}
-                    onChange={(magnifiedSize) => update({ magnifiedSize })}
-                  />
-                </SubRow>
               </Card>
-              <Card title={t.groupBehavior}>
-                <VisualChoices<DockHidingMode>
-                  label={t.dockHidingMode}
-                  value={config.autoHide ? "automatic" : config.smartHide ? "intelligent" : "visible"}
-                  options={[
-                    { value: "visible", label: t.dockHidingVisible, hint: t.dockHidingVisibleHint, preview: <HidingPreview mode="visible" target="dock" wallpaper={wallpaper} /> },
-                    { value: "automatic", label: t.dockHidingAutomatic, hint: t.dockHidingAutomaticHint, preview: <HidingPreview mode="automatic" target="dock" wallpaper={wallpaper} /> },
-                    { value: "intelligent", label: t.dockHidingIntelligent, hint: t.dockHidingIntelligentHint, preview: <HidingPreview mode="intelligent" target="dock" wallpaper={wallpaper} /> },
-                  ]}
-                  onChange={(mode) => update({ autoHide: mode === "automatic", smartHide: mode === "intelligent" })}
-                />
-                <SubRow label={t.dockWindowGap} open={!config.autoHide && !(config.smartHide ?? false)}>
-                  <Slider
-                    label={t.dockWindowGap}
-                    value={config.dockWindowGap ?? 8}
-                    min={DOCK_WINDOW_GAP.min}
-                    max={DOCK_WINDOW_GAP.max}
-                    onChange={(dockWindowGap) => update({ dockWindowGap })}
-                  />
-                </SubRow>
-                <SubRow label={t.dockAutoHideSpeed} open={config.autoHide || (config.smartHide ?? false)}>
-                  <Segmented<DockAutoHideSpeed>
-                    label={t.dockAutoHideSpeed}
-                    value={config.dockAutoHideSpeed ?? "fast"}
-                    options={[
-                      { value: "smooth", label: t.dockAutoHideSmooth },
-                      { value: "normal", label: t.dockDensityNormal },
-                      { value: "fast", label: t.genieSpeedFast },
-                    ]}
-                    onChange={(dockAutoHideSpeed) => update({ dockAutoHideSpeed })}
-                  />
-                </SubRow>
-                <Row icon={<SettingIcon name="bounce" />} label={t.bounceOnOpen}>
-                  <Toggle
-                    label={t.bounceOnOpen}
-                    checked={config.bounceOnOpen}
-                    onChange={(bounceOnOpen) => update({ bounceOnOpen })}
-                  />
-                </Row>
-                <Row icon={<SettingIcon name="shimmer" />} label={t.dockShimmer} hint={t.dockShimmerHint}>
-                  <Toggle
-                    label={t.dockShimmer}
-                    checked={config.dockShimmer ?? true}
-                    onChange={(dockShimmer) => update({ dockShimmer })}
-                  />
-                </Row>
-                <Row icon={<SettingIcon name="labels" />} label={t.dockLabels} hint={t.dockLabelsHint}>
-                  <Toggle
-                    label={t.dockLabels}
-                    checked={config.dockLabels ?? true}
-                    onChange={(dockLabels) => update({ dockLabels })}
-                  />
-                </Row>
-                <Row icon={<SettingIcon name="indicators" />} label={t.showIndicators}>
-                  <Toggle
-                    label={t.showIndicators}
-                    checked={config.showIndicators}
-                    onChange={(showIndicators) => update({ showIndicators })}
-                  />
-                </Row>
-                <Row icon={<SettingIcon name="recents" />} label={t.showRecents} hint={t.showRecentsHint}>
-                  <Toggle
-                    label={t.showRecents}
-                    checked={config.showRecents}
-                    onChange={(showRecents) => update({ showRecents })}
-                  />
-                </Row>
-                <Row icon={<SettingIcon name="divider" />} label={t.separatePinned} hint={t.separatePinnedHint}>
-                  <Toggle
-                    label={t.separatePinned}
-                    checked={config.separatePinned ?? true}
-                    onChange={(separatePinned) => update({ separatePinned })}
-                  />
-                </Row>
-                <Row icon={<SettingIcon name="jumpList" />} label={t.jumpLists} hint={t.jumpListsHint}>
-                  <Toggle
-                    label={t.jumpLists}
-                    checked={config.jumpLists}
-                    onChange={(jumpLists) => update({ jumpLists })}
-                  />
-                </Row>
+              <Card>
+                <FeatureTiles
+                  label={t.dockItems}
+                  columns={3}
+                >
+                  <FeatureTile key="start" label={t.showStart} preview={<DockItemPreview item="start" />} checked={config.showStart ?? true} onChange={(showStart) => update({ showStart })} />
+                  <FeatureTile key="explorer" label={t.pinExplorer} hint={t.pinExplorerHint} preview={<DockItemPreview item="explorer" />} checked={config.pinExplorer ?? true} onChange={(pinExplorer) => update({ pinExplorer })} />
+                  <FeatureTile key="downloads" label={t.showDownloads} preview={<DockItemPreview item="downloads" />} checked={config.showDownloads ?? true} onChange={(showDownloads) => update({ showDownloads })} />
+                  <FeatureTile key="running" label={t.showRunning} hint={t.showRunningHint} preview={<DockItemPreview item="running" />} checked={config.showRunning ?? true} onChange={(showRunning) => update({ showRunning })} />
+                  <FeatureTile key="trash" label={t.showTrash} preview={<DockItemPreview item="trash" />} checked={config.showTrash ?? true} onChange={(showTrash) => update({ showTrash })} />
+                </FeatureTiles>
               </Card>
-              <div id="weather-settings">
-                <WeatherSettings config={config} texts={t} onChange={update} wallpaper={wallpaper} />
-              </div>
               <Card>
                 <DockClockPreview
                   on={config.dockClock ?? false}
@@ -858,32 +710,196 @@ export function App() {
                   </>
                 ) : null}
               </Card>
-              <Card>
-                <FeatureTiles
-                  label={t.dockItems}
-                  columns={3}
-                >
-                  <FeatureTile key="start" label={t.showStart} preview={<DockItemPreview item="start" />} checked={config.showStart ?? true} onChange={(showStart) => update({ showStart })} />
-                  <FeatureTile key="explorer" label={t.pinExplorer} hint={t.pinExplorerHint} preview={<DockItemPreview item="explorer" />} checked={config.pinExplorer ?? true} onChange={(pinExplorer) => update({ pinExplorer })} />
-                  <FeatureTile key="downloads" label={t.showDownloads} preview={<DockItemPreview item="downloads" />} checked={config.showDownloads ?? true} onChange={(showDownloads) => update({ showDownloads })} />
-                  <FeatureTile key="running" label={t.showRunning} hint={t.showRunningHint} preview={<DockItemPreview item="running" />} checked={config.showRunning ?? true} onChange={(showRunning) => update({ showRunning })} />
-                  <FeatureTile key="trash" label={t.showTrash} preview={<DockItemPreview item="trash" />} checked={config.showTrash ?? true} onChange={(showTrash) => update({ showTrash })} />
-                </FeatureTiles>
-              </Card>
-              <Card>
-                <Row icon={<SettingIcon name="folder" />} label={t.shortcutsFolder} hint={config.shortcutsFolder ?? t.shortcutsFolderHint}>
-                  <div className="push-group">
-                    {config.shortcutsFolder ? (
-                      <button type="button" className="push" onClick={() => update({ shortcutsFolder: null })}>
-                        {t.shortcutsFolderRemove}
+              <Advanced label={t.advancedSettings} defaultOpen={Boolean(weatherTarget)}>
+                <Card title={t.groupAppearance}>
+                  <SubRow
+                    label={t.dockPositionByDisplay}
+                    hint={t.dockPositionByDisplayHint}
+                    stacked
+                    open={Boolean(config.dockAllDisplays && displays.length > 1)}
+                  >
+                    <div className="display-positions">
+                      {displays.map((display, index) => {
+                        const title = `${index + 1} · ${display.name}`;
+                        const meta = `${display.width} × ${display.height}${display.primary ? ` · ${t.dockMonitorPrimary}` : ""}`;
+                        return (
+                          <div className="display-position-row" key={display.id}>
+                            <div className="display-position-info">
+                              <span className="display-position-name">{title}</span>
+                              <span className="display-position-meta">{meta}</span>
+                            </div>
+                            <Segmented<DisplayPositionChoice>
+                              label={`${t.dockPositionByDisplay}: ${title}`}
+                              value={displayPositionOf(config.dockPositionByDisplay, display.id)}
+                              options={[
+                                { value: "default", label: t.dockPositionDefault },
+                                { value: "left", label: t.dockPositionLeft },
+                                { value: "bottom", label: t.dockPositionBottom },
+                                { value: "right", label: t.dockPositionRight },
+                              ]}
+                              onChange={(choice) => update({
+                                dockPositionByDisplay: withDisplayPosition(
+                                  config.dockPositionByDisplay,
+                                  display.id,
+                                  choice,
+                                ),
+                              })}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </SubRow>
+                  <Row label={t.dockMonitor}>
+                    <Select label={t.dockMonitor} value={config.dockAllDisplays ? allDisplaysValue : selectedDisplay?.id ?? config.dockMonitor ?? ""}
+                      options={monitorChoices} onChange={(dockMonitor) => update(dockMonitor === allDisplaysValue
+                        ? { dockAllDisplays: true }
+                        : { dockAllDisplays: false, dockMonitor: dockMonitor || null })} />
+                  </Row>
+                  {(displays.length !== 1 || config.dockApps === "display") && (
+                    <Row label={t.dockApps} hint={t.dockAppsHint}>
+                      <Select<DockApps> label={t.dockApps} value={config.dockApps ?? "all"}
+                        options={[{ value: "all", label: t.dockAppsAll }, { value: "display", label: t.dockAppsDisplay }]}
+                        onChange={(dockApps) => update({ dockApps })} />
+                    </Row>
+                  )}
+                  {(displays.length > 1 || config.startOnPointerDisplay) && (
+                    <Row label={t.startOnPointerDisplay} hint={t.startOnPointerDisplayHint}>
+                      <Toggle label={t.startOnPointerDisplay} checked={config.startOnPointerDisplay ?? false}
+                        onChange={(startOnPointerDisplay) => update({ startOnPointerDisplay })} />
+                    </Row>
+                  )}
+                  <Row label={t.dockEdgeGap}>
+                    <Slider label={t.dockEdgeGap} value={config.dockEdgeGap ?? 8}
+                      min={DOCK_EDGE_GAP.min} max={DOCK_EDGE_GAP.max}
+                      onChange={(dockEdgeGap) => update({ dockEdgeGap })} />
+                  </Row>
+                  <SubRow label={t.dockWindowGap} open={!config.autoHide && !(config.smartHide ?? false)}>
+                    <Slider
+                      label={t.dockWindowGap}
+                      value={config.dockWindowGap ?? 8}
+                      min={DOCK_WINDOW_GAP.min}
+                      max={DOCK_WINDOW_GAP.max}
+                      onChange={(dockWindowGap) => update({ dockWindowGap })}
+                    />
+                  </SubRow>
+                  <SubRow label={t.dockAutoHideSpeed} open={config.autoHide || (config.smartHide ?? false)}>
+                    <Segmented<DockAutoHideSpeed>
+                      label={t.dockAutoHideSpeed}
+                      value={config.dockAutoHideSpeed ?? "fast"}
+                      options={[
+                        { value: "smooth", label: t.dockAutoHideSmooth },
+                        { value: "normal", label: t.dockDensityNormal },
+                        { value: "fast", label: t.genieSpeedFast },
+                      ]}
+                      onChange={(dockAutoHideSpeed) => update({ dockAutoHideSpeed })}
+                    />
+                  </SubRow>
+                  <VisualChoices<DockDensity>
+                    label={t.dockDensity}
+                    value={config.dockDensity ?? "normal"}
+                    options={[
+                      { value: "compact", label: t.dockDensityCompact, preview: <DockDensityPreview density="compact" /> },
+                      { value: "normal", label: t.dockDensityNormal, preview: <DockDensityPreview density="normal" /> },
+                      { value: "spacious", label: t.dockDensitySpacious, preview: <DockDensityPreview density="spacious" /> },
+                    ]}
+                    onChange={(dockDensity) => update({ dockDensity })}
+                  />
+                  <SubRow label={t.iconTileColors} hint={t.iconTileColorsHint} open={Boolean(config.iconTiles)}>
+                    {tileColorCount > 0 ? (
+                      <button type="button" className="push" onClick={() => update({ iconTileColors: {} })}>
+                        {t.iconTileColorsReset.replace("{count}", String(tileColorCount))}
                       </button>
                     ) : null}
-                    <button type="button" className="push" onClick={chooseFolder}>
-                      {t.shortcutsFolderChoose}
-                    </button>
-                  </div>
-                </Row>
-              </Card>
+                  </SubRow>
+                  <VisualChoices<ExplorerIcon>
+                    label={t.explorerIcon}
+                    value={config.explorerIcon ?? "native"}
+                    options={[
+                      { value: "native", label: t.explorerIconNative, preview: <DockIconsPreview start={config.startIcon ?? "logo"} explorer="native" /> },
+                      { value: "finder", label: t.explorerIconFinder, preview: <DockIconsPreview start={config.startIcon ?? "logo"} explorer="finder" /> },
+                    ]}
+                    onChange={(explorerIcon) => update({ explorerIcon })}
+                  />
+                  <VisualChoices<StartIcon>
+                    label={t.startIcon}
+                    value={config.startIcon ?? "logo"}
+                    options={[
+                      { value: "tile", label: t.startIconTile, preview: <DockIconsPreview start="tile" explorer={config.explorerIcon ?? "native"} /> },
+                      { value: "logo", label: t.startIconLogo, preview: <DockIconsPreview start="logo" explorer={config.explorerIcon ?? "native"} /> },
+                    ]}
+                    onChange={(startIcon) => update({ startIcon })}
+                  />
+                </Card>
+                <Card title={t.groupBehavior}>
+                  <Row icon={<SettingIcon name="bounce" />} label={t.bounceOnOpen}>
+                    <Toggle
+                      label={t.bounceOnOpen}
+                      checked={config.bounceOnOpen}
+                      onChange={(bounceOnOpen) => update({ bounceOnOpen })}
+                    />
+                  </Row>
+                  <Row icon={<SettingIcon name="shimmer" />} label={t.dockShimmer} hint={t.dockShimmerHint}>
+                    <Toggle
+                      label={t.dockShimmer}
+                      checked={config.dockShimmer ?? true}
+                      onChange={(dockShimmer) => update({ dockShimmer })}
+                    />
+                  </Row>
+                  <Row icon={<SettingIcon name="labels" />} label={t.dockLabels} hint={t.dockLabelsHint}>
+                    <Toggle
+                      label={t.dockLabels}
+                      checked={config.dockLabels ?? true}
+                      onChange={(dockLabels) => update({ dockLabels })}
+                    />
+                  </Row>
+                  <Row icon={<SettingIcon name="indicators" />} label={t.showIndicators}>
+                    <Toggle
+                      label={t.showIndicators}
+                      checked={config.showIndicators}
+                      onChange={(showIndicators) => update({ showIndicators })}
+                    />
+                  </Row>
+                  <Row icon={<SettingIcon name="recents" />} label={t.showRecents} hint={t.showRecentsHint}>
+                    <Toggle
+                      label={t.showRecents}
+                      checked={config.showRecents}
+                      onChange={(showRecents) => update({ showRecents })}
+                    />
+                  </Row>
+                  <Row icon={<SettingIcon name="divider" />} label={t.separatePinned} hint={t.separatePinnedHint}>
+                    <Toggle
+                      label={t.separatePinned}
+                      checked={config.separatePinned ?? true}
+                      onChange={(separatePinned) => update({ separatePinned })}
+                    />
+                  </Row>
+                  <Row icon={<SettingIcon name="jumpList" />} label={t.jumpLists} hint={t.jumpListsHint}>
+                    <Toggle
+                      label={t.jumpLists}
+                      checked={config.jumpLists}
+                      onChange={(jumpLists) => update({ jumpLists })}
+                    />
+                  </Row>
+                </Card>
+                <div id="weather-settings">
+                  <WeatherSettings config={config} texts={t} onChange={update} wallpaper={wallpaper} />
+                </div>
+                <Card>
+                  <Row icon={<SettingIcon name="folder" />} label={t.shortcutsFolder} hint={config.shortcutsFolder ?? t.shortcutsFolderHint}>
+                    <div className="push-group">
+                      {config.shortcutsFolder ? (
+                        <button type="button" className="push" onClick={() => update({ shortcutsFolder: null })}>
+                          {t.shortcutsFolderRemove}
+                        </button>
+                      ) : null}
+                      <button type="button" className="push" onClick={chooseFolder}>
+                        {t.shortcutsFolderChoose}
+                      </button>
+                    </div>
+                  </Row>
+                </Card>
+              </Advanced>
             </>
           ) : section === "windows" ? (
             <>
@@ -922,13 +938,6 @@ export function App() {
                     {t.genieOffAction}
                   </button>
                 </SubRow>
-                <Row icon={<SettingIcon name="windows" />} label={t.showMinimized} hint={t.showMinimizedHint}>
-                  <Toggle
-                    label={t.showMinimized}
-                    checked={config.showMinimized}
-                    onChange={(showMinimized) => update({ showMinimized })}
-                  />
-                </Row>
               </Card>
               <Card title={t.windowPreviews}>
                 <VisualChoices<WindowPreviews>
@@ -943,22 +952,31 @@ export function App() {
                   onChange={(windowPreviews) => update({ windowPreviews })}
                 />
               </Card>
-              <Card>
-                <Row label={t.clickShowsWindows} hint={t.clickShowsWindowsHint}>
-                  <Toggle
-                    label={t.clickShowsWindows}
-                    checked={config.clickShowsWindows ?? true}
-                    onChange={(clickShowsWindows) => update({ clickShowsWindows })}
-                  />
-                </Row>
-                <Row label={t.showOtherWorkspaces} hint={t.showOtherWorkspacesHint}>
-                  <Toggle
-                    label={t.showOtherWorkspaces}
-                    checked={config.showOtherWorkspaces ?? false}
-                    onChange={(showOtherWorkspaces) => update({ showOtherWorkspaces })}
-                  />
-                </Row>
-              </Card>
+              <Advanced label={t.advancedSettings}>
+                <Card>
+                  <Row icon={<SettingIcon name="windows" />} label={t.showMinimized} hint={t.showMinimizedHint}>
+                    <Toggle
+                      label={t.showMinimized}
+                      checked={config.showMinimized}
+                      onChange={(showMinimized) => update({ showMinimized })}
+                    />
+                  </Row>
+                  <Row label={t.clickShowsWindows} hint={t.clickShowsWindowsHint}>
+                    <Toggle
+                      label={t.clickShowsWindows}
+                      checked={config.clickShowsWindows ?? true}
+                      onChange={(clickShowsWindows) => update({ clickShowsWindows })}
+                    />
+                  </Row>
+                  <Row label={t.showOtherWorkspaces} hint={t.showOtherWorkspacesHint}>
+                    <Toggle
+                      label={t.showOtherWorkspaces}
+                      checked={config.showOtherWorkspaces ?? false}
+                      onChange={(showOtherWorkspaces) => update({ showOtherWorkspaces })}
+                    />
+                  </Row>
+                </Card>
+              </Advanced>
             </>
           ) : section === "menubar" ? (
             <>
@@ -993,55 +1011,66 @@ export function App() {
                     <FeatureTile key="displays" label={t.menuBarAllDisplays} hint={t.menuBarAllDisplaysHint} preview={<DisplaysTilePreview />} checked={config.menuBarAllDisplays ?? true} onChange={(menuBarAllDisplays) => update({ menuBarAllDisplays })} />
                   </FeatureTiles>
                 </SubRow>
-                <SubRow label={t.menuBarDimInactive} hint={t.menuBarDimInactiveHint} open={config.menuBar && !notchAlone && (config.menuBarAllDisplays ?? true)}>
-                  <Toggle
-                    label={t.menuBarDimInactive}
-                    checked={config.menuBarDimInactive ?? false}
-                    onChange={(menuBarDimInactive) => update({ menuBarDimInactive })}
+                <SubRow label={t.menuBarHeight} open={config.menuBar}>
+                  <Slider
+                    label={t.menuBarHeight}
+                    value={config.menuBarHeight ?? 28}
+                    min={24}
+                    max={40}
+                    onChange={(menuBarHeight) => update({ menuBarHeight })}
                   />
-                </SubRow>
-                <SubRow
-                  label={t.menuBarLocalMusic}
-                  hint={t.menuBarLocalMusicHint}
-                  open={config.menuBar && config.menuBarMusic}
-                >
-                  <Toggle
-                    label={t.menuBarLocalMusic}
-                    checked={config.menuBarLocalMusic ?? true}
-                    onChange={(menuBarLocalMusic) => update({ menuBarLocalMusic })}
-                  />
-                </SubRow>
-                <SubRow
-                  label={t.menuBarMusicFolder}
-                  hint={config.menuBarMusicFolder ?? t.menuBarMusicFolderDefault}
-                  open={config.menuBar && config.menuBarMusic}
-                >
-                  <div className="push-group">
-                    {config.menuBarMusicFolder ? (
-                      <button type="button" className="push" onClick={() => update({ menuBarMusicFolder: null })}>
-                        {t.menuBarMusicFolderReset}
-                      </button>
-                    ) : null}
-                    <button type="button" className="push" onClick={chooseMusicFolder}>
-                      {t.menuBarMusicFolderChoose}
-                    </button>
-                  </div>
-                </SubRow>
-                <SubRow label={t.clockTarget} hint={config.menuBarClockTarget ?? t.clockTargetDefault} open={config.menuBar && !notchAlone}>
-                  <div className="push-group">
-                    {config.menuBarClockTarget ? (
-                      <button type="button" className="push" onClick={() => update({ menuBarClockTarget: null })}>
-                        {t.clockTargetReset}
-                      </button>
-                    ) : null}
-                    <button type="button" className="push" onClick={chooseClockTarget}>
-                      {t.clockTargetChoose}
-                    </button>
-                  </div>
                 </SubRow>
               </Card>
               {config.menuBar ? (
-                <>
+                <Advanced label={t.advancedSettings}>
+                  <Card>
+                    <SubRow label={t.menuBarDimInactive} hint={t.menuBarDimInactiveHint} open={config.menuBar && !notchAlone && (config.menuBarAllDisplays ?? true)}>
+                      <Toggle
+                        label={t.menuBarDimInactive}
+                        checked={config.menuBarDimInactive ?? false}
+                        onChange={(menuBarDimInactive) => update({ menuBarDimInactive })}
+                      />
+                    </SubRow>
+                    <SubRow
+                      label={t.menuBarLocalMusic}
+                      hint={t.menuBarLocalMusicHint}
+                      open={config.menuBar && config.menuBarMusic}
+                    >
+                      <Toggle
+                        label={t.menuBarLocalMusic}
+                        checked={config.menuBarLocalMusic ?? true}
+                        onChange={(menuBarLocalMusic) => update({ menuBarLocalMusic })}
+                      />
+                    </SubRow>
+                    <SubRow
+                      label={t.menuBarMusicFolder}
+                      hint={config.menuBarMusicFolder ?? t.menuBarMusicFolderDefault}
+                      open={config.menuBar && config.menuBarMusic}
+                    >
+                      <div className="push-group">
+                        {config.menuBarMusicFolder ? (
+                          <button type="button" className="push" onClick={() => update({ menuBarMusicFolder: null })}>
+                            {t.menuBarMusicFolderReset}
+                          </button>
+                        ) : null}
+                        <button type="button" className="push" onClick={chooseMusicFolder}>
+                          {t.menuBarMusicFolderChoose}
+                        </button>
+                      </div>
+                    </SubRow>
+                    <SubRow label={t.clockTarget} hint={config.menuBarClockTarget ?? t.clockTargetDefault} open={config.menuBar && !notchAlone}>
+                      <div className="push-group">
+                        {config.menuBarClockTarget ? (
+                          <button type="button" className="push" onClick={() => update({ menuBarClockTarget: null })}>
+                            {t.clockTargetReset}
+                          </button>
+                        ) : null}
+                        <button type="button" className="push" onClick={chooseClockTarget}>
+                          {t.clockTargetChoose}
+                        </button>
+                      </div>
+                    </SubRow>
+                  </Card>
                   {notchAlone ? null : (
                   <Card title={t.barItems}>
                     {(Object.keys(BAR_ITEMS) as BarItem[]).map((item) => {
@@ -1061,18 +1090,8 @@ export function App() {
                     })}
                   </Card>
                   )}
+                  {notchAlone ? null : (
                   <Card title={t.menuBarLook}>
-                    <Row label={t.menuBarHeight}>
-                      <Slider
-                        label={t.menuBarHeight}
-                        value={config.menuBarHeight ?? 28}
-                        min={24}
-                        max={40}
-                        onChange={(menuBarHeight) => update({ menuBarHeight })}
-                      />
-                    </Row>
-                    {notchAlone ? null : (
-                    <>
                     <Row label={t.menuBarIconSize}>
                       <Slider
                         label={t.menuBarIconSize}
@@ -1112,9 +1131,8 @@ export function App() {
                         onChange={(menuBarClockSize) => update({ menuBarClockSize })}
                       />
                     </Row>
-                    </>
-                    )}
                   </Card>
+                  )}
                   {notchAlone ? null : (
                   <Card title={t.menuBarExtras}>
                     <Row label={t.menuBarCircle}>
@@ -1175,7 +1193,7 @@ export function App() {
                     </SubRow>
                   </Card>
                   )}
-                </>
+                </Advanced>
               ) : null}
             </>
           ) : section === "island" ? (
@@ -1189,50 +1207,59 @@ export function App() {
                     onChange={(menuBarIsland) => update({ menuBarIsland })}
                   />
                 </SubRow>
-                <SubRow label={t.islandPosition} open={islandShown && !notchAlone}>
-                  <Segmented<IslandPosition>
-                    label={t.islandPosition}
-                    value={islandPosition}
-                    options={[
-                      { value: "left", label: t.islandPositionLeft },
-                      { value: "center", label: t.islandPositionCenter },
-                      { value: "right", label: t.islandPositionRight },
-                    ]}
-                    onChange={(menuBarIslandPosition) => update({ menuBarIslandPosition })}
-                  />
-                </SubRow>
-                <SubRow label={t.menuBarIslandAiNotices} hint={t.menuBarIslandAiNoticesHint} open={config.menuBar}>
+                <SubRow
+                  label={t.menuBarNotchPanel}
+                  hint={t.menuBarNotchPanelHint}
+                  open={islandShown && config.menuBarIslandStyle !== "bubble"}
+                >
                   <Toggle
-                    label={t.menuBarIslandAiNotices}
-                    checked={config.menuBarIslandAiNotices ?? false}
-                    onChange={(menuBarIslandAiNotices) => update({ menuBarIslandAiNotices })}
+                    label={t.menuBarNotchPanel}
+                    checked={config.menuBarNotchPanel ?? true}
+                    onChange={(menuBarNotchPanel) => update({ menuBarNotchPanel })}
                   />
                 </SubRow>
-                {/* Files dropped anywhere on the bar land on the shelf, with or without an island. */}
-                <SubRow label={t.menuBarShelf} hint={t.menuBarShelfHint} open={config.menuBar}>
+                <SubRow
+                  label={t.menuBarNotchOnly}
+                  hint={t.menuBarNotchOnlyHint}
+                  open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true)}
+                >
                   <Toggle
-                    label={t.menuBarShelf}
-                    checked={config.menuBarShelf ?? false}
-                    onChange={(menuBarShelf) => update({ menuBarShelf })}
+                    label={t.menuBarNotchOnly}
+                    checked={config.menuBarNotchOnly ?? true}
+                    onChange={(menuBarNotchOnly) => update({ menuBarNotchOnly })}
                   />
                 </SubRow>
-                <SubRow label={t.menuBarUsageSeparate} hint={t.menuBarUsageSeparateHint} open={usageAvailable}>
+                <SubRow label={t.menuBarNotchInGames} hint={t.menuBarNotchInGamesHint} open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true) && (config.menuBarNotchOnly ?? true)}>
                   <Toggle
-                    label={t.menuBarUsageSeparate}
-                    checked={config.menuBarUsageSeparate ?? false}
-                    onChange={(menuBarUsageSeparate) => update({ menuBarUsageSeparate })}
+                    label={t.menuBarNotchInGames}
+                    checked={config.menuBarNotchInGames ?? true}
+                    onChange={(menuBarNotchInGames) => update({ menuBarNotchInGames })}
                   />
                 </SubRow>
-                <SubRow label={t.menuBarUsagePosition} open={usageSeparate}>
-                  <Segmented<IslandPosition>
-                    label={t.menuBarUsagePosition}
-                    value={usagePosition}
-                    options={[
-                      { value: "left", label: t.islandPositionLeft },
-                      { value: "center", label: t.islandPositionCenter },
-                      { value: "right", label: t.islandPositionRight },
-                    ]}
-                    onChange={(menuBarUsagePosition) => update({ menuBarUsagePosition })}
+                <SubRow label={t.menuBarNotchCompact} hint={t.menuBarNotchCompactHint} open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true)}>
+                  <Toggle
+                    label={t.menuBarNotchCompact}
+                    checked={config.menuBarNotchCompact ?? false}
+                    onChange={(menuBarNotchCompact) => update({ menuBarNotchCompact })}
+                  />
+                </SubRow>
+                <SubRow label={t.menuBarNotchWidth} open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true) && !(config.menuBarNotchCompact ?? false)}>
+                  <Slider
+                    label={t.menuBarNotchWidth}
+                    value={config.menuBarNotchWidth ?? 260}
+                    min={160}
+                    max={520}
+                    onChange={(menuBarNotchWidth) => update({ menuBarNotchWidth })}
+                  />
+                </SubRow>
+                <SubRow label={t.menuBarPanelSize} open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true)}>
+                  <Slider
+                    label={t.menuBarPanelSize}
+                    value={config.menuBarPanelSize ?? 100}
+                    min={80}
+                    max={130}
+                    unit="%"
+                    onChange={(menuBarPanelSize) => update({ menuBarPanelSize })}
                   />
                 </SubRow>
                 <SubRow
@@ -1246,208 +1273,203 @@ export function App() {
                     onChange={(menuBarIslandHoverExpand) => update({ menuBarIslandHoverExpand })}
                   />
                 </SubRow>
-                <SubRow
-                  label={t.musicVisualizer}
-                  hint={t.musicVisualizerHint}
-                  open={playerShown}
-                  preview={
-                    <MusicVisualizerPreview on={config.menuBarMusicVisualizer ?? false} />
-                  }
-                >
-                  <Toggle
-                    label={t.musicVisualizer}
-                    checked={config.menuBarMusicVisualizer ?? false}
-                    onChange={(menuBarMusicVisualizer) => update({ menuBarMusicVisualizer })}
-                  />
-                </SubRow>
               </Card>
-              {islandShown || usageSeparate ? (
-                <Card title={t.appearance}>
-                  <SubRow
-                    label={t.islandStyle}
-                    stacked
-                    open={islandShown}
-                  >
-                    <VisualChoices<IslandStyle>
-                      label={t.islandStyle}
-                      hideLabel
-                      value={config.menuBarIslandStyle}
+              <Advanced label={t.advancedSettings}>
+                <Card>
+                  <SubRow label={t.islandPosition} open={islandShown && !notchAlone}>
+                    <Segmented<IslandPosition>
+                      label={t.islandPosition}
+                      value={islandPosition}
                       options={[
-                        { value: "notch", label: t.islandStyleNotch, preview: <IslandPreview style="notch" wallpaper={wallpaper} /> },
-                        { value: "bubble", label: t.islandStyleBubble, preview: <IslandPreview style="bubble" wallpaper={wallpaper} /> },
+                        { value: "left", label: t.islandPositionLeft },
+                        { value: "center", label: t.islandPositionCenter },
+                        { value: "right", label: t.islandPositionRight },
                       ]}
-                      onChange={(menuBarIslandStyle) => update({ menuBarIslandStyle })}
+                      onChange={(menuBarIslandPosition) => update({ menuBarIslandPosition })}
                     />
                   </SubRow>
-                  <SubRow
-                    label={t.menuBarNotchPanel}
-                    hint={t.menuBarNotchPanelHint}
-                    open={islandShown && config.menuBarIslandStyle !== "bubble"}
-                  >
+                  <SubRow label={t.menuBarIslandAiNotices} hint={t.menuBarIslandAiNoticesHint} open={config.menuBar}>
                     <Toggle
-                      label={t.menuBarNotchPanel}
-                      checked={config.menuBarNotchPanel ?? true}
-                      onChange={(menuBarNotchPanel) => update({ menuBarNotchPanel })}
+                      label={t.menuBarIslandAiNotices}
+                      checked={config.menuBarIslandAiNotices ?? false}
+                      onChange={(menuBarIslandAiNotices) => update({ menuBarIslandAiNotices })}
                     />
                   </SubRow>
-                  <SubRow
-                    label={t.menuBarNotchOnly}
-                    hint={t.menuBarNotchOnlyHint}
-                    open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true)}
-                  >
+                  {/* Files dropped anywhere on the bar land on the shelf, with or without an island. */}
+                  <SubRow label={t.menuBarShelf} hint={t.menuBarShelfHint} open={config.menuBar}>
                     <Toggle
-                      label={t.menuBarNotchOnly}
-                      checked={config.menuBarNotchOnly ?? true}
-                      onChange={(menuBarNotchOnly) => update({ menuBarNotchOnly })}
+                      label={t.menuBarShelf}
+                      checked={config.menuBarShelf ?? false}
+                      onChange={(menuBarShelf) => update({ menuBarShelf })}
                     />
                   </SubRow>
-                  <SubRow label={t.menuBarNotchInGames} hint={t.menuBarNotchInGamesHint} open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true) && (config.menuBarNotchOnly ?? true)}>
+                  <SubRow label={t.menuBarUsageSeparate} hint={t.menuBarUsageSeparateHint} open={usageAvailable}>
                     <Toggle
-                      label={t.menuBarNotchInGames}
-                      checked={config.menuBarNotchInGames ?? true}
-                      onChange={(menuBarNotchInGames) => update({ menuBarNotchInGames })}
+                      label={t.menuBarUsageSeparate}
+                      checked={config.menuBarUsageSeparate ?? false}
+                      onChange={(menuBarUsageSeparate) => update({ menuBarUsageSeparate })}
                     />
                   </SubRow>
-                  <SubRow label={t.menuBarNotchCompact} hint={t.menuBarNotchCompactHint} open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true)}>
-                    <Toggle
-                      label={t.menuBarNotchCompact}
-                      checked={config.menuBarNotchCompact ?? false}
-                      onChange={(menuBarNotchCompact) => update({ menuBarNotchCompact })}
-                    />
-                  </SubRow>
-                  <SubRow label={t.menuBarNotchWidth} open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true) && !(config.menuBarNotchCompact ?? false)}>
-                    <Slider
-                      label={t.menuBarNotchWidth}
-                      value={config.menuBarNotchWidth ?? 260}
-                      min={160}
-                      max={520}
-                      onChange={(menuBarNotchWidth) => update({ menuBarNotchWidth })}
-                    />
-                  </SubRow>
-                  <SubRow label={t.menuBarPanelSize} open={islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true)}>
-                    <Slider
-                      label={t.menuBarPanelSize}
-                      value={config.menuBarPanelSize ?? 100}
-                      min={80}
-                      max={130}
-                      unit="%"
-                      onChange={(menuBarPanelSize) => update({ menuBarPanelSize })}
-                    />
-                  </SubRow>
-                  <SubRow
-                    label={t.menuBarIslandMerged}
-                    hint={t.menuBarIslandMergedHint}
-                    open={islandShown && config.menuBarIslandStyle !== "bubble" && !notchAlone}
-                  >
-                    <Toggle
-                      label={t.menuBarIslandMerged}
-                      checked={config.menuBarIslandMerged ?? false}
-                      onChange={(menuBarIslandMerged) => update({ menuBarIslandMerged })}
-                    />
-                  </SubRow>
-                  <SubRow
-                    label={t.menuBarIslandCoverTint}
-                    hint={t.menuBarIslandCoverTintHint}
-                    open={islandShown && !notchAlone}
-                  >
-                    <Toggle
-                      label={t.menuBarIslandCoverTint}
-                      checked={config.menuBarIslandCoverTint ?? false}
-                      onChange={(menuBarIslandCoverTint) => update({ menuBarIslandCoverTint })}
-                    />
-                  </SubRow>
-                  <SubRow
-                    label={t.menuBarIslandDarkPopups}
-                    hint={t.menuBarIslandDarkPopupsHint}
-                    open={(islandShown && !notchAlone) || usageSeparate}
-                  >
-                    <Toggle
-                      label={t.menuBarIslandDarkPopups}
-                      checked={config.menuBarIslandDarkPopups ?? true}
-                      onChange={(menuBarIslandDarkPopups) => update({ menuBarIslandDarkPopups })}
-                    />
-                  </SubRow>
-                  <SubRow label={t.menuBarPlayerStyle} stacked open={playerShown && !notchAlone}>
-                    <VisualChoices<PlayerStyle>
-                      label={t.menuBarPlayerStyle}
-                      hideLabel
-                      value={config.menuBarPlayerStyle ?? "classic"}
+                  <SubRow label={t.menuBarUsagePosition} open={usageSeparate}>
+                    <Segmented<IslandPosition>
+                      label={t.menuBarUsagePosition}
+                      value={usagePosition}
                       options={[
-                        { value: "classic", label: t.menuBarPlayerStyleClassic, preview: <PlayerStylePreview style="classic" wallpaper={wallpaper} /> },
-                        { value: "card", label: t.menuBarPlayerStyleCard, preview: <PlayerStylePreview style="card" wallpaper={wallpaper} /> },
+                        { value: "left", label: t.islandPositionLeft },
+                        { value: "center", label: t.islandPositionCenter },
+                        { value: "right", label: t.islandPositionRight },
                       ]}
-                      onChange={(menuBarPlayerStyle) => update({ menuBarPlayerStyle })}
-                    />
-                  </SubRow>
-                  <SubRow label={t.menuBarUsageGrouping} open={usageSeparate}>
-                    <Segmented<UsageGrouping>
-                      label={t.menuBarUsageGrouping}
-                      value={usageGrouping}
-                      options={[
-                        { value: "together", label: t.menuBarUsageGroupingTogether },
-                        { value: "capsules", label: t.menuBarUsageGroupingCapsules },
-                      ]}
-                      onChange={(menuBarUsageGrouping) => update({ menuBarUsageGrouping })}
-                    />
-                  </SubRow>
-                  <SubRow label={t.menuBarUsageGauge} stacked open={usageShown}>
-                    <VisualChoices<UsageGauge>
-                      label={t.menuBarUsageGauge}
-                      hideLabel
-                      value={usageGauge}
-                      options={gaugeChoices.map((gauge) => ({
-                        value: gauge,
-                        label: gaugeName(t, gauge),
-                        preview: <UsageGaugePreview gauge={gauge} notch={usageInNotch} wallpaper={wallpaper} />,
-                      }))}
-                      onChange={(menuBarUsageGauge) => update({ menuBarUsageGauge })}
-                    />
-                  </SubRow>
-                  <SubRow label={t.menuBarUsagePercent} open={usageShown}>
-                    <Toggle
-                      label={t.menuBarUsagePercent}
-                      checked={config.menuBarUsagePercent ?? true}
-                      onChange={(menuBarUsagePercent) => update({ menuBarUsagePercent })}
-                    />
-                  </SubRow>
-                  <SubRow label={t.menuBarUsageWeekly} hint={t.menuBarUsageWeeklyHint} open={usageShown && (config.menuBarUsagePercent ?? true)}>
-                    <Toggle
-                      label={t.menuBarUsageWeekly}
-                      checked={config.menuBarUsageWeekly ?? false}
-                      onChange={(menuBarUsageWeekly) => update({ menuBarUsageWeekly })}
-                    />
-                  </SubRow>
-                  <SubRow label={t.menuBarUsageManualSpacing} open={usageShown}>
-                    <Toggle
-                      label={t.menuBarUsageManualSpacing}
-                      checked={usageManualSpacing}
-                      onChange={(menuBarUsageManualSpacing) => update({ menuBarUsageManualSpacing })}
-                    />
-                  </SubRow>
-                  <SubRow label={t.menuBarUsageSpacing} open={usageShown && usageManualSpacing}>
-                    <Slider
-                      label={t.menuBarUsageSpacing}
-                      value={config.menuBarUsageSpacing ?? 16}
-                      min={USAGE_SPACING.min}
-                      max={USAGE_SPACING.max}
-                      onChange={(menuBarUsageSpacing) => update({ menuBarUsageSpacing })}
+                      onChange={(menuBarUsagePosition) => update({ menuBarUsagePosition })}
                     />
                   </SubRow>
                   <SubRow
-                    label={t.menuBarUsageInnerSpacing}
-                    hint={t.menuBarUsageInnerSpacingHint}
-                    open={usageShown && usageManualSpacing}
+                    label={t.musicVisualizer}
+                    hint={t.musicVisualizerHint}
+                    open={playerShown}
+                    preview={
+                      <MusicVisualizerPreview on={config.menuBarMusicVisualizer ?? false} />
+                    }
                   >
-                    <Slider
-                      label={t.menuBarUsageInnerSpacing}
-                      value={config.menuBarUsageInnerSpacing ?? 6}
-                      min={USAGE_INNER_SPACING.min}
-                      max={USAGE_INNER_SPACING.max}
-                      onChange={(menuBarUsageInnerSpacing) => update({ menuBarUsageInnerSpacing })}
+                    <Toggle
+                      label={t.musicVisualizer}
+                      checked={config.menuBarMusicVisualizer ?? false}
+                      onChange={(menuBarMusicVisualizer) => update({ menuBarMusicVisualizer })}
                     />
                   </SubRow>
                 </Card>
-              ) : null}
+                {islandShown || usageSeparate ? (
+                  <Card title={t.appearance}>
+                    <SubRow
+                      label={t.islandStyle}
+                      stacked
+                      open={islandShown}
+                    >
+                      <VisualChoices<IslandStyle>
+                        label={t.islandStyle}
+                        hideLabel
+                        value={config.menuBarIslandStyle}
+                        options={[
+                          { value: "notch", label: t.islandStyleNotch, preview: <IslandPreview style="notch" wallpaper={wallpaper} /> },
+                          { value: "bubble", label: t.islandStyleBubble, preview: <IslandPreview style="bubble" wallpaper={wallpaper} /> },
+                        ]}
+                        onChange={(menuBarIslandStyle) => update({ menuBarIslandStyle })}
+                      />
+                    </SubRow>
+                    <SubRow
+                      label={t.menuBarIslandMerged}
+                      hint={t.menuBarIslandMergedHint}
+                      open={islandShown && config.menuBarIslandStyle !== "bubble" && !notchAlone}
+                    >
+                      <Toggle
+                        label={t.menuBarIslandMerged}
+                        checked={config.menuBarIslandMerged ?? false}
+                        onChange={(menuBarIslandMerged) => update({ menuBarIslandMerged })}
+                      />
+                    </SubRow>
+                    <SubRow
+                      label={t.menuBarIslandCoverTint}
+                      hint={t.menuBarIslandCoverTintHint}
+                      open={islandShown && !notchAlone}
+                    >
+                      <Toggle
+                        label={t.menuBarIslandCoverTint}
+                        checked={config.menuBarIslandCoverTint ?? false}
+                        onChange={(menuBarIslandCoverTint) => update({ menuBarIslandCoverTint })}
+                      />
+                    </SubRow>
+                    <SubRow
+                      label={t.menuBarIslandDarkPopups}
+                      hint={t.menuBarIslandDarkPopupsHint}
+                      open={(islandShown && !notchAlone) || usageSeparate}
+                    >
+                      <Toggle
+                        label={t.menuBarIslandDarkPopups}
+                        checked={config.menuBarIslandDarkPopups ?? true}
+                        onChange={(menuBarIslandDarkPopups) => update({ menuBarIslandDarkPopups })}
+                      />
+                    </SubRow>
+                    <SubRow label={t.menuBarPlayerStyle} stacked open={playerShown && !notchAlone}>
+                      <VisualChoices<PlayerStyle>
+                        label={t.menuBarPlayerStyle}
+                        hideLabel
+                        value={config.menuBarPlayerStyle ?? "classic"}
+                        options={[
+                          { value: "classic", label: t.menuBarPlayerStyleClassic, preview: <PlayerStylePreview style="classic" wallpaper={wallpaper} /> },
+                          { value: "card", label: t.menuBarPlayerStyleCard, preview: <PlayerStylePreview style="card" wallpaper={wallpaper} /> },
+                        ]}
+                        onChange={(menuBarPlayerStyle) => update({ menuBarPlayerStyle })}
+                      />
+                    </SubRow>
+                    <SubRow label={t.menuBarUsageGrouping} open={usageSeparate}>
+                      <Segmented<UsageGrouping>
+                        label={t.menuBarUsageGrouping}
+                        value={usageGrouping}
+                        options={[
+                          { value: "together", label: t.menuBarUsageGroupingTogether },
+                          { value: "capsules", label: t.menuBarUsageGroupingCapsules },
+                        ]}
+                        onChange={(menuBarUsageGrouping) => update({ menuBarUsageGrouping })}
+                      />
+                    </SubRow>
+                    <SubRow label={t.menuBarUsageGauge} stacked open={usageShown}>
+                      <VisualChoices<UsageGauge>
+                        label={t.menuBarUsageGauge}
+                        hideLabel
+                        value={usageGauge}
+                        options={gaugeChoices.map((gauge) => ({
+                          value: gauge,
+                          label: gaugeName(t, gauge),
+                          preview: <UsageGaugePreview gauge={gauge} notch={usageInNotch} wallpaper={wallpaper} />,
+                        }))}
+                        onChange={(menuBarUsageGauge) => update({ menuBarUsageGauge })}
+                      />
+                    </SubRow>
+                    <SubRow label={t.menuBarUsagePercent} open={usageShown}>
+                      <Toggle
+                        label={t.menuBarUsagePercent}
+                        checked={config.menuBarUsagePercent ?? true}
+                        onChange={(menuBarUsagePercent) => update({ menuBarUsagePercent })}
+                      />
+                    </SubRow>
+                    <SubRow label={t.menuBarUsageWeekly} hint={t.menuBarUsageWeeklyHint} open={usageShown && (config.menuBarUsagePercent ?? true)}>
+                      <Toggle
+                        label={t.menuBarUsageWeekly}
+                        checked={config.menuBarUsageWeekly ?? false}
+                        onChange={(menuBarUsageWeekly) => update({ menuBarUsageWeekly })}
+                      />
+                    </SubRow>
+                    <SubRow label={t.menuBarUsageManualSpacing} open={usageShown}>
+                      <Toggle
+                        label={t.menuBarUsageManualSpacing}
+                        checked={usageManualSpacing}
+                        onChange={(menuBarUsageManualSpacing) => update({ menuBarUsageManualSpacing })}
+                      />
+                    </SubRow>
+                    <SubRow label={t.menuBarUsageSpacing} open={usageShown && usageManualSpacing}>
+                      <Slider
+                        label={t.menuBarUsageSpacing}
+                        value={config.menuBarUsageSpacing ?? 16}
+                        min={USAGE_SPACING.min}
+                        max={USAGE_SPACING.max}
+                        onChange={(menuBarUsageSpacing) => update({ menuBarUsageSpacing })}
+                      />
+                    </SubRow>
+                    <SubRow
+                      label={t.menuBarUsageInnerSpacing}
+                      hint={t.menuBarUsageInnerSpacingHint}
+                      open={usageShown && usageManualSpacing}
+                    >
+                      <Slider
+                        label={t.menuBarUsageInnerSpacing}
+                        value={config.menuBarUsageInnerSpacing ?? 6}
+                        min={USAGE_INNER_SPACING.min}
+                        max={USAGE_INNER_SPACING.max}
+                        onChange={(menuBarUsageInnerSpacing) => update({ menuBarUsageInnerSpacing })}
+                      />
+                    </SubRow>
+                  </Card>
+                ) : null}
+              </Advanced>
               {islandShown && config.menuBarIslandStyle !== "bubble" && (config.menuBarNotchPanel ?? true) ? (
                 <Card title={t.menuBarNotchPanel}>
                   {(Object.keys(NOTCH_TABS) as NotchTab[]).map((tab) => {
@@ -1499,46 +1521,6 @@ export function App() {
                 </Row>
               </Card>
               <Card>
-                <Row
-                  icon={<SettingIcon name="clipboard" />}
-                  label={t.diagnostics}
-                  hint={diagnosticsState === "copied" ? t.diagnosticsCopied
-                    : diagnosticsState === "error" ? t.diagnosticsError : t.diagnosticsHint}
-                >
-                  <button type="button" className="push" onClick={copyDiagnostics}>
-                    {t.diagnosticsCopy}
-                  </button>
-                </Row>
-                <Row
-                  icon={<SettingIcon name="clipboard" />}
-                  label={t.importSettings}
-                  hint={importState === "done" ? t.importSettingsDone
-                    : importState === "empty" ? t.importSettingsEmpty
-                    : importState === "invalid" ? t.importSettingsInvalid
-                    : importState === "error" ? t.importSettingsError : t.importSettingsHint}
-                >
-                  <button type="button" className="push" onClick={() => { setImportOpen(!importOpen); setImportState(""); }}>
-                    {importOpen ? t.importSettingsCancel : t.importSettingsOpen}
-                  </button>
-                </Row>
-                <SubRow label={t.importSettingsPaste} open={importOpen} stacked>
-                  <div className="import-settings">
-                    <textarea
-                      className="text-input"
-                      rows={6}
-                      dir="ltr"
-                      spellCheck={false}
-                      aria-label={t.importSettingsPaste}
-                      value={importText}
-                      onChange={(event) => setImportText(event.target.value)}
-                    />
-                    <button type="button" className="push push-primary" disabled={!importText.trim()} onClick={runImport}>
-                      {t.importSettingsApply}
-                    </button>
-                  </div>
-                </SubRow>
-              </Card>
-              <Card>
                 <Row icon={<SettingIcon name="reset" />} label={t.reset} hint={confirmingReset ? t.resetConfirmHint : t.resetHint}>
                   <button
                     type="button"
@@ -1549,6 +1531,48 @@ export function App() {
                   </button>
                 </Row>
               </Card>
+              <Advanced label={t.advancedSettings}>
+                <Card>
+                  <Row
+                    icon={<SettingIcon name="clipboard" />}
+                    label={t.diagnostics}
+                    hint={diagnosticsState === "copied" ? t.diagnosticsCopied
+                      : diagnosticsState === "error" ? t.diagnosticsError : t.diagnosticsHint}
+                  >
+                    <button type="button" className="push" onClick={copyDiagnostics}>
+                      {t.diagnosticsCopy}
+                    </button>
+                  </Row>
+                  <Row
+                    icon={<SettingIcon name="clipboard" />}
+                    label={t.importSettings}
+                    hint={importState === "done" ? t.importSettingsDone
+                      : importState === "empty" ? t.importSettingsEmpty
+                      : importState === "invalid" ? t.importSettingsInvalid
+                      : importState === "error" ? t.importSettingsError : t.importSettingsHint}
+                  >
+                    <button type="button" className="push" onClick={() => { setImportOpen(!importOpen); setImportState(""); }}>
+                      {importOpen ? t.importSettingsCancel : t.importSettingsOpen}
+                    </button>
+                  </Row>
+                  <SubRow label={t.importSettingsPaste} open={importOpen} stacked>
+                    <div className="import-settings">
+                      <textarea
+                        className="text-input"
+                        rows={6}
+                        dir="ltr"
+                        spellCheck={false}
+                        aria-label={t.importSettingsPaste}
+                        value={importText}
+                        onChange={(event) => setImportText(event.target.value)}
+                      />
+                      <button type="button" className="push push-primary" disabled={!importText.trim()} onClick={runImport}>
+                        {t.importSettingsApply}
+                      </button>
+                    </div>
+                  </SubRow>
+                </Card>
+              </Advanced>
             </>
           )}
           {failed ? (
@@ -1567,7 +1591,7 @@ export function App() {
   );
 }
 
-const SECTIONS: readonly SectionId[] = ["overview", "appearance", "dock", "windows", "menubar", "island", "search", "system"];
+const SECTIONS: readonly SectionId[] = ["overview", "appearance", "dock", "island", "menubar", "windows", "search", "system"];
 
 const ICON_PROBLEMS: readonly IconProblem[] = ["format", "size", "square", "dimensions", "save"];
 /** What each refusal says. */
