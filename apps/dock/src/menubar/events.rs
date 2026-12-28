@@ -332,6 +332,43 @@ impl MenuBar {
                     });
                     return self.dismiss_island(gfx);
                 }
+                IslandAction::Site(index) => {
+                    let target = self
+                        .notch_sites
+                        .get(index)
+                        .map(|site| site.target.trim().to_owned())
+                        .filter(|value| !value.is_empty());
+                    if let Some(target) = target {
+                        let origin = launcher::Origin {
+                            hwnd: self.hwnd.0 as isize,
+                            x: self.bounds.left + x as i32,
+                            y: self.bounds.top + y as i32,
+                        };
+                        std::thread::spawn(move || {
+                            // SAFETY: COM for this thread, given back at its end.
+                            let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+                            if let Err(error) = launcher::open_from(&target, origin) {
+                                camdok_shell::log::line(&format!("çentik: `{target}`: {error}"));
+                            }
+                            if com.is_ok() {
+                                // SAFETY: Balances the call above.
+                                unsafe { CoUninitialize() };
+                            }
+                        });
+                    }
+                    return self.dismiss_island(gfx);
+                }
+                IslandAction::EditSites => {
+                    let started = std::env::current_exe().and_then(|exe| {
+                        std::process::Command::new(exe.with_file_name("camdok-settings.exe"))
+                            .args(["--section", "island"])
+                            .spawn()
+                    });
+                    if let Err(error) = started {
+                        camdok_shell::log::line(&format!("çentik: ayarlar: {error}"));
+                    }
+                    return self.dismiss_island(gfx);
+                }
                 IslandAction::Toast(index) => {
                     let app = self
                         .look
@@ -822,6 +859,7 @@ impl MenuBar {
             battery: system::battery(),
             status: self.status,
             widgets: self.widgets,
+            notch_sites: self.notch_sites.clone(),
             usage: self
                 .usage
                 .as_ref()

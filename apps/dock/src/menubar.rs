@@ -43,8 +43,8 @@ mod mascot_tests;
 
 use anyhow::Result;
 use camdok_config::{
-    BarItem, ClockFormat, IslandPosition, IslandStyle, Language, MenuBarIcon, NotchTab, PlayerStyle,
-    UsageGauge, UsageGrouping,
+    BarItem, ClockFormat, IslandPosition, IslandStyle, Language, MenuBarIcon, NotchSite, NotchTab,
+    PlayerStyle, UsageGauge, UsageGrouping,
 };
 use camdok_shell::{
     accessories::{Kind as AccessoryKind, Snapshot as AccessorySnapshot},
@@ -460,6 +460,7 @@ struct Look {
     battery: Option<Battery>,
     status: Status,
     widgets: MenuBarWidgets,
+    notch_sites: Vec<NotchSite>,
     usage: Snapshot,
     usage_enabled: bool,
     active_providers: ActiveProviders,
@@ -717,6 +718,10 @@ enum IslandAction {
     Show(Island),
     /// Exe, URL or ms-settings: page.
     Launch(&'static str),
+    /// User-configured site or tool in the notch grid.
+    Site(usize),
+    /// Opens Settings directly to the Notch quick-links editor.
+    EditSites,
     /// Opens the app behind a notification.
     Toast(usize),
     /// Copies a text again.
@@ -1093,6 +1098,7 @@ pub struct MenuBar {
     scale: f32,
     status: Status,
     widgets: MenuBarWidgets,
+    notch_sites: Vec<NotchSite>,
     /// What the clock opens (`Config::menu_bar_clock_target`). Not drawn, so
     /// it lives outside `widgets` and changing it redraws nothing.
     clock_target: Option<String>,

@@ -121,18 +121,79 @@ fn tabs(look: &Look) -> Vec<(Island, char)> {
     .collect()
 }
 
-/// A site: letter on its tile, name, address and colour.
-type Site = (&'static str, &'static str, &'static str, &'static str, [u8; 3]);
+/// Picks a crisp monochrome Segoe Fluent glyph for a notch site or tool.
+fn site_glyph(icon: &str, target: &str) -> char {
+    match icon.trim().to_ascii_lowercase().as_str() {
+        "video" => '\u{E714}',
+        "music" => '\u{E8D6}',
+        "search" => '\u{E721}',
+        "chat" => '\u{E8F2}',
+        "ai" | "spark" => '\u{E945}',
+        "code" => '\u{E943}',
+        "terminal" => '\u{E756}',
+        "folder" => '\u{E8B7}',
+        "mail" => '\u{E715}',
+        "tool" => '\u{E90F}',
+        "web" | "globe" => '\u{E774}',
+        _ => {
+            let lower = target.to_ascii_lowercase();
+            if lower.contains("youtube") || lower.contains("twitch") || lower.contains("vimeo") {
+                '\u{E714}'
+            } else if lower.contains("spotify")
+                || lower.contains("music")
+                || lower.contains("soundcloud")
+            {
+                '\u{E8D6}'
+            } else if lower.contains("google")
+                || lower.contains("bing")
+                || lower.contains("duckduckgo")
+            {
+                '\u{E721}'
+            } else if lower.contains("discord")
+                || lower.contains("whatsapp")
+                || lower.contains("telegram")
+            {
+                '\u{E8F2}'
+            } else if lower.contains("claude")
+                || lower.contains("chatgpt")
+                || lower.contains("gemini")
+                || lower.contains("openai")
+            {
+                '\u{E945}'
+            } else if lower.contains("github")
+                || lower.contains("gitlab")
+                || lower.contains("stackoverflow")
+            {
+                '\u{E943}'
+            } else if lower.ends_with(".exe")
+                || lower.ends_with(".bat")
+                || lower.ends_with(".cmd")
+            {
+                '\u{E756}'
+            } else if lower.starts_with("http://") || lower.starts_with("https://") {
+                '\u{E774}'
+            } else {
+                '\u{E90F}'
+            }
+        }
+    }
+}
 
-fn sites() -> [Site; 6] {
-    [
-        ("Y", "YouTube", "youtube.com", "https://www.youtube.com", [255, 48, 64]),
-        ("S", "Spotify", "open.spotify.com", "https://open.spotify.com", [30, 200, 96]),
-        ("G", "Google", "google.com", "https://www.google.com", [86, 140, 245]),
-        ("D", "Discord", "discord.com", "https://discord.com/app", [98, 110, 245]),
-        ("C", "Claude", "claude.ai", "https://claude.ai", [217, 119, 87]),
-        ("G", "GitHub", "github.com", "https://github.com", [150, 156, 168]),
-    ]
+/// Compact host or filename shown under a notch site/tool title.
+fn site_subtitle(target: &str) -> String {
+    let trimmed = target.trim();
+    if let Some(rest) = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+    {
+        let host = rest.split('/').next().unwrap_or(rest);
+        return host.strip_prefix("www.").unwrap_or(host).to_owned();
+    }
+    std::path::Path::new(trimmed)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(trimmed)
+        .to_owned()
 }
 
 /// A switch of the controls tab.
@@ -722,7 +783,7 @@ impl MenuBar {
                 self.draw_usage_panel(gfx, &page, geometry, page_height, look, &providers)?;
             }
             Island::Shelf => self.draw_shelf_content(gfx, &page, geometry, look)?,
-            Island::Sites => self.draw_hub_sites(gfx, &page, geometry)?,
+            Island::Sites => self.draw_hub_sites(gfx, look, &page, geometry)?,
             Island::Notifications => self.draw_hub_toasts(gfx, look, &page, geometry)?,
             Island::Clipboard => self.draw_hub_clips(gfx, look, &page, geometry)?,
             Island::Tools => self.draw_hub_tools(gfx, look, &page, geometry)?,
@@ -1129,6 +1190,7 @@ impl MenuBar {
     fn draw_hub_sites(
         &mut self,
         gfx: &Gfx,
+        look: &Look,
         layers: &VisualCollection,
         geometry: IslandGeometry,
     ) -> Result<()> {
@@ -1136,14 +1198,17 @@ impl MenuBar {
         let c = &gfx.compositor;
         let (scale, ink) = (geometry.scale, Ink::Light);
         let (wide, high) = (third(geometry), px(44.0));
-        for (index, (letter, name, address, target, [r, g, b])) in sites().into_iter().enumerate()
-        {
+        let glass_fill = rgba(255, 255, 255, 16);
+        let glass_border = Some(rgba(255, 255, 255, 30));
+        let badge_fill = rgba(255, 255, 255, 24);
+        let badge_border = Some(rgba(255, 255, 255, 42));
+
+        let shown = look.notch_sites.len().min(5);
+        for (index, site) in look.notch_sites.iter().take(shown).enumerate() {
             let x = px(INSET) + (index % 3) as f32 * (wide + px(GAP));
             let y = px(12.0) + (index / 3) as f32 * (high + px(GAP));
-            let dim = |channel: u8| (f32::from(channel) * 0.26) as u8;
-            let back = rgba(dim(r), dim(g), dim(b), 255);
-            add_rounded_box(c, layers, x, y, wide, high, px(13.0), back, None)?;
-            let side = px(24.0);
+            add_rounded_box(c, layers, x, y, wide, high, px(12.0), glass_fill, glass_border)?;
+            let side = px(26.0);
             let (left, top) = (x + px(8.0), y + (high - side) / 2.0);
             add_rounded_box(
                 c,
@@ -1152,25 +1217,20 @@ impl MenuBar {
                 top,
                 side,
                 side,
-                px(7.0),
-                rgba(r, g, b, 255),
-                None,
+                px(8.0),
+                badge_fill,
+                badge_border,
             )?;
-            let letter = gfx.text_brush_sized(letter, scale, 13.0, true, ink)?;
-            add_visual(
-                c,
-                layers,
-                &letter.brush.cast()?,
-                left + (side - letter.width) / 2.0,
-                top + (side - letter.height) / 2.0,
-                letter.width,
-                letter.height,
-            )?;
-            let text = left + side + px(7.0);
-            let room = (x + wide - text - px(6.0)).max(px(1.0));
-            for (value, size, bold, down, opacity) in
-                [(name, 11.5, true, 6.0, 1.0), (address, 10.0, false, 22.0, 0.6)]
-            {
+            let glyph = site_glyph(&site.icon, &site.target);
+            draw_glyph(gfx, layers, glyph, scale * 0.85, (left, top, side, side), 0.94)?;
+            let text = left + side + px(8.0);
+            let arrow_room = px(14.0);
+            let room = (x + wide - text - arrow_room).max(px(1.0));
+            let subtitle = site_subtitle(&site.target);
+            for (value, size, bold, down, opacity) in [
+                (site.name.as_str(), 11.5, true, 6.0, 0.96),
+                (subtitle.as_str(), 9.5, false, 22.0, 0.56),
+            ] {
                 let label = gfx.text_brush_fitted(value, scale, size, bold, ink, room)?;
                 add_visual(
                     c,
@@ -1183,9 +1243,67 @@ impl MenuBar {
                 )?
                 .SetOpacity(opacity)?;
             }
+            draw_glyph(
+                gfx,
+                layers,
+                '\u{E8A7}',
+                scale * 0.58,
+                (x + wide - px(16.0), y + px(6.0), px(11.0), px(11.0)),
+                0.34,
+            )?;
             self.island_hits
-                .push(geometry.hit(x, y, wide, high, IslandAction::Launch(target)));
+                .push(geometry.hit(x, y, wide, high, IslandAction::Site(index)));
         }
+
+        // Sleek monochrome "+ Add" glass tile right inside the grid so users
+        // can add custom websites or local tools in one click.
+        let add_x = px(INSET) + (shown % 3) as f32 * (wide + px(GAP));
+        let add_y = px(12.0) + (shown / 3) as f32 * (high + px(GAP));
+        add_rounded_box(
+            c,
+            layers,
+            add_x,
+            add_y,
+            wide,
+            high,
+            px(12.0),
+            rgba(255, 255, 255, 9),
+            Some(rgba(255, 255, 255, 48)),
+        )?;
+        let side = px(26.0);
+        let (left, top) = (add_x + px(8.0), add_y + (high - side) / 2.0);
+        add_rounded_box(
+            c,
+            layers,
+            left,
+            top,
+            side,
+            side,
+            px(8.0),
+            rgba(255, 255, 255, 22),
+            Some(rgba(255, 255, 255, 56)),
+        )?;
+        draw_glyph(gfx, layers, '\u{E710}', scale * 0.82, (left, top, side, side), 0.96)?;
+        let text = left + side + px(8.0);
+        let room = (add_x + wide - text - px(6.0)).max(px(1.0));
+        for (value, size, bold, down, opacity) in [
+            (say("Ekle", "Add"), 11.5, true, 6.0, 0.92),
+            (say("Site veya araç", "Site or tool"), 9.5, false, 22.0, 0.56),
+        ] {
+            let label = gfx.text_brush_fitted(value, scale, size, bold, ink, room)?;
+            add_visual(
+                c,
+                layers,
+                &label.brush.cast()?,
+                text,
+                add_y + px(down),
+                label.width,
+                label.height,
+            )?
+            .SetOpacity(opacity)?;
+        }
+        self.island_hits
+            .push(geometry.hit(add_x, add_y, wide, high, IslandAction::EditSites));
         Ok(())
     }
 
@@ -1891,7 +2009,7 @@ mod tests {
         let clips = crate::clips::KEPT.div_ceil(3) as f32;
         assert!(HEAD + clips * (51.0 + 4.0) <= page);
         assert!(TIMES + 20.0 <= page);
-        assert_eq!(sites().len(), 6);
+        assert!(camdok_config::default_notch_sites().len() <= 5);
     }
 
     #[test]

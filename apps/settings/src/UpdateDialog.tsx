@@ -64,7 +64,27 @@ function cleanReleaseNotes(raw: string): string[] {
     .slice(0, 8);
 }
 
-export function UpdateDialog({ update, t, standalone = false, onClose }: UpdateDialogProps) {
+const EN_COPY: UpdateDialogTexts = {
+  updateAvailableEyebrow: "UPDATE AVAILABLE",
+  updateAvailableTitle: "Camdok {version}",
+  updateAvailablePrompt: "A new version is ready. Would you like to update now?",
+  updateNow: "Update now",
+  updateLater: "Later",
+  updateSkip: "Skip this version",
+  updateReleaseNotes: "Release notes",
+  updateDownloading: "Downloading Camdok {version}…",
+  updateVerifying: "Verifying package integrity…",
+  updateInstalling: "Installing update…",
+  updateInstallingHint: "Camdok will restart automatically in a moment.",
+  updateStepDownload: "Download",
+  updateStepVerify: "Verify",
+  updateStepInstall: "Install",
+  updateFailed: "Update download failed",
+  updateRetry: "Try again",
+};
+
+export function UpdateDialog({ update, standalone = false, onClose }: UpdateDialogProps) {
+  const t = EN_COPY;
   const [stage, setStage] = useState<Stage>("prompt");
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);

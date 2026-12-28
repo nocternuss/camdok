@@ -39,6 +39,35 @@ pub enum NotchTab {
     Unknown,
 }
 
+/// A quick link or tool pinned inside the notch's Sites & Tools tab.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotchSite {
+    pub name: String,
+    pub target: String,
+    #[serde(default)]
+    pub icon: String,
+}
+
+/// Default quick links shown in the notch (5 items + 1 "+ Add" slot in the 3x2 grid).
+#[must_use]
+pub fn default_notch_sites() -> Vec<NotchSite> {
+    [
+        ("YouTube", "https://www.youtube.com", "video"),
+        ("Spotify", "https://open.spotify.com", "music"),
+        ("Google", "https://google.com", "search"),
+        ("Discord", "https://discord.com/app", "chat"),
+        ("GitHub", "https://github.com", "code"),
+    ]
+    .into_iter()
+    .map(|(name, target, icon)| NotchSite {
+        name: name.to_owned(),
+        target: target.to_owned(),
+        icon: icon.to_owned(),
+    })
+    .collect()
+}
+
 /// Things in the menu bar that can be left out. The microphone and camera
 /// signs are not among them: they tell that something is listening.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

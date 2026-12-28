@@ -256,6 +256,7 @@ impl MenuBar {
             panel_span: Span::default(),
             walk_span: Span::default(),
             island_hits: Vec::new(),
+            notch_sites: camdok_config::default_notch_sites(),
             outside_click_hook: None,
             keyboard: None,
             bluetooth: primary
@@ -877,6 +878,21 @@ impl MenuBar {
             self.cancel_island_hover();
         }
         self.widgets = widgets;
+        self.refresh(gfx)
+    }
+
+    pub fn set_notch_sites(
+        &mut self,
+        gfx: &Gfx,
+        sites: Vec<camdok_config::NotchSite>,
+    ) -> Result<()> {
+        for mirror in &mut self.mirrors {
+            mirror.set_notch_sites(gfx, sites.clone())?;
+        }
+        if self.notch_sites == sites {
+            return Ok(());
+        }
+        self.notch_sites = sites;
         self.refresh(gfx)
     }
 

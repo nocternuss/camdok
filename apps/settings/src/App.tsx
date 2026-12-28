@@ -32,6 +32,7 @@ import {
   type MenuBarIcon,
   type PendingUpdateView,
   type ReleaseUpdate,
+  DEFAULT_NOTCH_SITES,
   checkUpdate,
   loadPendingUpdate,
   menuIconPreview,
@@ -60,6 +61,7 @@ import {
 } from "./visuals";
 import { type SectionId, SectionIcon } from "./icons";
 import { SearchSection } from "./SearchSection";
+import { NotchSitesEditor } from "./NotchSitesEditor";
 import { Overview } from "./Overview";
 import { UpdateDialog } from "./UpdateDialog";
 import { WallpaperGallery } from "./WallpaperGallery";
@@ -1548,6 +1550,12 @@ export function App() {
                       </SubRow>
                     );
                   })}
+                  <NotchSitesEditor
+                    sites={config.menuBarNotchSites ?? [...DEFAULT_NOTCH_SITES]}
+                    appsFilter={t.clockTargetApps}
+                    allFilesFilter={t.clockTargetAllFiles}
+                    onChange={(menuBarNotchSites) => update({ menuBarNotchSites })}
+                  />
                 </Card>
               ) : null}
             </>

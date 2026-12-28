@@ -54,6 +54,21 @@ export type Appearance =
   | "clear"
   | "liquidGlass"
   | "black";
+/** A quick link or tool pinned inside the notch panel. */
+export interface NotchSite {
+  name: string;
+  target: string;
+  icon: string;
+}
+
+export const DEFAULT_NOTCH_SITES: readonly NotchSite[] = [
+  { name: "YouTube", target: "https://www.youtube.com", icon: "video" },
+  { name: "Spotify", target: "https://open.spotify.com", icon: "music" },
+  { name: "Google", target: "https://google.com", icon: "search" },
+  { name: "Discord", target: "https://discord.com/app", icon: "chat" },
+  { name: "GitHub", target: "https://github.com", icon: "code" },
+];
+
 /** Tabs of the notch panel that can be turned off. */
 export type NotchTab =
   | "sites"
@@ -311,6 +326,8 @@ export interface Config {
   menuBarNotchInGames?: boolean;
   /** Notifications and clipboard are off by default. */
   menuBarHiddenTabs?: NotchTab[];
+  /** Custom sites and tools pinned in the notch panel. */
+  menuBarNotchSites?: NotchSite[];
   /** Everything shows by default. */
   menuBarHiddenItems?: BarItem[];
   /** Red, yellow and green buttons on the front window; off by default. */

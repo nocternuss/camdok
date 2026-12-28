@@ -6,7 +6,8 @@ use crate::{
     Appearance, BarItem, ClockFormat, ClockHours, DEFAULT_ICON_TILE_SCALE, DOCK_EDGE_GAP_RANGE,
     DOCK_WINDOW_GAP_RANGE, DockApps, DockAutoHideSpeed, DockClockStyle, DockDensity, DockGroup, DockPosition, DockWidget, ExplorerIcon,
     GenieSpeed, ICON_SIZE_RANGE, ICON_TILE_SCALE_RANGE, IconPlate, IconTileStyle, IslandPosition,
-    IslandStyle, MAX_ICON_TILE_COLORS, MAX_MAGNIFIED_SIZE, MascotCharacter, MenuBarIcon, NotchTab,
+    IslandStyle, MAX_ICON_TILE_COLORS, MAX_MAGNIFIED_SIZE, MascotCharacter, MenuBarIcon,
+    NotchSite, NotchTab, default_notch_sites,
     PinnedFolder, PlayerStyle, SearchConfig, StartIcon, UsageGauge, UsageGrouping, WeatherCity,
     WeatherLocation, WeatherLocationMode, WeatherStyle, WeatherTemperatureUnit, WindowPreviews,
 };
@@ -245,6 +246,9 @@ pub struct Config {
     /// Tabs left out of the notch panel. Nothing is copied or read for a
     /// hidden tab.
     pub menu_bar_hidden_tabs: Vec<NotchTab>,
+    /// Quick links and local tools pinned inside the notch's Sites & Tools tab.
+    #[serde(default = "default_notch_sites")]
+    pub menu_bar_notch_sites: Vec<NotchSite>,
     /// Menu bar items the user turned off.
     pub menu_bar_hidden_items: Vec<BarItem>,
     /// Red, yellow and green buttons over the front window's own ones.
@@ -661,6 +665,7 @@ impl Default for Config {
             menu_bar_notch_compact: false,
             menu_bar_notch_in_games: true,
             menu_bar_hidden_tabs: vec![NotchTab::Notifications, NotchTab::Clipboard],
+            menu_bar_notch_sites: default_notch_sites(),
             menu_bar_hidden_items: Vec::new(),
             window_buttons: false,
             light_follow: true,

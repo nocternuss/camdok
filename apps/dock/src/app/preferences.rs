@@ -572,6 +572,9 @@ impl App {
                 })
                 .and_then(|()| bar.set_widgets(&self.gfx, widgets))
                 .and_then(|()| {
+                    bar.set_notch_sites(&self.gfx, self.config.menu_bar_notch_sites.clone())
+                })
+                .and_then(|()| {
                     let picture = self
                         .config
                         .menu_bar_icon_file
