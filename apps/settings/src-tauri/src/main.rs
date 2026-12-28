@@ -267,6 +267,22 @@ fn open_release_notes(url: String) -> Result<(), String> {
     launcher::open(&url).map_err(|error| error.to_string())
 }
 
+/// Launches the NSIS uninstaller installed alongside this executable. The
+/// uninstaller stops the dock, restores the Windows taskbar and removes Camdok.
+#[tauri::command]
+fn uninstall_camdok() -> Result<(), String> {
+    let uninstaller = env::current_exe()
+        .map_err(|error| error.to_string())?
+        .with_file_name("uninstall.exe");
+    if !uninstaller.is_file() {
+        return Err("uninstall.exe not found".into());
+    }
+    Command::new(uninstaller)
+        .spawn()
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
 /// A fixed destination: this command cannot launch arbitrary frontend input.
 #[tauri::command]
 async fn open_repository() -> Result<(), String> {
@@ -639,6 +655,7 @@ fn main() {
             install_update,
             skip_update,
             open_release_notes,
+            uninstall_camdok,
             open_repository,
             diagnostics::diagnostics,
             usage::dock_usage,

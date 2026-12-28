@@ -52,6 +52,7 @@ import {
   pickFolder,
   saveConfig,
   setAutostart,
+  uninstallCamdok,
 } from "./config";
 import { Advanced, Card, FeatureTile, FeatureTiles, Row, Segmented, Select, Slider, SubRow, Toggle, VisualChoices } from "./controls";
 import {
@@ -84,6 +85,8 @@ export function App() {
   const [failed, setFailed] = useState<string | null>(null);
   const [version, setVersion] = useState("");
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const [confirmingUninstall, setConfirmingUninstall] = useState(false);
+  const [uninstallError, setUninstallError] = useState(false);
   const [diagnosticsState, setDiagnosticsState] = useState<"" | "copied" | "error">("");
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
@@ -98,6 +101,7 @@ export function App() {
   const writes = useRef(Promise.resolve(true));
   const timer = useRef<number | undefined>(undefined);
   const resetTimer = useRef<number | undefined>(undefined);
+  const uninstallTimer = useRef<number | undefined>(undefined);
 
   const flushSettings = useCallback(() => {
     window.clearTimeout(timer.current);
@@ -226,6 +230,7 @@ export function App() {
       window.removeEventListener("focus", onFocus);
       window.clearTimeout(timer.current);
       window.clearTimeout(resetTimer.current);
+      window.clearTimeout(uninstallTimer.current);
       shown.then((unlisten) => unlisten()).catch(() => { });
       updateFound.then((unlisten) => unlisten()).catch(() => { });
       showSettings.then((unlisten) => unlisten()).catch(() => { });
@@ -296,6 +301,21 @@ export function App() {
         if (code !== "empty" && code !== "invalid") logError("import settings")(error);
       });
   }, [flushSettings, importText]);
+
+  const uninstall = useCallback(() => {
+    setUninstallError(false);
+    if (!confirmingUninstall) {
+      setConfirmingUninstall(true);
+      uninstallTimer.current = window.setTimeout(() => setConfirmingUninstall(false), RESET_CONFIRM_MS);
+      return;
+    }
+    window.clearTimeout(uninstallTimer.current);
+    setConfirmingUninstall(false);
+    uninstallCamdok().catch((error) => {
+      logError("uninstall")(error);
+      setUninstallError(true);
+    });
+  }, [confirmingUninstall]);
 
   // Two clicks: the first arms the button, the second resets. Pinned and
   // recent apps stay; they belong to the user, not to the settings.
@@ -1635,6 +1655,25 @@ export function App() {
                     onClick={reset}
                   >
                     {confirmingReset ? t.resetConfirm : t.resetButton}
+                  </button>
+                </Row>
+                <Row
+                  icon={<SettingIcon name="reset" />}
+                  label={t.uninstall}
+                  hint={
+                    confirmingUninstall
+                      ? t.uninstallConfirmHint
+                      : uninstallError
+                        ? t.uninstallNotFound
+                        : t.uninstallHint
+                  }
+                >
+                  <button
+                    type="button"
+                    className={confirmingUninstall ? "push push-danger" : "push"}
+                    onClick={uninstall}
+                  >
+                    {confirmingUninstall ? t.uninstallConfirm : t.uninstallButton}
                   </button>
                 </Row>
               </Card>

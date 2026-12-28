@@ -535,5 +535,11 @@
   "updateStepVerify": "Doğrula",
   "updateStepInstall": "Kur",
   "updateFailed": "Güncelleme indirilemedi",
-  "updateRetry": "Tekrar dene"
+  "updateRetry": "Tekrar dene",
+  "uninstall": "Camdok’u kaldır",
+  "uninstallHint": "Camdok’u bilgisayarınızdan kaldırır ve Windows görev çubuğunu geri getirir.",
+  "uninstallButton": "Kaldır",
+  "uninstallConfirm": "Kaldırmayı onayla",
+  "uninstallConfirmHint": "Kaldırma aracını başlatmak ve görev çubuğunu geri getirmek için tekrar tıklayın.",
+  "uninstallNotFound": "Kaldırma aracı bulunamadı. Taşınabilir sürüm kullanıyorsanız Camdok’u kapatıp klasörü silebilirsiniz."
 }

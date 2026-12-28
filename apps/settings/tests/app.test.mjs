@@ -118,6 +118,7 @@ function fixture(section = "menubar", config = {}, save = async () => { }, galle
           case "list_video_wallpapers": return [];
           case "pending_update": return null;
           case "check_update": return null;
+          case "uninstall_camdok": return;
           case "wallpaper_slideshow": return typeof galleryNative.slideshow === "function" ? galleryNative.slideshow() : galleryNative.slideshow ?? { enabled: false, intervalMinutes: 4 };
           case "set_wallpaper_slideshow": {
             const { progress, ...request } = args;

@@ -528,3 +528,4 @@ export const checkUpdate = () => invoke<ReleaseUpdate | null>("check_update");
 export const installUpdate = () => invoke<void>("install_update");
 export const skipUpdate = (version: string) => invoke<void>("skip_update", { version });
 export const openReleaseNotes = (url: string) => invoke<void>("open_release_notes", { url });
+export const uninstallCamdok = () => invoke<void>("uninstall_camdok");

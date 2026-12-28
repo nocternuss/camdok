@@ -535,5 +535,11 @@
   "updateStepVerify": "Verify",
   "updateStepInstall": "Install",
   "updateFailed": "Update download failed",
-  "updateRetry": "Try again"
+  "updateRetry": "Try again",
+  "uninstall": "Uninstall Camdok",
+  "uninstallHint": "Removes Camdok from your PC and restores the Windows taskbar.",
+  "uninstallButton": "Uninstall",
+  "uninstallConfirm": "Confirm uninstall",
+  "uninstallConfirmHint": "Click again to open the uninstaller and restore the Windows taskbar.",
+  "uninstallNotFound": "Uninstaller was not found. If you use the portable build, close Camdok and delete its folder."
 }
