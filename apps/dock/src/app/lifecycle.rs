@@ -758,6 +758,9 @@ impl App {
     /// Explorer can block on taking over the taskbar, especially after it
     /// restarts. Coalesce notifications while the worker owns that request.
     pub(super) fn request_taskbar(&mut self, rebuild: bool) -> Result<()> {
+        if !self.config.dock_enabled {
+            return Ok(());
+        }
         if self.taskbar_worker.is_some() {
             self.taskbar_retry |= rebuild;
             return Ok(());
@@ -788,6 +791,9 @@ impl App {
     /// slow Windows 10 sign-in. Hides it at once, with a new set of retries.
     /// A taskbar sliding in reports many moves: one request per retry delay.
     pub(super) fn repair_taskbar(&mut self) -> Result<()> {
+        if !self.config.dock_enabled {
+            return Ok(());
+        }
         let now = Instant::now();
         let recent = self.taskbar_repaired.is_some_and(|at| {
             now.duration_since(at) < Duration::from_millis(TASKBAR_DELAY_MS.into())

@@ -288,10 +288,26 @@ impl App {
         apply_explorer_pin(&mut self.roster, config.pin_explorer);
         self.slide.omega = config.dock_auto_hide_speed.omega();
         // Turned always visible (or the mascot turned on with it): hello.
+        let was_dock_enabled = self.config.dock_enabled;
         let greet = config.mascot
             && config.mascot_always_visible
             && !(self.config.mascot && self.config.mascot_always_visible);
         self.config = config;
+        if was_dock_enabled != self.config.dock_enabled {
+            if self.config.dock_enabled {
+                self.request_taskbar(true)?;
+            } else {
+                self.edge_free = false;
+                if let Some(appbar) = &mut self.appbar
+                    && let Some(primary) = primary_monitor()
+                {
+                    appbar.reserve(camdok_shell::appbar::Edge::Bottom, primary.screen, 0);
+                }
+                std::thread::spawn(|| {
+                    let _ = camdok_shell::taskbar::give_back();
+                });
+            }
+        }
         self.sync_dock_shimmer()?;
         if search_changed {
             crate::search_worker::sync(

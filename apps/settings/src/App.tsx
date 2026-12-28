@@ -621,6 +621,13 @@ export function App() {
           ) : section === "dock" ? (
             <>
               <Card title={t.groupAppearance}>
+                <Row icon={<SettingIcon name="start" />} label={t.dockEnabled} hint={t.dockEnabledHint}>
+                  <Toggle
+                    label={t.dockEnabled}
+                    checked={config.dockEnabled ?? true}
+                    onChange={(dockEnabled) => update({ dockEnabled })}
+                  />
+                </Row>
                 <VisualChoices<DockPosition>
                   label={t.dockPosition}
                   value={config.dockPosition}

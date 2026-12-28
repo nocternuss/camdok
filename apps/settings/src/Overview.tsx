@@ -89,6 +89,18 @@ export function Overview({ t, config, version, update }: OverviewProps) {
         ) : null}
       </Card>
       <Card title={t.overviewQuick}>
+        <Row label={t.dockEnabled} hint={t.dockEnabledHint}>
+          <Toggle label={t.dockEnabled} checked={config.dockEnabled ?? true}
+            onChange={(dockEnabled) => update({ dockEnabled })} />
+        </Row>
+        <Row label={t.overviewTopBar} hint={t.overviewTopBarHint}>
+          <Toggle label={t.overviewTopBar} checked={config.menuBar}
+            onChange={(menuBar) => update({ menuBar })} />
+        </Row>
+        <Row label={t.overviewNeonLight} hint={t.overviewNeonLightHint}>
+          <Toggle label={t.overviewNeonLight} checked={config.lightFollow ?? true}
+            onChange={(lightFollow) => update({ lightFollow })} />
+        </Row>
         <Row label={t.menuBarNotchOnly} hint={t.menuBarNotchOnlyHint}>
           <Toggle label={t.menuBarNotchOnly} checked={config.menuBarNotchOnly ?? true}
             onChange={(menuBarNotchOnly) => update({ menuBarNotchOnly })} />

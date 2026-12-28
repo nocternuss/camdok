@@ -541,5 +541,11 @@
   "uninstallButton": "Uninstall",
   "uninstallConfirm": "Confirm uninstall",
   "uninstallConfirmHint": "Click again to open the uninstaller and restore the Windows taskbar.",
-  "uninstallNotFound": "Uninstaller was not found. If you use the portable build, close Camdok and delete its folder."
+  "uninstallNotFound": "Uninstaller was not found. If you use the portable build, close Camdok and delete its folder.",
+  "dockEnabled": "Bottom dock",
+  "dockEnabledHint": "Turn off to restore the Windows taskbar and use only the top notch or neon edge lights.",
+  "overviewTopBar": "Top bar & notch",
+  "overviewTopBarHint": "Turn off to hide the top bar and notch while keeping the dock or neon lights active.",
+  "overviewNeonLight": "Neon edge lights",
+  "overviewNeonLightHint": "Soft edge glow that follows your pointer even if both the dock and notch are turned off."
 }

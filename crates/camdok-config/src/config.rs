@@ -45,6 +45,9 @@ pub enum Language {
 #[serde(rename_all = "camelCase")]
 pub struct Config {
     pub version: u32,
+    /// Shows the bottom/side dock. Off restores the native Windows taskbar so
+    /// the notch, neon edge lights, or video wallpaper can be used standalone.
+    pub dock_enabled: bool,
     /// Pinned items in dock order: apps, and the ids of `groups`.
     pub pinned: Vec<String>,
     /// Pinned apps gathered in one dock icon each.
@@ -591,6 +594,7 @@ impl Default for Config {
             groups: Vec::new(),
             recent: Vec::new(),
             taskbar_pins: None,
+            dock_enabled: true,
             auto_hide: false,
             smart_hide: true,
             icon_size: 48,

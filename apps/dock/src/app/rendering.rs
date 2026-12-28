@@ -199,6 +199,9 @@ impl App {
     /// Whether the dock is on screen: not hidden by a fullscreen app and not fully slid away.
     /// The shimmer follows this from the frame and from the window-only transition paths.
     pub(super) fn dock_on_screen(&self) -> bool {
+        if !self.config.dock_enabled {
+            return false;
+        }
         match &self.stage {
             Some(stage) => {
                 let slide = self.slide.value * stage.slide_distance;
@@ -710,12 +713,13 @@ impl App {
         self.render()?;
         // Last: reserving space is a synchronous call to Explorer (40-60 ms
         // measured), and the dock is already on screen meanwhile.
-        let automatic = self.config.hides_automatically();
+        let automatic = self.config.hides_automatically() || !self.config.dock_enabled;
+        let effective_strip = if self.config.dock_enabled { strip } else { 0 };
         if self.edge_free
             && let Some(appbar) = &mut self.appbar
         {
-            // Auto-hide reserves zero height. Moving the dock must never
-            // change the destination monitor's work area.
+            // Auto-hide (or disabled dock) reserves zero height. Moving the dock
+            // must never change the destination monitor's work area.
             let reservation = if automatic {
                 primary_monitor().map_or(screen, |primary| primary.screen)
             } else {
@@ -726,7 +730,7 @@ impl App {
                 DockEdge::Left => Edge::Left,
                 DockEdge::Right => Edge::Right,
             };
-            appbar.reserve(side, reservation, strip);
+            appbar.reserve(side, reservation, effective_strip);
         }
         self.sync_dock_mirrors(screen)?;
         self.sync_desktop_corner();
@@ -737,7 +741,7 @@ impl App {
         let Some(stage) = &self.stage else {
             return Ok(());
         };
-        let visible = !self.fullscreen;
+        let visible = self.config.dock_enabled && !self.fullscreen;
         // Preserve the expanded input area if the cursor is already over the
         // dock (for example, after launching an app with a dock click).
         let input_zone = if self.hovering || self.drag.is_some() {
@@ -915,7 +919,7 @@ impl App {
             visible: on_screen,
         })?;
 
-        let visible = !self.fullscreen;
+        let visible = self.config.dock_enabled && !self.fullscreen;
         let window_width = (stage.window_zone.right - stage.window_zone.left) as f32;
         let window_height = (stage.window_zone.bottom - stage.window_zone.top) as f32;
         for (index, (entry, rect)) in self.entries.iter().zip(&state.rects).enumerate() {

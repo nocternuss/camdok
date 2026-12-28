@@ -234,7 +234,7 @@ unsafe extern "system" fn mirror_dock_wndproc(
 
 impl App {
     pub(super) fn sync_dock_mirrors(&mut self, primary_screen: RECT) -> Result<()> {
-        if !self.config.dock_all_displays {
+        if !self.config.dock_enabled || !self.config.dock_all_displays {
             self.dock_mirrors.clear();
             return Ok(());
         }

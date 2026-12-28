@@ -541,5 +541,11 @@
   "uninstallButton": "Kaldır",
   "uninstallConfirm": "Kaldırmayı onayla",
   "uninstallConfirmHint": "Kaldırma aracını başlatmak ve görev çubuğunu geri getirmek için tekrar tıklayın.",
-  "uninstallNotFound": "Kaldırma aracı bulunamadı. Taşınabilir sürüm kullanıyorsanız Camdok’u kapatıp klasörü silebilirsiniz."
+  "uninstallNotFound": "Kaldırma aracı bulunamadı. Taşınabilir sürüm kullanıyorsanız Camdok’u kapatıp klasörü silebilirsiniz.",
+  "dockEnabled": "Alt çubuk (Dock)",
+  "dockEnabledHint": "Kapatırsanız Windows görev çubuğu geri gelir; yalnızca üst çentik veya neon kenar ışıklarını kullanabilirsiniz.",
+  "overviewTopBar": "Üst çubuk ve çentik",
+  "overviewTopBarHint": "Kapatırsanız üst çubuk ve çentik gizlenir; alt çubuk veya neon ışıklar tek başına çalışmaya devam eder.",
+  "overviewNeonLight": "Neon kenar ışıkları",
+  "overviewNeonLightHint": "Alt çubuk ve üst çentik kapalı olsa bile ekran kenarlarında fareyi izleyen neon parıltı çalışır."
 }

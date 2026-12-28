@@ -186,6 +186,7 @@ export interface Config {
   version: number;
   pinned: string[];
   recent: string[];
+  dockEnabled?: boolean;
   autoHide: boolean;
   smartHide: boolean;
   iconSize: number;
