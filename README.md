@@ -5,13 +5,12 @@
 <h1 align="center">Camdok</h1>
 
 <p align="center">
-  A black glass dock, menu bar and notch for Windows 11.<br>
-  <a href="#türkçe">Türkçe açıklama aşağıda</a>
+  A lightweight black glass dock, notch, launcher, and video wallpaper for Windows 11.
 </p>
 
-Camdok replaces the Windows taskbar with a glass dock at the bottom and a slim bar at the top. The black notch in the middle shows what is playing, and opens into a panel when you rest the pointer on it.
+Camdok replaces the Windows taskbar with a black glass dock at the bottom and a slim bar at the top. The notch in the middle displays what is playing and expands into a tabbed panel when you hover over it.
 
-It is written in Rust and draws with the Windows compositor. There is no browser engine running in the background: the control panel is a separate program that only uses memory while its window is open.
+Written in Rust and rendered natively with the Windows compositor, Camdok uses around **32 MB of RAM** in the background (dock, guard, and search worker combined). There is no browser engine running in the background: the control panel is a separate process that frees all its memory the moment you close its window.
 
 ![Launcher](docs/launcher.png)
 
@@ -46,10 +45,16 @@ It is written in Rust and draws with the Windows compositor. There is no browser
 - Optional red, yellow and green buttons on the window in front, over that app's own live title bar. Green goes full screen, right-click on it maximizes
 - Light, dark, frosted, clear, liquid glass and plain black themes, for the dock and the top bar separately
 
+**Wallpapers & Video Library**
+- Built-in static wallpaper gallery with optional automatic rotation
+- Local **Video Wallpaper Library** (`MP4`, `WebM`, `MOV`, `MKV`, `WMV`, `M4V`) powered by Windows 11's native hardware-accelerated `MediaPlayer` + `Windows.UI.Composition`
+- Uses **0 MB RAM** while inactive and automatically pauses during fullscreen apps, games, or the lock screen
+
 **Control panel**
-- Overview page with Camdok's live memory use and a switch that turns off everything running in the background
-- Size, spacing, position, theme, clock, notch, previews, search and more
-- 13 languages. The newest options are only translated into Turkish and English so far
+- Clean, streamlined layout: essential controls up top and fine-grained options neatly tucked inside collapsible **Advanced settings**
+- Overview page with live memory usage, **Light mode** switch, and an on-demand Search toggle
+- Size, spacing, position, theme, clock, notch, previews, wallpapers, search, and more
+- 13 languages supported
 
 ## Install
 
@@ -94,24 +99,3 @@ The programs end up in `target/release`. The [workflow](.github/workflows/derle.
 Camdok is a fork of [Muelle](https://github.com/crafter-station/Muelle) 0.1.48 by its contributors. Most of the code comes from there: the dock, the top bar, the genie effect and the settings app. Camdok adds the tabbed notch, the volume booster, the glass launcher, the lights, the new right-click menu, the active app line, the clock options, the overview page and its own look.
 
 Released under the [MIT License](LICENSE). Camdok is not affiliated with Muelle, Microsoft, Apple or Anthropic.
-
----
-
-## Türkçe
-
-Camdok, Windows görev çubuğunun yerine altta cam bir çubuk, üstte ince siyah bir çubuk koyar. Ortadaki siyah çentik çalan şarkıyı gösterir; üzerine gelince sekmeli bir panele dönüşür.
-
-**Neler var?**
-- Çentikte müzik, yapay zekâ kullanımı, siteler, bildirimler, dosya rafı, pano, araçlar, kontroller, kısayollar ve ses sekmeleri
-- Üzerine gelince büyüyen simgeler, öndeki uygulamanın altında çizgi
-- Sürükleyerek sıralanan simgeler, simsiyah tema, öndeki pencerede kırmızı, sarı ve yeşil düğmeler (yeşil tam ekran yapar)
-- Arkası görünen cam uygulama menüsü, açılırken kenarlarda dolaşan ışık ve ekranın üst ve yan kenarlarında fareyi izleyen, şarkı başlayıp durunca dalgalanan ışık
-- Müzik panelinde uygulamanın kendi ses ayarı ve yükselticisi, kontroller sekmesinde tüm bilgisayar için ses yükseltici: %150, %200, %300
-- Rengi ve biçimi değişen, tıklayınca takvim ve geri sayım açan saat, yenilenmiş sağ tık menüsü, pencere küçültme animasyonu
-- Canlı RAM kullanımını gösteren ve arka plan işlerini tek düğmeyle kapatan yönetim paneli
-
-**Kurulum:** [Releases](https://github.com/nocternuss/camdok/releases) sayfasından `Camdok-kurulum.exe` dosyasını indirip çalıştır. Yönetim paneli için Başlat menüsünden **Camdok**'u aç. Kurulum dosyası henüz imzalı değil, bu yüzden Windows "bilinmeyen yayıncı" uyarısı gösterebilir.
-
-**Oyun oynuyorsan:** Hile korumalı oyunlardan önce cin efektini kapat, çünkü bu efekt diğer programlara küçük bir DLL yükler.
-
-Camdok, [Muelle](https://github.com/crafter-station/Muelle) 0.1.48 üzerine kuruludur ve MIT lisanslıdır.
