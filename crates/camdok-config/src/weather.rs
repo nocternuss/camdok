@@ -235,12 +235,12 @@ mod tests {
     }
 
     #[test]
-    fn weather_is_enabled_by_default_and_saves_only_a_valid_coarse_fix()
+    fn weather_is_disabled_by_default_and_saves_only_a_valid_coarse_fix()
     -> Result<(), serde_json::Error> {
         let older: crate::Config = serde_json::from_str("{}")?;
-        assert!(older.weather && older.weather_location.is_none());
-        let disabled: crate::Config = serde_json::from_str(r#"{"weather":false}"#)?;
-        assert!(!disabled.weather);
+        assert!(!older.weather && older.weather_location.is_none());
+        let enabled: crate::Config = serde_json::from_str(r#"{"weather":true}"#)?;
+        assert!(enabled.weather);
         let location = crate::WeatherLocation::from_degrees(38.72237, -9.13931, 1_795_680_000);
         let Some(location) = location else {
             panic!("valid weather coordinate");

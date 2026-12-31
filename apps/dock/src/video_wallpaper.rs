@@ -25,10 +25,11 @@ use windows::{
         },
         UI::WindowsAndMessaging::{
             CreateWindowExW, DefWindowProcW, DestroyWindow, EnumWindows, FindWindowExW,
-            FindWindowW, GetWindowRect, HWND_BOTTOM, RegisterClassW, SMTO_NORMAL, SWP_NOACTIVATE,
-            SWP_SHOWWINDOW, SendMessageTimeoutW, SetWindowPos, WNDCLASSW, WS_CHILD,
-            WS_CLIPSIBLINGS, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TRANSPARENT,
-            WS_VISIBLE,
+            FindWindowW, GWL_STYLE, GetClientRect, HWND_TOP, RegisterClassW, SMTO_NORMAL,
+            SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_SHOWWINDOW, SendMessageTimeoutW, SetParent,
+            SetWindowLongPtrW, SetWindowPos, WNDCLASSW, WS_CHILD, WS_CLIPSIBLINGS,
+            WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+            WS_POPUP, WS_VISIBLE,
         },
     },
     core::{BOOL, HSTRING, Interface, PCWSTR, w},
@@ -37,9 +38,14 @@ use windows_numerics::Vector2;
 
 const CLASS: PCWSTR = w!("CamdokVideoWallpaper");
 
+struct DesktopHost {
+    parent: HWND,
+    insert_after: HWND,
+}
+
 struct ActiveVideo {
     path: String,
-    host: HWND,
+    host: DesktopHost,
     window: HWND,
     target: DesktopWindowTarget,
     visual: SpriteVisual,
@@ -117,13 +123,14 @@ unsafe extern "system" fn wndproc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    // SAFETY: Standard Win32 default handling for our own child window.
+    // SAFETY: Standard Win32 default handling for our own desktop child window.
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
 
-/// Finds the Windows desktop `WorkerW` host behind desktop icons on both
-/// Windows 10 and Windows 11 (including 24H2+ raised desktop).
-fn find_desktop_host() -> Option<HWND> {
+/// Finds the desktop host behind desktop icons on both Windows 10 / 11 23H2
+/// (separate `WorkerW` sibling) and Windows 11 24H2+ (raised desktop where
+/// `SHELLDLL_DefView` and `WorkerW` are direct children of `Progman`).
+fn find_desktop_host() -> Option<DesktopHost> {
     // SAFETY: Standard Win32 window queries against Progman/WorkerW.
     unsafe {
         let progman = FindWindowW(w!("Progman"), None).ok()?;
@@ -159,13 +166,34 @@ fn find_desktop_host() -> Option<HWND> {
         };
         let _ = EnumWindows(Some(enum_proc), LPARAM((&raw mut search) as isize));
         if !search.worker.0.is_null() {
-            return Some(search.worker);
+            // Classic Windows 10 & Windows 11 21H2–23H2: `worker` is a dedicated
+            // top-level WorkerW sitting directly behind the WorkerW holding icons.
+            return Some(DesktopHost {
+                parent: search.worker,
+                insert_after: HWND_TOP,
+            });
         }
-        // Windows 11 24H2+: WorkerW may live as a direct child of Progman.
+
+        // Windows 11 24H2+ raised desktop: `SHELLDLL_DefView` and the wallpaper
+        // `WorkerW` are both direct children of `Progman`. Inserting directly
+        // after `defview` puts our video behind desktop icons and ABOVE the
+        // static wallpaper surface.
+        if let Ok(defview) = FindWindowExW(Some(progman), None, w!("SHELLDLL_DefView"), None) {
+            return Some(DesktopHost {
+                parent: progman,
+                insert_after: defview,
+            });
+        }
         if let Ok(worker) = FindWindowExW(Some(progman), None, w!("WorkerW"), None) {
-            return Some(worker);
+            return Some(DesktopHost {
+                parent: worker,
+                insert_after: HWND_TOP,
+            });
         }
-        Some(progman)
+        Some(DesktopHost {
+            parent: progman,
+            insert_after: HWND_TOP,
+        })
     }
 }
 
@@ -194,14 +222,17 @@ impl ActiveVideo {
         static REGISTER: Once = Once::new();
         let host = find_desktop_host().context("desktop WorkerW bulunamadı")?;
         let mut rect = RECT::default();
-        // SAFETY: Queries the live desktop host dimensions.
+        // SAFETY: Queries the live desktop host client dimensions.
         unsafe {
-            GetWindowRect(host, &mut rect).context("desktop boyutu okunamadı")?;
+            GetClientRect(host.parent, &mut rect).context("desktop boyutu okunamadı")?;
         }
         let width = (rect.right - rect.left).max(1);
         let height = (rect.bottom - rect.top).max(1);
 
-        // SAFETY: Registers a lightweight child window owned by this thread.
+        // Create as a top-level WS_POPUP window first: `CreateDesktopWindowTarget`
+        // requires a top-level HWND and rejects `WS_CHILD` windows with E_INVALIDARG.
+        // We reparent it into `host.parent` right after attaching the composition target.
+        // SAFETY: Registers a lightweight window class owned by this thread.
         let window = unsafe {
             let module = GetModuleHandleW(None)?;
             REGISTER.call_once(|| {
@@ -213,33 +244,24 @@ impl ActiveVideo {
                 });
             });
             CreateWindowExW(
-                WS_EX_NOREDIRECTIONBITMAP | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
+                WS_EX_NOREDIRECTIONBITMAP
+                    | WS_EX_TOOLWINDOW
+                    | WS_EX_NOACTIVATE
+                    | WS_EX_TRANSPARENT,
                 CLASS,
                 w!("CamdokVideo"),
-                WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+                WS_POPUP | WS_CLIPSIBLINGS,
                 0,
                 0,
                 width,
                 height,
-                Some(host),
+                None,
                 None,
                 Some(module.into()),
                 None,
             )
             .context("video duvar kâğıdı penceresi oluşturulamadı")?
         };
-        // SAFETY: Places our window at the bottom of `host`'s child stack.
-        unsafe {
-            let _ = SetWindowPos(
-                window,
-                Some(HWND_BOTTOM),
-                0,
-                0,
-                width,
-                height,
-                SWP_NOACTIVATE | SWP_SHOWWINDOW,
-            );
-        }
 
         let build = || -> Result<(DesktopWindowTarget, SpriteVisual, MediaPlayerSurface, MediaPlayer)> {
             let player = MediaPlayer::new().context("MediaPlayer oluşturulamadı")?;
@@ -266,13 +288,33 @@ impl ActiveVideo {
             visual.SetBrush(&brush)?;
             visual.SetSize(Vector2::new(width as f32, height as f32))?;
 
-            // SAFETY: `window` is alive and destroyed after `target` closes in `Drop`.
+            // SAFETY: `window` is a live top-level HWND, destroyed after `target` closes in `Drop`.
             let target = unsafe {
                 compositor
                     .cast::<ICompositorDesktopInterop>()?
                     .CreateDesktopWindowTarget(window, false)?
             };
             target.SetRoot(&visual)?;
+
+            // Reparent behind desktop icons after the WinRT target is bound.
+            // SAFETY: `window` is owned by this thread and `host.parent` is Progman/WorkerW.
+            unsafe {
+                let _ = SetWindowLongPtrW(
+                    window,
+                    GWL_STYLE,
+                    (WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS).0 as isize,
+                );
+                let _ = SetParent(window, Some(host.parent));
+                let _ = SetWindowPos(
+                    window,
+                    Some(host.insert_after),
+                    0,
+                    0,
+                    width,
+                    height,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
+                );
+            }
 
             let uri = Uri::CreateUri(&HSTRING::from(file_uri(Path::new(path))))?;
             let source = MediaSource::CreateFromUri(&uri)?;
@@ -284,10 +326,10 @@ impl ActiveVideo {
         let (target, visual, surface, player) = match build() {
             Ok(parts) => parts,
             Err(error) => {
-                // SAFETY: Clean up the newly created child window on initialization failure.
+                // SAFETY: Clean up the window on initialization failure.
                 unsafe {
                     let _ = DestroyWindow(window);
-                    let _ = InvalidateRect(Some(host), None, true);
+                    let _ = InvalidateRect(Some(host.parent), None, true);
                 }
                 return Err(error);
             }
@@ -307,9 +349,9 @@ impl ActiveVideo {
 
     fn fit_host(&self) -> Result<()> {
         let mut rect = RECT::default();
-        // SAFETY: Queries the live desktop host dimensions.
+        // SAFETY: Queries the live desktop host client dimensions.
         unsafe {
-            GetWindowRect(self.host, &mut rect)?;
+            GetClientRect(self.host.parent, &mut rect)?;
         }
         let width = (rect.right - rect.left).max(1);
         let height = (rect.bottom - rect.top).max(1);
@@ -317,7 +359,7 @@ impl ActiveVideo {
         unsafe {
             let _ = SetWindowPos(
                 self.window,
-                Some(HWND_BOTTOM),
+                Some(self.host.insert_after),
                 0,
                 0,
                 width,
@@ -351,7 +393,7 @@ impl Drop for ActiveVideo {
         // SAFETY: Destroys our own child window and repaints the desktop behind it.
         unsafe {
             let _ = DestroyWindow(self.window);
-            let _ = InvalidateRect(Some(self.host), None, true);
+            let _ = InvalidateRect(Some(self.host.parent), None, true);
         }
     }
 }

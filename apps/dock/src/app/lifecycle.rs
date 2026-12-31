@@ -445,7 +445,9 @@ pub fn run() -> Result<()> {
         // takes ~150 ms warm, but 2-5 s at sign-in while Explorer starts (its
         // strip is reserved through Explorer), and composition cannot show
         // anything until the message loop runs. See `start_menu_bar`.
-        if let Err(error) = app.on_commit(MENU_BAR_START) {
+        if !app.config.dock_enabled {
+            app.start_menu_bar()?;
+        } else if let Err(error) = app.on_commit(MENU_BAR_START) {
             camdok_shell::log::line(&format!("inicio: primer fotograma del Dock: {error:#}"));
             app.start_menu_bar()?;
         }

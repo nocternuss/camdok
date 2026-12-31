@@ -573,6 +573,19 @@ fn close_frozen_copy() {
 }
 
 fn main() {
+    if env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
+        // Trim unnecessary Chromium background features in Settings WebView2 to
+        // reduce memory footprint while the Settings window is open.
+        // SAFETY: Called once at process entry before any threads are spawned.
+        unsafe {
+            env::set_var(
+                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate \
+                 --disable-background-networking --disable-component-update \
+                 --disable-extensions --disable-sync --no-first-run --renderer-process-limit=1",
+            );
+        }
+    }
     camdok_config::migrate_legacy_folder();
     close_frozen_copy();
     let background = env::args().any(|arg| arg == UPDATE_ARG);

@@ -299,24 +299,24 @@ fn the_system_monitor_is_off_unless_chosen() -> Result<(), serde_json::Error> {
 }
 
 #[test]
-fn the_music_visualizer_is_on_by_default_and_preserves_saved_choice()
+fn the_music_visualizer_is_off_by_default_and_preserves_saved_choice()
 -> Result<(), serde_json::Error> {
-    assert!(Config::default().menu_bar_music_visualizer);
+    assert!(!Config::default().menu_bar_music_visualizer);
     let older: Config = serde_json::from_str("{}")?;
-    assert!(older.menu_bar_music_visualizer);
-    let chosen: Config = serde_json::from_str(r#"{"menuBarMusicVisualizer":false}"#)?;
-    assert!(!chosen.menu_bar_music_visualizer);
+    assert!(!older.menu_bar_music_visualizer);
+    let chosen: Config = serde_json::from_str(r#"{"menuBarMusicVisualizer":true}"#)?;
+    assert!(chosen.menu_bar_music_visualizer);
     Ok(())
 }
 
 #[test]
-fn the_local_music_player_is_always_shown_by_default_and_preserves_saved_choice()
+fn the_local_music_player_is_off_by_default_and_preserves_saved_choice()
 -> Result<(), serde_json::Error> {
-    assert!(Config::default().menu_bar_local_music);
+    assert!(!Config::default().menu_bar_local_music);
     let older: Config = serde_json::from_str("{}")?;
-    assert!(older.menu_bar_local_music);
-    let chosen: Config = serde_json::from_str(r#"{"menuBarLocalMusic":false}"#)?;
-    assert!(!chosen.menu_bar_local_music);
+    assert!(!older.menu_bar_local_music);
+    let chosen: Config = serde_json::from_str(r#"{"menuBarLocalMusic":true}"#)?;
+    assert!(chosen.menu_bar_local_music);
     Ok(())
 }
 
@@ -540,12 +540,12 @@ fn the_dock_stays_at_the_bottom_unless_moved() {
 }
 
 #[test]
-fn the_appearance_follows_windows_unless_chosen() {
-    // Files from before the setting, and themes from newer versions.
-    for json in [r#"{}"#, r#"{"appearance":"sepia"}"#] {
-        let config: Config = serde_json::from_str(json).unwrap_or_default();
-        assert_eq!(config.appearance, Appearance::Auto);
-    }
+fn the_appearance_defaults_to_black_and_unknown_falls_back_to_auto() {
+    let default_cfg: Config = serde_json::from_str(r#"{}"#).unwrap_or_default();
+    assert_eq!(default_cfg.appearance, Appearance::Black);
+    // Themes from newer versions fall back to automatic.
+    let newer: Config = serde_json::from_str(r#"{"appearance":"sepia"}"#).unwrap_or_default();
+    assert_eq!(newer.appearance, Appearance::Auto);
     let frosted: Config = serde_json::from_str(r#"{"appearance":"frosted"}"#).unwrap_or_default();
     assert_eq!(frosted.appearance, Appearance::Frosted);
 }
@@ -607,15 +607,15 @@ fn dock_clock_is_off_and_cards_keep_their_dragged_order() {
         read(r#"{"weatherStyle":"neon"}"#).weather_style,
         WeatherStyle::Sky
     );
-    assert_eq!(read("{}").dock_widgets(), [Weather]);
+    assert_eq!(read("{}").dock_widgets(), []);
     assert_eq!(
-        read(r#"{"dockClock":true}"#).dock_widgets(),
+        read(r#"{"weather":true,"dockClock":true}"#).dock_widgets(),
         [Clock, Weather]
     );
-    let dragged = r#"{"dockClock":true,"dockWidgetOrder":["weather","clock"]}"#;
+    let dragged = r#"{"weather":true,"dockClock":true,"dockWidgetOrder":["weather","clock"]}"#;
     assert_eq!(read(dragged).dock_widgets(), [Weather, Clock]);
     // Unknown, repeated and missing cards.
-    let odd = r#"{"dockClock":true,"dockWidgetOrder":["radar","weather","weather"]}"#;
+    let odd = r#"{"weather":true,"dockClock":true,"dockWidgetOrder":["radar","weather","weather"]}"#;
     assert_eq!(read(odd).dock_widgets(), [Clock, Weather]);
     let hidden = r#"{"weather":false,"dockClock":true,"dockWidgetOrder":["weather","clock"]}"#;
     assert_eq!(read(hidden).dock_widgets(), [Clock]);
@@ -641,9 +641,9 @@ fn dock_clock_choices_are_read_and_unknown_ones_fall_back() {
 }
 
 #[test]
-fn window_previews_default_to_multiple_windows_and_keep_saved_choices() {
+fn window_previews_default_to_never_and_keep_saved_choices() {
     let read = |json: &str| serde_json::from_str::<Config>(json).unwrap_or_default();
-    assert_eq!(read("{}").window_previews, WindowPreviews::Multiple);
+    assert_eq!(read("{}").window_previews, WindowPreviews::Never);
     assert_eq!(
         read(r#"{"windowPreviews":"later"}"#).window_previews,
         WindowPreviews::Always
@@ -657,7 +657,7 @@ fn window_previews_default_to_multiple_windows_and_keep_saved_choices() {
         WindowPreviews::Never
     );
     let saved = serde_json::to_value(Config::default()).unwrap_or_default();
-    assert_eq!(saved["windowPreviews"], "multiple");
+    assert_eq!(saved["windowPreviews"], "never");
 }
 
 #[test]
