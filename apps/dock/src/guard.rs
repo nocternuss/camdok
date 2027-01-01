@@ -306,6 +306,7 @@ pub fn run(pid: u32, recovered: bool) -> Result<()> {
             return Err(error.context("no se pudo abrir el canal de recuperación"));
         }
     };
+    power::trim_memory();
     let restart = match watch(pid, *process, *recovery, recovered) {
         Ok(restart) => restart,
         Err(error) => {
@@ -336,7 +337,12 @@ pub fn run(pid: u32, recovered: bool) -> Result<()> {
 fn watch(pid: u32, process: HANDLE, recovery: HANDLE, recovered: bool) -> Result<bool> {
     let started = Instant::now();
     let mut health = Health::default();
+    let mut ticks = 0u32;
     loop {
+        ticks = ticks.wrapping_add(1);
+        if ticks % 12 == 0 {
+            power::trim_memory();
+        }
         // Reuse the existing health wait. A recovery request wakes immediately;
         // no new polling thread, timer or periodic allocation is needed.
         let wait =

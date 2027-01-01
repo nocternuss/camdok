@@ -83,7 +83,7 @@ const WM_APP_CONTENTS: u32 = WM_APP + 5;
 const WM_APP_DICTIONARY: u32 = WM_APP + 6;
 /// What Start shows has been read for the launcher.
 const WM_APP_START: u32 = WM_APP + 7;
-const DICTIONARY_CACHE_LIMIT: usize = 128;
+const DICTIONARY_CACHE_LIMIT: usize = 48;
 
 /// The tallest a full definition gets before it scrolls.
 const MAX_PANEL: f32 = 440.0;
@@ -98,7 +98,7 @@ const RESUME_AFTER_MS: u32 = 30_000;
 /// as the dock does.
 const REST_TIMER: usize = 3;
 const REST_AFTER_MS: u32 = 3_000;
-const ICON_CACHE_LIMIT: usize = 1000;
+const ICON_CACHE_LIMIT: usize = 240;
 /// Hides the launcher once it has faded out.
 const LEAVE_TIMER: usize = 4;
 /// Opens an item's menu once the left button has been held on it this long,
@@ -119,7 +119,7 @@ const ICONS_EVERY_MS: u32 = 120;
 /// Starts over once unused for this long after an opening. What Windows' own
 /// drawing and icon libraries took for it, they only give back that way.
 const RENEW_TIMER: usize = 10;
-const RENEW_AFTER_MS: u32 = 30_000;
+const RENEW_AFTER_MS: u32 = 15_000;
 const RAISE_EVERY_MS: u32 = 60;
 const RAISE_TIMES: u32 = 12;
 

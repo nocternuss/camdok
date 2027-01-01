@@ -94,6 +94,7 @@ pub fn set_paused(paused: bool) {
             active.paused = paused;
             if paused {
                 let _ = active.player.Pause();
+                camdok_shell::power::trim_memory();
             } else {
                 let _ = active.player.Play();
             }
@@ -380,6 +381,7 @@ impl ActiveVideo {
 impl Drop for ActiveVideo {
     fn drop(&mut self) {
         let _ = self.player.Pause();
+        let _ = self.player.SetSource(None::<&windows::Media::Playback::IMediaPlaybackSource>);
         if let Ok(closable) = self.surface.cast::<IClosable>() {
             let _ = closable.Close();
         }
