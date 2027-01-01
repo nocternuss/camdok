@@ -99,3 +99,7 @@ The programs end up in `target/release`. The [workflow](.github/workflows/derle.
 Camdok is a fork of [Muelle](https://github.com/crafter-station/Muelle) 0.1.48 by its contributors. Most of the code comes from there: the dock, the top bar, the genie effect and the settings app. Camdok adds the tabbed notch, the volume booster, the glass launcher, the lights, the new right-click menu, the active app line, the clock options, the overview page and its own look.
 
 Released under the [MIT License](LICENSE). Camdok is not affiliated with Muelle, Microsoft, Apple or Anthropic.
+
+## Code Signing
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
