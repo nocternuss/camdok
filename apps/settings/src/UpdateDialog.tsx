@@ -126,12 +126,18 @@ export function UpdateDialog({ update, standalone = false, onClose }: UpdateDial
 
   const startDownload = () => {
     setErrorText(null);
-    setStage("downloading");
-    setProgress({ stage: "downloading", downloaded: 0, total: update.size || null, bytesPerSec: 0 });
-    installUpdate().catch((error) => {
-      setErrorText(String(error));
-      setStage("error");
-    });
+    installUpdate()
+      .then(() => {
+        if (standalone) {
+          getCurrentWindow().close().catch(() => onClose());
+        } else {
+          onClose();
+        }
+      })
+      .catch((error) => {
+        setErrorText(String(error));
+        setStage("error");
+      });
   };
 
   const handleSkip = () => {

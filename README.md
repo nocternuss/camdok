@@ -58,11 +58,11 @@ Written in Rust and rendered natively with the Windows compositor, Camdok uses a
 
 ## Install
 
-1. Download `Camdok-kurulum.exe` from [Releases](https://github.com/nocternuss/camdok/releases).
-2. Run it. No administrator rights needed.
-3. Open **Camdok** from the Start menu to get the control panel.
+1. Download **`Camdok-v1-win-x64-portable.zip`** (recommended — no installer stub) or **`Camdok-v1-win-x64-setup.zip`** from [Releases](https://github.com/nocternuss/camdok/releases/latest).
+2. Unzip it and run `camdok.exe` (portable) or `Camdok-kurulum.exe` (installer, no administrator rights needed).
+3. Open **Camdok** from the Start menu (or `camdok-settings.exe`) to open the control panel.
 
-The installer is not code-signed yet, so Windows SmartScreen may warn you about an unknown publisher. If you would rather not trust a binary, build it yourself with the steps below.
+> **Windows SmartScreen note:** Camdok is an open-source build without a paid code-signing certificate, so browsers or Windows SmartScreen may warn about an unknown publisher. Verify the download against `SHA256.txt` on the release page, or build it yourself with the steps below.
 
 Uninstalling brings the Windows taskbar back. If you ever need it back in a hurry, run `camdok.exe --quit`.
 
